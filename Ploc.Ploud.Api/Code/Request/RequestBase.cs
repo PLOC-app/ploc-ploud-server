@@ -18,7 +18,7 @@ namespace Ploc.Ploud.Api
 
         public string Device { get; set; }
 
-        public Guid PublicKey { get; set; } // Taken from Appsettings.json
+        public Guid PublicKey { get; set; }
 
         [JsonIgnore]
         public DateTime RequestTime

@@ -16,9 +16,7 @@ namespace Ploc.Ploud.Api
                 {
                     webBuilder.ConfigureKestrel(options =>
                     {
-                        options.Limits.MaxRequestBodySize = 2000 * 1024 * 1024; // 2gb
-                        // options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(5);
-                        // options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(2);
+                        options.Limits.MaxRequestBodySize = 2000 * 1024 * 1024;
                     });
 
                     webBuilder.UseIISIntegration();

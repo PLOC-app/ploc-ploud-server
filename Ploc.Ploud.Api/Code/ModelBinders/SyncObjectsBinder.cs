@@ -15,7 +15,7 @@ namespace Ploc.Ploud.Api.Code.ModelBinders
                 throw new ArgumentNullException(nameof(bindingContext));
             }
 
-            string rawSyncObjects = bindingContext.HttpContext.Request.Form["Objects"]; // TODO GetName from ?
+            string rawSyncObjects = bindingContext.HttpContext.Request.Form["Objects"];
 
             if (string.IsNullOrEmpty(rawSyncObjects))
             {

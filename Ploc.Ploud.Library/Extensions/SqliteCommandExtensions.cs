@@ -160,7 +160,6 @@ namespace Ploc.Ploud.Library
                 command.Bind(propertyInfo.PropertyType, paramName, rawValue, dataStoreAttribute.IsEncrypted, ploudObject.Cellar.CryptoProvider);
             }
 
-            // Remove last ,
             columnsBuilder.Remove(columnsBuilder.Length - 1, 1);
             valuesBuilder.Remove(valuesBuilder.Length - 1, 1);
 
@@ -342,7 +341,6 @@ namespace Ploc.Ploud.Library
                 command.Bind(propertyInfo.PropertyType, paramName, rawValue, dataStoreAttribute.IsEncrypted, ploudObject.Cellar.CryptoProvider);
             }
 
-            // Remove last ,
             valuesBuilder.Remove(valuesBuilder.Length - 1, 1);
             command.CommandText = string.Concat(valuesBuilder, whereBuilder);
         }
@@ -383,7 +381,6 @@ namespace Ploc.Ploud.Library
                 sqlBuilder.Append(",");
             }
 
-            // Remove last ,
             sqlBuilder.Remove(sqlBuilder.Length - 1, 1);
             sqlBuilder.Append(")");
 

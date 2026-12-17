@@ -1,11 +1,16 @@
 ﻿using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Library
 {
     public class SqliteLockFile
     {
+        private readonly object gate = new object();
+        private FileStream stream;
+        private int depth;
+
         public SqliteLockFile(string lockFilePath)
         {
             this.LockFilePath = lockFilePath;
@@ -13,60 +18,123 @@ namespace Ploc.Ploud.Library
 
         public string LockFilePath { get; private set; }
 
+        public static TimeSpan DefaultTimeout
+        {
+            get
+            {
+                return TimeSpan.FromMilliseconds(Config.Data.MaxRetries * Config.Data.RetryDelay);
+            }
+        }
+
         public bool Lock()
         {
-            int retryCount = 0;
+            return this.Lock(DefaultTimeout);
+        }
 
-            while (true)
+        public bool Lock(TimeSpan timeout)
+        {
+            DateTime limit = DateTime.UtcNow + timeout;
+
+            while (!this.TryLock(out bool unreachable))
             {
-                try
+                if (unreachable || DateTime.UtcNow >= limit)
                 {
-                    File.WriteAllText(this.LockFilePath, "*");
-                }
-                catch
-                {
-                    Thread.Sleep(Config.Data.RetryDelay);
-
-                    if (++retryCount > Config.Data.MaxRetries)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
 
-                if (File.Exists(this.LockFilePath))
-                {
-                    break;
-                }
+                Thread.Sleep(Config.Data.RetryDelay);
             }
+
+            return true;
+        }
+
+        public async Task<bool> LockAsync(TimeSpan timeout)
+        {
+            DateTime limit = DateTime.UtcNow + timeout;
+
+            while (!this.TryLock(out bool unreachable))
+            {
+                if (unreachable || DateTime.UtcNow >= limit)
+                {
+                    return false;
+                }
+
+                await Task.Delay(Config.Data.RetryDelay);
+            }
+
             return true;
         }
 
         public void Unlock()
         {
-            int retryCount = 0;
-
-            while (true)
+            lock (this.gate)
             {
-                if (!File.Exists(this.LockFilePath))
+                if (this.depth == 0)
                 {
-                    break;
+                    return;
+                }
+
+                if (--this.depth > 0)
+                {
+                    return;
+                }
+
+                this.stream.Dispose();
+                this.stream = null;
+            }
+        }
+
+        private bool TryLock(out bool unreachable)
+        {
+            unreachable = false;
+
+            lock (this.gate)
+            {
+                if (this.depth > 0)
+                {
+                    this.depth++;
+
+                    return true;
                 }
 
                 try
                 {
-                    File.Delete(this.LockFilePath);
+                    FileStream fileStream = new FileStream(this.LockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
 
-                    break;
+                    this.WriteOwner(fileStream);
+                    this.stream = fileStream;
+                    this.depth = 1;
+
+                    return true;
                 }
-                catch
+                catch (DirectoryNotFoundException)
                 {
-                    Thread.Sleep(Config.Data.RetryDelay);
+                    unreachable = true;
 
-                    if (++retryCount > Config.Data.MaxRetries)
-                    {
-                        return;
-                    }
+                    return false;
                 }
+                catch (IOException)
+                {
+                    return false;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return false;
+                }
+            }
+        }
+
+        private void WriteOwner(FileStream fileStream)
+        {
+            try
+            {
+                byte[] owner = System.Text.Encoding.UTF8.GetBytes(string.Format("{0};{1:o}", Environment.ProcessId, DateTime.UtcNow));
+                fileStream.SetLength(0);
+                fileStream.Write(owner, 0, owner.Length);
+                fileStream.Flush();
+            }
+            catch (Exception)
+            {
             }
         }
     }
