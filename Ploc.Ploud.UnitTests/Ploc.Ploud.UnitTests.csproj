@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Ploc.Ploud.Api\Ploc.Ploud.Api.csproj" />
     <ProjectReference Include="..\Ploc.Ploud.Library\Ploc.Ploud.Library.csproj" />
   </ItemGroup>
 

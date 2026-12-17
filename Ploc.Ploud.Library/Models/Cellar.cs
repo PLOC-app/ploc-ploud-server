@@ -77,27 +77,49 @@ namespace Ploc.Ploud.Library
 
         private void InitializeCryptoProvider()
         {
-            this.Repository.CreateStorage<PloudSecret>();
-            
+            if (!this.Repository.CreateStorage<PloudSecret>())
+            {
+                throw new IOException("Unable to create the secret storage: " + this.DatabasePath);
+            }
+
             PloudSecret ploudSecret = this.Repository.Get<PloudSecret>(PloudSecret.GlobalIdentifier);
 
             if (ploudSecret == null)
             {
-                AesCryptoProvider aesCryptoProvider = new AesCryptoProvider();
-                ploudSecret = this.CreateObject<PloudSecret>();
-                ploudSecret.Key = aesCryptoProvider.EncryptedKey;
-                ploudSecret.Iv = aesCryptoProvider.EncryptedIv;
-                ploudSecret.Version = Config.Version;
-                
-                ploudSecret.Save();
+                using (IDisposable ploudLock = this.Repository.AcquireLock(SqliteLockFile.DefaultTimeout))
+                {
+                    if (ploudLock == null)
+                    {
+                        throw new IOException("Unable to lock the ploud to initialize its secret: " + this.DatabasePath);
+                    }
 
-                this.CryptoProvider = aesCryptoProvider;
-                this.Repository.Execute(CellarOperation.Encrypt);
+                    ploudSecret = this.Repository.Get<PloudSecret>(PloudSecret.GlobalIdentifier);
+
+                    if (ploudSecret == null)
+                    {
+                        AesCryptoProvider aesCryptoProvider = new AesCryptoProvider();
+                        ploudSecret = this.CreateObject<PloudSecret>();
+                        ploudSecret.Key = aesCryptoProvider.EncryptedKey;
+                        ploudSecret.Iv = aesCryptoProvider.EncryptedIv;
+                        ploudSecret.Version = Config.Version;
+
+                        if (!ploudSecret.Save())
+                        {
+                            throw new IOException("Unable to save the secret: " + this.DatabasePath);
+                        }
+
+                        this.CryptoProvider = aesCryptoProvider;
+                        if (!this.Repository.Execute(CellarOperation.Encrypt))
+                        {
+                            throw new IOException("Unable to encrypt the ploud: " + this.DatabasePath);
+                        }
+
+                        return;
+                    }
+                }
             }
-            else
-            {
-                this.CryptoProvider = new AesCryptoProvider(ploudSecret.Key, ploudSecret.Iv);
-            }
+
+            this.CryptoProvider = new AesCryptoProvider(ploudSecret.Key, ploudSecret.Iv);
         }
 
         public bool IsValid()

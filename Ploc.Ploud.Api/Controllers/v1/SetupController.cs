@@ -45,7 +45,7 @@ namespace Ploc.Ploud.Api.Controllers
             {
                 this.logger.LogError("ExportRsaKey(), Private key is incorrect.");
                 
-                await Task.Delay(2000); // To avoid brute force attacks
+                await Task.Delay(2000);
 
                 return this.Forbid();
             }
@@ -92,7 +92,7 @@ namespace Ploc.Ploud.Api.Controllers
             {
                 this.logger.LogError("ExportRsaKey(), Private key is incorrect.");
 
-                await Task.Delay(2000); // To avoid brute force attacks
+                await Task.Delay(2000);
 
                 return this.Forbid();
             }

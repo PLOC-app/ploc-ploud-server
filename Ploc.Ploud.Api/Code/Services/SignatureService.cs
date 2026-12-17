@@ -32,7 +32,7 @@ namespace Ploc.Ploud.Api
                                 return signatureResponse;
                             }
 
-                            signatureResponse.IsValid = true; // TODO
+                            signatureResponse.IsValid = true;
                         }
                     }
                 }

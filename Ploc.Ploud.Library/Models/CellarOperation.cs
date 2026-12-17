@@ -10,6 +10,6 @@
 
         Validate,
 
-        ClearTimestamp // Fix Android timestamp 🙄
+        ClearTimestamp
     }
 }

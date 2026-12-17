@@ -17,7 +17,7 @@ namespace Ploc.Ploud.Library
         public static void MapDataToObject(this DbDataReader dataReader, IPloudObject obj, ICryptoProvider cryptoProvider, bool loadBinaryData)
         {
             Type typeOfT = obj.GetType();
-            PropertyInfo[] properties = typeOfT.GetProperties(); // TODO à mettre en cache
+            PropertyInfo[] properties = typeOfT.GetProperties();
             
             foreach (PropertyInfo propertyInfo in properties)
             {
@@ -70,7 +70,6 @@ namespace Ploc.Ploud.Library
                     TryConvert(() =>
                     {
                         long longValue = Convert.ToInt64(rawValue);
-                        // Fix iOS Bug PLOC < v5.0
                         if (longValue >= Int32.MinValue && longValue <= Int32.MaxValue)
                         {
                             Int32 intValue = (Int32)(longValue);

@@ -6,6 +6,10 @@ namespace Ploc.Ploud.Library
 {
     public interface ICellarRepository
     {
+        IDisposable AcquireLock(TimeSpan timeout);
+
+        Task<IDisposable> AcquireLockAsync(TimeSpan timeout);
+
         bool CreateStorage<T>() where T : IPloudObject;
 
         bool Delete<T>(T ploudObject) where T : IPloudObject;

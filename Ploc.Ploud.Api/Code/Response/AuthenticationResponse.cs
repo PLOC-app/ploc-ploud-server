@@ -6,7 +6,7 @@
 
         public string ErrorMessage { get; set; }
 
-        public string HashedMd5Email { get; set; } // If you want to add a security layer.
+        public string HashedMd5Email { get; set; }
 
         public string FolderName { get; set; }
 

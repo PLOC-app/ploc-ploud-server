@@ -2,7 +2,11 @@
 using Microsoft.Extensions.Logging;
 using Ploc.Ploud.Library;
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -16,7 +20,50 @@ namespace Ploc.Ploud.Api
             this.logger = logger;
         }
 
-        public async Task<SyncResponse> SynchronizeAsync(SyncRequest syncRequest, SyncSettings syncSettings)
+        private static readonly TimeSpan SyncLockTimeout = TimeSpan.FromSeconds(60);
+
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> PloudLocks = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+
+        private static async Task<T> RunLockedAsync<T>(string ploudFilePath, Func<Task<T>> action)
+        {
+            SemaphoreSlim ploudLock = PloudLocks.GetOrAdd(Path.GetFullPath(ploudFilePath), _ => new SemaphoreSlim(1, 1));
+
+            if (!await ploudLock.WaitAsync(SyncLockTimeout))
+            {
+                return default(T);
+            }
+
+            try
+            {
+                return await action();
+            }
+            finally
+            {
+                ploudLock.Release();
+            }
+        }
+
+        public Task<SyncResponse> SynchronizeAsync(SyncRequest syncRequest, SyncSettings syncSettings)
+        {
+            return RunLockedAsync(syncSettings.PloudFilePath, () => this.SynchronizeCoreAsync(syncRequest, syncSettings));
+        }
+
+        public Task<string> PrepareForDownloadAsync(DownloadRequest request, SyncSettings syncSettings)
+        {
+            return RunLockedAsync(syncSettings.PloudFilePath, () => this.PrepareForDownloadCoreAsync(request, syncSettings));
+        }
+
+        public Task<bool> InitializeAsync(InitializeRequest request, SyncSettings syncSettings)
+        {
+            return RunLockedAsync(syncSettings.PloudFilePath, () => this.InitializeCoreAsync(request, syncSettings));
+        }
+
+        public Task<bool> EraseDataAsync(EraseDataRequest request, SyncSettings syncSettings)
+        {
+            return RunLockedAsync(syncSettings.PloudFilePath, () => this.EraseDataCoreAsync(request, syncSettings));
+        }
+
+        private async Task<SyncResponse> SynchronizeCoreAsync(SyncRequest syncRequest, SyncSettings syncSettings)
         {
             ICellar cellar = new Cellar(syncSettings.PloudFilePath);
 
@@ -25,11 +72,23 @@ namespace Ploc.Ploud.Api
                 return null;
             }
 
+            using (IDisposable ploudLock = await cellar.Repository.AcquireLockAsync(SyncLockTimeout))
+            {
+                if (ploudLock == null)
+                {
+                    this.logger.LogError("SyncService.SynchronizeAsync({Token}), ploud is locked by another process", syncRequest.Token);
+
+                    return null;
+                }
+
+                return await this.ApplyAndCollectAsync(cellar, syncRequest, syncSettings);
+            }
+        }
+
+        private async Task<SyncResponse> ApplyAndCollectAsync(ICellar cellar, SyncRequest syncRequest, SyncSettings syncSettings)
+        {
             SyncObjects syncObjects = syncRequest.Objects;
 
-            // 1. Retrieve and apply changes
-
-            // .Copy file into document bytes[] 
             int numberOfDocuments = syncRequest.Objects.GetCount(syncObjects.Documents);
             int numberOfFiles = syncRequest.Files == null ? 0 : syncRequest.Files.Count;
 
@@ -55,7 +114,6 @@ namespace Ploc.Ploud.Api
                 }
             }
 
-            // .Delete objects
             PloudObjectCollection<DeletedObject> deletedObjects = syncObjects.AllDeletedObjects(cellar);
             
             if (deletedObjects != null && deletedObjects.Count > 0)
@@ -76,23 +134,82 @@ namespace Ploc.Ploud.Api
                 await cellar.DeleteAsync(ploudObjectsToDelete);
             }
 
-            // .Send changes to the database
             PloudObjectCollection<IPloudObject> ploudObjectsToUpdate = syncObjects.AllObjects(cellar);
 
             if (ploudObjectsToUpdate != null && ploudObjectsToUpdate.Count > 0)
             {
-                await cellar.SaveAsync(ploudObjectsToUpdate);
+                ploudObjectsToUpdate = await this.RemoveDeletedObjectsAsync(cellar, ploudObjectsToUpdate);
+
+                if (ploudObjectsToUpdate.Count > 0)
+                {
+                    await cellar.SaveAsync(ploudObjectsToUpdate);
+                }
             }
 
-            // 2. Send changes since the last sync
             SyncObjectsOptions syncObjectsOptions = new SyncObjectsOptions(syncRequest.LastSyncTime, syncRequest.Device);
             SyncResponse syncResponse = new SyncResponse();
             syncResponse.Objects = await cellar.GetSyncObjectsAsync(syncObjectsOptions);
 
-            // 3. Write the URLS
             syncResponse.Objects.Documents.MapUrl(syncSettings.DownloadFileUrlFormat);
 
             return syncResponse;
+        }
+
+        private async Task<PloudObjectCollection<IPloudObject>> RemoveDeletedObjectsAsync(ICellar cellar, PloudObjectCollection<IPloudObject> ploudObjects)
+        {
+            if (!ploudObjects.Any(ploudObject => !(ploudObject is DeletedObject)))
+            {
+                return ploudObjects;
+            }
+
+            PloudObjectCollection<DeletedObject> knownDeletedObjects = await cellar.GetAllAsync<DeletedObject>();
+            HashSet<(Type Type, string Identifier)> deletedKeys = new HashSet<(Type, string)>();
+
+            if (knownDeletedObjects != null)
+            {
+                foreach (DeletedObject deletedObject in knownDeletedObjects)
+                {
+                    AddDeletedKey(deletedKeys, deletedObject);
+                }
+            }
+
+            foreach (IPloudObject ploudObject in ploudObjects)
+            {
+                if (ploudObject is DeletedObject requestDeletedObject)
+                {
+                    AddDeletedKey(deletedKeys, requestDeletedObject);
+                }
+            }
+
+            PloudObjectCollection<IPloudObject> result = new PloudObjectCollection<IPloudObject>();
+
+            foreach (IPloudObject ploudObject in ploudObjects)
+            {
+                if (!(ploudObject is DeletedObject) && deletedKeys.Contains((ploudObject.GetType(), ploudObject.Identifier)))
+                {
+                    this.logger.LogInformation("SyncService: ignoring update of deleted object {Identifier}", ploudObject.Identifier);
+                    continue;
+                }
+
+                result.Add(ploudObject);
+            }
+
+            return result;
+        }
+
+        private static void AddDeletedKey(HashSet<(Type Type, string Identifier)> deletedKeys, DeletedObject deletedObject)
+        {
+            if (!Enum.IsDefined(typeof(PloudObjectType), deletedObject.Type))
+            {
+                return;
+            }
+
+            Type ploudObjectType = deletedObject.Type.GetAttribute<MappingToAttribute>()?.Type;
+
+            if (ploudObjectType != null)
+            {
+                deletedKeys.Add((ploudObjectType, deletedObject.Identifier));
+            }
         }
 
         public async Task<Document> GetDocumentAsync(DocumentRequest documentRequest, SyncSettings syncSettings)
@@ -107,7 +224,7 @@ namespace Ploc.Ploud.Api
             return await cellar.GetAsync<Document>(documentRequest.Document);
         }
 
-        public async Task<string> PrepareForDownloadAsync(DownloadRequest request, SyncSettings syncSettings)
+        private async Task<string> PrepareForDownloadCoreAsync(DownloadRequest request, SyncSettings syncSettings)
         {
             if (string.IsNullOrEmpty(syncSettings.PloudFilePath) || !File.Exists(syncSettings.PloudFilePath))
             {
@@ -128,7 +245,7 @@ namespace Ploc.Ploud.Api
             return isValid ? cellarFilePath : null;
         }
 
-        public async Task<bool> InitializeAsync(InitializeRequest request, SyncSettings syncSettings)
+        private async Task<bool> InitializeCoreAsync(InitializeRequest request, SyncSettings syncSettings)
         {
             if (request.File == null)
             {
@@ -140,11 +257,8 @@ namespace Ploc.Ploud.Api
                 Directory.CreateDirectory(syncSettings.PloudDirectory);
             }
 
-            // Delete all files
-            // this.Delete(syncSettings.PloudDirectory);
             this.Delete(syncSettings.PloudFilePath);
 
-            // Save file
             bool success = false;
 
             using (Stream outputStream = new FileStream(syncSettings.PloudFilePath, FileMode.Create))
@@ -188,9 +302,8 @@ namespace Ploc.Ploud.Api
             return await Task.FromResult(true);
         }
 
-        public async Task<bool> EraseDataAsync(EraseDataRequest request, SyncSettings syncSettings)
+        private async Task<bool> EraseDataCoreAsync(EraseDataRequest request, SyncSettings syncSettings)
         {
-            // Delete all files
             await Task.Run(() =>
             {
                 this.Delete(syncSettings.PloudDirectory);
