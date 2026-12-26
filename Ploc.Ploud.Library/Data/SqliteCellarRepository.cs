@@ -48,7 +48,7 @@ namespace Ploc.Ploud.Library
 
         private string GetConnectionString(string sqlitePath)
         {
-            return string.Format("DataSource={0}", sqlitePath);
+            return string.Format("DataSource={0};Foreign Keys=False", sqlitePath);
         }
 
         private SQLiteConnection GetReadableConnection()

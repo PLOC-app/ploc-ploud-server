@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Ploc.Ploud.Api.Code.ModelBinders;
+using System.Text.Json.Serialization;
 
 namespace Ploc.Ploud.Api
 {
@@ -37,7 +38,7 @@ namespace Ploc.Ploud.Api
 
             }).AddJsonOptions(options =>
             {
-                options.JsonSerializerOptions.IgnoreNullValues = true;
+                options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             });
 
             services.AddMemoryCache();
