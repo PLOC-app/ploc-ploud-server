@@ -42,6 +42,7 @@ namespace Ploc.Ploud.Api
             });
 
             services.AddMemoryCache();
+            services.AddPloudV2();
             services.AddApplicationInsightsTelemetry();
         }
 
@@ -54,10 +55,11 @@ namespace Ploc.Ploud.Api
 
             app.UseHttpsRedirection();
             app.UseRouting();
+            app.UseCors();
             app.UseAuthorization();
             app.UseEndpoints(endpoints =>
             {
-                endpoints.MapControllers();
+                endpoints.MapControllers().SecurePloudV2();
             });
         }
     }
