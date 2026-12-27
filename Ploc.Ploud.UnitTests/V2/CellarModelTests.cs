@@ -12,15 +12,15 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         public void EnumerationsHaveStableNames()
         {
-            AssertNames<OccasionType>(CellarEnums.Occasion, "None=,Enjoy=enjoy,Party=party,Gift=gift,Sale=sale,Lost=lost,VINdredi=vinDredi,Because=because,Inventory=inventory,EphemeralCovid=lockdown");
-            AssertNames<MoodType>(CellarEnums.Mood, "None=,Nasty=nasty,Blah=blah,Angry=angry,Banal=banal,Surprised=surprised,Happy=happy,SuperStar=superStar,Undefined=");
+            AssertNames<OccasionType>(CellarEnums.Occasion, "None=,Enjoy=enjoy,Party=party,Gift=gift,Sale=sale,Lost=lost,VINdredi=vindredi,Because=because,Inventory=inventory,EphemeralCovid=ephemeralCovid");
+            AssertNames<MoodType>(CellarEnums.Mood, "None=,Nasty=nasty,Blah=blah,Angry=angry,Banal=banal,Surprised=surprised,Happy=happy,SuperStar=love,Undefined=");
+            AssertNames<Meals>(value => string.Join('+', CellarEnums.MealsOf(value)), "None=,Aperitif=aperitif,Soup=soup,Entry=starter,PorkButchery=charcuterie,SeaFood=seafood,Fish=fish,WhiteMeat=whiteMeat,Game=game,Poultry=poultry,RedMeat=redMeat,DishAndVegetable=dishesAndVegetables,Cheese=cheese,Dessert=dessert");
             AssertNames<RackItemType>(CellarEnums.RackItemShape, "Round=round,Square=square,Hexagon=hexagon,Box=box,Custom=custom");
             AssertNames<RackItemDisplayType>(CellarEnums.RackItemDisplay, "Default=default,Small=small,Large=large");
             AssertNames<RackItemContentAlignment>(CellarEnums.RackItemAlignment, "TopLeft=topLeft,TopCenter=topCenter,TopRight=topRight,MiddleLeft=middleLeft,MiddleCenter=middleCenter,MiddleRight=middleRight,BottomLeft=bottomLeft,BottomCenter=bottomCenter,BottomRight=bottomRight,NotSet=");
-            AssertNames<RackLegendType>(CellarEnums.RackLegend, "None=none,BothLetter=letters,BothNumeric=numbers,LetterOnXNumericOnY=columnLettersRowNumbers,NumericOnXLetterOnY=columnNumbersRowLetters");
-            AssertNames<RackNamingType>(CellarEnums.RackNaming, "Default=default,ReverseX=reverseColumns,ReverseY=reverseRows,ReverseXY=reverseBoth");
+            AssertNames<RackLegendType>(CellarEnums.RackLegend, "None=none,BothLetter=bothLetter,BothNumeric=bothNumeric,LetterOnXNumericOnY=xLetterYNumber,NumericOnXLetterOnY=xNumberYLetter");
+            AssertNames<RackNamingType>(CellarEnums.RackNaming, "Default=default,ReverseX=reverseX,ReverseY=reverseY,ReverseXY=reverseXY");
             AssertNames<RackIntervalType>(CellarEnums.RackInterval, "Row=row,Column=column");
-            AssertNames<Meals>(value => string.Join('+', CellarEnums.MealsOf(value)), "None=,Aperitif=aperitif,Soup=soup,Entry=starter,PorkButchery=charcuterie,SeaFood=seafood,Fish=fish,WhiteMeat=whiteMeat,Game=game,Poultry=poultry,RedMeat=redMeat,DishAndVegetable=dishesAndVegetables,Cheese=cheese,Dessert=dessert");
         }
 
         [TestMethod]

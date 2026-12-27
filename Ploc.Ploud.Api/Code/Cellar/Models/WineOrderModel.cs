@@ -2,5 +2,5 @@ using System;
 
 namespace Ploc.Ploud.Api
 {
-    public sealed record WineOrderModel(string Id, DateTime? Date, int Purchased, int Consumed, float? UnitPrice, string Currency, string Occasion, ReferenceModel Vendor);
+    public sealed record WineOrderModel(string Id, DateTime? Date, int Purchases, int Consumptions, float? UnitPrice, string Currency, string Occasion, ReferenceModel Vendor);
 }

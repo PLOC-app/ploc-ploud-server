@@ -25,7 +25,7 @@ namespace Ploc.Ploud.Api
             ["appellation"] = CellarFilters.Identifier("appellation"),
             ["color"] = CellarFilters.Identifier("color"),
             ["vintage"] = CellarFilters.Year("vintage"),
-            ["favorite"] = CellarFilters.Positive("favorite"),
+            ["isFavorite"] = CellarFilters.Positive("favorite"),
             ["inStock"] = CellarFilters.Positive("bottles")
         };
 

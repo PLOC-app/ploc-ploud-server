@@ -9,8 +9,8 @@ namespace Ploc.Ploud.Api
             : base(order)
         {
             this.Date = CellarValues.Date(order.When);
-            this.Purchased = order.Purchases;
-            this.Consumed = order.Consumptions;
+            this.Purchases = order.Purchases;
+            this.Consumptions = order.Consumptions;
             this.UnitPrice = CellarValues.Number(order.UnitPrice);
             this.Currency = CellarValues.Text(order.Currency);
             this.Occasion = CellarEnums.Occasion(order.Occasion);
@@ -24,9 +24,9 @@ namespace Ploc.Ploud.Api
 
         public DateTime? Date { get; }
 
-        public int Purchased { get; }
+        public int Purchases { get; }
 
-        public int Consumed { get; }
+        public int Consumptions { get; }
 
         public float? UnitPrice { get; }
 

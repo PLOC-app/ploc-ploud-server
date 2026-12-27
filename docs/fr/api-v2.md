@@ -39,7 +39,7 @@ Les types s'écrivent toujours au pluriel et en minuscules :
 
 | Type | Contenu | Filtres | `q` | Ordre |
 |---|---|---|---|---|
-| `wines` | Vins | `country`, `region`, `appellation`, `color`, `vintage`, `favorite`, `inStock` | Oui | Nom |
+| `wines` | Vins | `country`, `region`, `appellation`, `color`, `vintage`, `isFavorite`, `inStock` | Oui | Nom |
 | `racks` | Casiers | | Oui | Nom |
 | `rack-items` | Emplacements des casiers | `rack`, `wine` | Non | Identifiant du casier, ligne, colonne |
 | `tasting-notes` | Notes de dégustation | `wine` | Oui | Date, la plus récente d'abord |
@@ -64,7 +64,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 ```json
 {
   "currency": "EUR",
-  "updatedAt": "2024-06-01T18:05:00Z",
+  "timeLastModified": "2024-06-01T18:05:00Z",
   "size": 48234496,
   "counts": {
     "wines": 214,
@@ -85,7 +85,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "bottleFormats": 17
   },
   "latestWines": [
-    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "createdAt": "2024-05-01T12:30:00Z" }
+    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "timeCreated": "2024-05-01T12:30:00Z" }
   ],
   "latestTastingNotes": [
     {
@@ -100,8 +100,8 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 }
 ```
 
-- `currency` : devise choisie dans PLOC (code ISO à 3 lettres). C'est aussi celle de `estimatedPrice`. Si aucune n'a été choisie, l'API renvoie `EUR`, alors que PLOC utilise la devise de l'appareil.
-- `updatedAt` : dernière modification de la cave sur le serveur. Si cette date n'a pas changé, inutile de tout relire.
+- `currency` : devise choisie dans PLOC (code ISO à 3 lettres). C'est aussi celle de `estimatePrice`. Si aucune n'a été choisie, l'API renvoie `EUR`, alors que PLOC utilise la devise de l'appareil.
+- `timeLastModified` : dernière modification de la cave sur le serveur. Si cette date n'a pas changé, inutile de tout relire.
 - `size` : taille du fichier de la cave sur le serveur, en octets.
 - `counts` : `wines` compte les fiches de vin, `bottles` additionne leurs bouteilles.
 - `latestWines` : les 5 dernières fiches de vin créées.
@@ -137,7 +137,7 @@ Les filtres se combinent entre eux et avec `q`. Tous doivent être respectés.
 |---|---|
 | `country`, `region`, `appellation`, `color`, `rack`, `wine`, `parent` | Identifiant de l'objet |
 | `vintage` | Année, de 1 à 9999 |
-| `favorite` | `true` ou `false` |
+| `isFavorite` | `true` ou `false` |
 | `inStock` | `true` : au moins une bouteille ; `false` : aucune |
 
 Les vins rouges en stock d'une région, par exemple :
@@ -167,7 +167,7 @@ curl -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=chateau margaux" "
 - **Référence :** `{ "id": "2584", "name": "France" }`. `name` vaut `null` si l'objet a été supprimé.
 - **Texte prédéfini :** une valeur inconnue du serveur donne `null`.
 
-Tous les objets ont `id`, `name`, `createdAt` et `updatedAt`.
+Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
 
 ### Vin
 
@@ -184,19 +184,16 @@ Tous les objets ont `id`, `name`, `createdAt` et `updatedAt`.
   "color": { "id": "8024", "name": "Rouge" },
   "bottleFormat": { "id": "7585", "name": "Bouteille" },
   "owner": null,
-  "grapes": [
-    { "name": "Cabernet sauvignon", "percentage": 87 },
-    { "name": "Merlot", "percentage": 13 }
-  ],
+  "grapes": "87% Cabernet sauvignon, 13% Merlot",
   "bottles": 6,
   "inventoryMode": "automatic",
-  "favorite": true,
+  "isFavorite": true,
   "note": 95,
-  "estimatedPrice": 45,
+  "estimatePrice": 45,
   "degree": 13.5,
   "drinkPeriod": { "from": 2025, "to": 2040 },
-  "apogeePeriod": null,
-  "servingTemperature": { "from": 16, "to": 18 },
+  "apogee": null,
+  "service": { "from": 16, "to": 18 },
   "meals": ["redMeat", "cheese"],
   "comments": null,
   "tags": null,
@@ -213,8 +210,8 @@ Tous les objets ont `id`, `name`, `createdAt` et `updatedAt`.
     {
       "id": "o1",
       "date": "2024-05-01T12:30:00Z",
-      "purchased": 6,
-      "consumed": 0,
+      "purchases": 6,
+      "consumptions": 0,
       "unitPrice": 14.5,
       "currency": "EUR",
       "occasion": null,
@@ -224,8 +221,8 @@ Tous les objets ont `id`, `name`, `createdAt` et `updatedAt`.
   "tastingNotes": [
     { "id": "t1", "name": "Première note", "date": "2024-06-01T18:00:00Z", "note": 92 }
   ],
-  "createdAt": "2024-05-01T12:30:00Z",
-  "updatedAt": "2024-06-01T18:00:00Z"
+  "timeCreated": "2024-05-01T12:30:00Z",
+  "timeLastModified": "2024-06-01T18:00:00Z"
 }
 ```
 
@@ -236,40 +233,41 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&incl
 ```
 
 - `note` va de 1 à 100.
+- `apogee` et `drinkPeriod` sont des années ; `service` est la température de service en °C.
 - `inventoryMode` : `automatic` ou `manual`.
-- `grapes` : un cépage seul sans pourcentage vaut 100. S'il y en a plusieurs, un pourcentage non précisé vaut `null`.
+- `grapes` : cépages séparés par des virgules, avec leur pourcentage s'il est connu. PLOC n'écrit que le nom pour un cépage unique à 100 %.
 - `meals` : `aperitif`, `soup`, `starter`, `charcuterie`, `seafood`, `fish`, `whiteMeat`, `game`, `poultry`, `redMeat`, `dishesAndVegetables`, `cheese`, `dessert`.
 - `image` et `coverImage` : `id` est l'identifiant d'un document.
 
 ### Casier et emplacement
 
-- **Casier :** `model`, `rows`, `columns`, `legend`, `naming`, `rowLabelOffset`, `columnLabelOffset`, `intervals`, `comments`.
-- **Emplacement :** `rack`, `wine`, `row`, `column`, `shape`, `display`, `alignment`, `tags`, `qrCode`. `wine` vaut `null` si l'emplacement est vide.
+- **Casier :** `model`, `rows`, `columns`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `comments`.
+- **Emplacement :** `rack`, `wine`, `row`, `column`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode`. `wine` vaut `null` si l'emplacement est vide.
 
 `row` et `column` commencent à **0**, contrairement à `page`. L'étiquette affichée dans PLOC dépend du casier :
 
-- `legend` : `none`, `letters`, `numbers`, `columnLettersRowNumbers` ou `columnNumbersRowLetters`.
-- `naming` : `default`, `reverseColumns`, `reverseRows` ou `reverseBoth`. Un axe inversé se compte depuis la fin.
-- `rowLabelOffset` et `columnLabelOffset` décalent la première étiquette.
+- `gridLabel` : `none`, `bothLetter`, `bothNumeric`, `xLetterYNumber` (lettres pour les colonnes, nombres pour les lignes) ou `xNumberYLetter`.
+- `gridDirection` : `default`, `reverseX`, `reverseY` ou `reverseXY`. Un axe inversé se compte depuis la fin.
+- `gridCustomNaming` décale la première étiquette : `{ "x": 2, "y": 0 }`, avec `x` pour les colonnes et `y` pour les lignes.
 - `intervals` : espacements ajoutés dans le casier, par exemple `{ "type": "row", "value": 2 }`. `type` vaut `row` ou `column`, et `value` est la ligne ou la colonne concernée, à partir de 0.
 
 Pour un emplacement :
 
 - `shape` : `round`, `square`, `hexagon`, `box` ou `custom`.
 - `display` : `default`, `small` ou `large`.
-- `alignment` : `topLeft`, `topCenter`, `topRight`, `middleLeft`, `middleCenter`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`.
+- `contentAlignment` : `topLeft`, `topCenter`, `topRight`, `middleLeft`, `middleCenter`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`.
 
 ### Commande
 
-`wine`, `vendor`, `date`, `purchased`, `consumed`, `unitPrice`, `currency`, `occasion`, `comments`, `productUrl`.
+`wine`, `vendor`, `date`, `purchases`, `consumptions`, `unitPrice`, `currency`, `occasion`, `comments`, `productUrl`.
 
-`occasion` : `enjoy`, `party`, `gift`, `sale`, `lost`, `vinDredi`, `because`, `inventory`, `lockdown`.
+`occasion` : `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
 
 ### Note de dégustation
 
 `wine`, `date`, `note`, `vintage`, `mood`, `color`, `source`, `sourceName`, `language`, `location`, `image`.
 
-- `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `superStar`.
+- `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source` : `me`, `professional`, `winery`, `plocr` (un utilisateur de PLOC), `paid`.
 - `color` : couleur observée, par exemple `#800000`.
 
@@ -291,7 +289,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 ### Propriétaire et vendeur
 
 - **Liste :** `country`, `website`.
-- **Détail :** en plus, `contactName`, `email`, `phone`, `mobile`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments`.
+- **Détail :** en plus, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments`.
 
 ### Autres types
 

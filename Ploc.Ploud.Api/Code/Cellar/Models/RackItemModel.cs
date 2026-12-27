@@ -11,7 +11,7 @@ namespace Ploc.Ploud.Api
             this.Column = rackItem.Column;
             this.Shape = CellarEnums.RackItemShape(rackItem.Type);
             this.Display = CellarEnums.RackItemDisplay(rackItem.Display);
-            this.Alignment = CellarEnums.RackItemAlignment(rackItem.ContentAlignment);
+            this.ContentAlignment = CellarEnums.RackItemAlignment(rackItem.ContentAlignment);
             this.Tags = CellarValues.Text(rackItem.Tags);
             this.QrCode = CellarValues.Text(rackItem.QrCode);
         }
@@ -28,7 +28,7 @@ namespace Ploc.Ploud.Api
 
         public string Display { get; }
 
-        public string Alignment { get; }
+        public string ContentAlignment { get; }
 
         public string Tags { get; }
 

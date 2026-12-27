@@ -8,10 +8,10 @@ namespace Ploc.Ploud.Api
         public ContactDetailModel(Contact contact, IReadOnlyDictionary<string, string> countryNames)
             : base(contact, countryNames)
         {
-            this.ContactName = CellarValues.Text(contact.ContactName);
+            this.Contact = CellarValues.Text(contact.ContactName);
             this.Email = CellarValues.Text(contact.Email);
             this.Phone = CellarValues.Text(contact.Phone);
-            this.Mobile = CellarValues.Text(contact.Mobile);
+            this.MobilePhone = CellarValues.Text(contact.Mobile);
             this.Fax = CellarValues.Text(contact.Fax);
             this.Address1 = CellarValues.Text(contact.Address1);
             this.Address2 = CellarValues.Text(contact.Address2);
@@ -21,13 +21,13 @@ namespace Ploc.Ploud.Api
             this.Comments = CellarValues.Text(contact.Comments);
         }
 
-        public string ContactName { get; }
+        public string Contact { get; }
 
         public string Email { get; }
 
         public string Phone { get; }
 
-        public string Mobile { get; }
+        public string MobilePhone { get; }
 
         public string Fax { get; }
 

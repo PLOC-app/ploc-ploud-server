@@ -94,7 +94,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
 
             string[] names = item.EnumerateObject().Concat(detail.EnumerateObject()).Select(property => property.Name).ToArray();
-            CollectionAssert.IsSubsetOf(new[] { "id", "name", "createdAt", "updatedAt" }, names);
+            CollectionAssert.IsSubsetOf(new[] { "id", "name", "timeCreated", "timeLastModified" }, names);
             Assert.IsFalse(names.Intersect(InternalProperties, StringComparer.OrdinalIgnoreCase).Any(), string.Join(", ", names));
         }
 
@@ -103,7 +103,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonElement summary = await this.GetAsync(string.Empty);
 
-            CollectionAssert.AreEqual(new[] { "currency", "updatedAt", "size", "counts", "latestWines", "latestTastingNotes" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "latestWines", "latestTastingNotes" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual(
                 "{\"wines\":3,\"bottles\":7,\"tastingNotes\":2,\"racks\":2,\"rackItems\":4,\"orders\":3,\"documents\":4,\"vendors\":1,\"owners\":1,\"countries\":50,\"regions\":387,\"appellations\":2605,\"classifications\":24,\"colors\":8,\"grapes\":711,\"bottleFormats\":17}",
                 summary.GetProperty("counts").GetRawText());
@@ -160,8 +160,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("wines?appellation=2719", "w1")]
         [DataRow("wines?color=8020", "w2")]
         [DataRow("wines?vintage=2018", "w1,w2")]
-        [DataRow("wines?favorite=true", "w1")]
-        [DataRow("wines?favorite=false", "w'3,w2")]
+        [DataRow("wines?isFavorite=true", "w1")]
+        [DataRow("wines?isFavorite=false", "w'3,w2")]
         [DataRow("wines?inStock=true", "w'3,w1")]
         [DataRow("wines?inStock=false", "w2")]
         [DataRow("wines?inStock=true&vintage=2018", "w1")]
@@ -219,7 +219,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("wines?pageSize=abc", "invalid_parameter", "pageSize")]
         [DataRow("wines?vintage=abc", "invalid_parameter", "vintage")]
         [DataRow("wines?vintage=0", "invalid_parameter", "vintage")]
-        [DataRow("wines?favorite=1", "invalid_parameter", "favorite")]
+        [DataRow("wines?isFavorite=1", "invalid_parameter", "isFavorite")]
         [DataRow("wines?inStock=yes", "invalid_parameter", "inStock")]
         [DataRow("wines?country=", "invalid_parameter", "country")]
         [DataRow("wines?q=a", "invalid_parameter", "q")]
@@ -319,21 +319,23 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual("{\"id\":\"2584\",\"name\":\"France\"}", wine.GetProperty("country").GetRawText());
             Assert.AreEqual("{\"id\":\"owner\",\"name\":\"Domaine\"}", wine.GetProperty("owner").GetRawText());
             Assert.AreEqual(JsonValueKind.Null, wine.GetProperty("classification").ValueKind);
-            Assert.AreEqual("[{\"name\":\"Cabernet sauvignon\",\"percentage\":87},{\"name\":\"Merlot\",\"percentage\":12.5},{\"name\":\"Petit verdot\",\"percentage\":null}]", wine.GetProperty("grapes").GetRawText());
+            Assert.AreEqual("87% Cabernet sauvignon, 12.5% Merlot, Petit verdot", wine.GetProperty("grapes").GetString());
             Assert.AreEqual("[\"redMeat\",\"cheese\"]", wine.GetProperty("meals").GetRawText());
             Assert.AreEqual("automatic", wine.GetProperty("inventoryMode").GetString());
             Assert.AreEqual("{\"from\":2025,\"to\":2040}", wine.GetProperty("drinkPeriod").GetRawText());
-            Assert.AreEqual(JsonValueKind.Null, wine.GetProperty("apogeePeriod").ValueKind);
+            Assert.AreEqual(JsonValueKind.Null, wine.GetProperty("apogee").ValueKind);
             Assert.AreEqual(13.5, wine.GetProperty("degree").GetDouble());
             Assert.AreEqual("png", wine.GetProperty("image").GetProperty("id").GetString());
-            Assert.AreEqual("2024-05-01T12:30:00Z", wine.GetProperty("createdAt").GetString());
-            Assert.AreEqual(JsonValueKind.Null, wine.GetProperty("updatedAt").ValueKind);
+            Assert.AreEqual("2024-05-01T12:30:00Z", wine.GetProperty("timeCreated").GetString());
+            Assert.AreEqual(JsonValueKind.Null, wine.GetProperty("timeLastModified").ValueKind);
 
             Assert.AreEqual("{\"id\":\"ri2\",\"rack\":{\"id\":\"rack-a\",\"name\":\"Mur\"},\"row\":2,\"column\":5}", wine.GetProperty("rackItems")[0].GetRawText());
             CollectionAssert.AreEqual(new[] { "ri2", "ri1" }, Identifiers(wine, "rackItems"));
             CollectionAssert.AreEqual(new[] { "o2", "o1" }, Identifiers(wine, "orders"));
-            Assert.AreEqual("lockdown", wine.GetProperty("orders")[0].GetProperty("occasion").GetString());
+            Assert.AreEqual("ephemeralCovid", wine.GetProperty("orders")[0].GetProperty("occasion").GetString());
             Assert.AreEqual(14.5, wine.GetProperty("orders")[1].GetProperty("unitPrice").GetDouble());
+            Assert.AreEqual(6, wine.GetProperty("orders")[1].GetProperty("purchases").GetInt32());
+            Assert.AreEqual(1, wine.GetProperty("orders")[0].GetProperty("consumptions").GetInt32());
             Assert.AreEqual("Caviste", wine.GetProperty("orders")[1].GetProperty("vendor").GetProperty("name").GetString());
             Assert.AreEqual(92, wine.GetProperty("tastingNotes")[0].GetProperty("note").GetInt32());
         }
@@ -344,11 +346,12 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement wine = await this.GetAsync("wines/w2");
 
             Assert.AreEqual("{\"id\":\"gone\",\"name\":null}", wine.GetProperty("region").GetRawText());
-            Assert.AreEqual("[{\"name\":\"Syrah\",\"percentage\":100}]", wine.GetProperty("grapes").GetRawText());
+            Assert.AreEqual("Syrah", wine.GetProperty("grapes").GetString());
             Assert.AreEqual("manual", wine.GetProperty("inventoryMode").GetString());
             Assert.AreEqual(0, wine.GetProperty("rackItems").GetArrayLength());
+            Assert.AreEqual(0, wine.GetProperty("meals").GetArrayLength());
 
-            foreach (string name in new[] { "note", "degree", "estimatedPrice", "location", "image", "comments" })
+            foreach (string name in new[] { "note", "degree", "estimatePrice", "location", "image", "comments" })
             {
                 Assert.AreEqual(JsonValueKind.Null, wine.GetProperty(name).ValueKind, name);
             }
@@ -359,7 +362,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
             JsonElement item = await this.GetAsync("rack-items/ri4");
             Assert.AreEqual(JsonValueKind.Null, item.GetProperty("wine").ValueKind);
-            Assert.AreEqual(JsonValueKind.Null, item.GetProperty("alignment").ValueKind);
+            Assert.AreEqual(JsonValueKind.Null, item.GetProperty("contentAlignment").ValueKind);
             Assert.AreEqual("hexagon", item.GetProperty("shape").GetString());
         }
 
@@ -381,14 +384,15 @@ namespace Ploc.Ploud.UnitTests.V2
         public async Task OtherModelsAreReadable()
         {
             JsonElement rack = await this.GetAsync("racks/rack-a");
-            Assert.AreEqual("columnLettersRowNumbers", rack.GetProperty("legend").GetString());
-            Assert.AreEqual("reverseRows", rack.GetProperty("naming").GetString());
-            Assert.AreEqual(2, rack.GetProperty("columnLabelOffset").GetInt32());
+            Assert.AreEqual("xLetterYNumber", rack.GetProperty("gridLabel").GetString());
+            Assert.AreEqual("reverseY", rack.GetProperty("gridDirection").GetString());
+            Assert.AreEqual("{\"x\":2,\"y\":1}", rack.GetProperty("gridCustomNaming").GetRawText());
             Assert.AreEqual("[{\"type\":\"row\",\"value\":2},{\"type\":\"column\",\"value\":3}]", rack.GetProperty("intervals").GetRawText());
 
             JsonElement notes = await this.GetAsync("tasting-notes/t1");
             Assert.AreEqual("professional", notes.GetProperty("source").GetString());
-            Assert.AreEqual("superStar", notes.GetProperty("mood").GetString());
+            Assert.AreEqual("love", notes.GetProperty("mood").GetString());
+            Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("mood").ValueKind);
             Assert.AreEqual("#800000", notes.GetProperty("color").GetString());
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("color").ValueKind);
 
@@ -407,10 +411,12 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement item = (await this.GetAsync("owners")).GetProperty("items")[0];
             JsonElement detail = await this.GetAsync("owners/owner");
 
-            CollectionAssert.AreEquivalent(new[] { "id", "name", "country", "website", "createdAt", "updatedAt" }, item.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "id", "name", "country", "website", "timeCreated", "timeLastModified" }, item.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual("France", item.GetProperty("country").GetProperty("name").GetString());
             Assert.AreEqual("owner@example.com", detail.GetProperty("email").GetString());
             Assert.AreEqual("Margaux", detail.GetProperty("city").GetString());
+            Assert.AreEqual("Jean Exemple", detail.GetProperty("contact").GetString());
+            Assert.AreEqual("0607080910", detail.GetProperty("mobilePhone").GetString());
             Assert.AreEqual("0102030405", (await this.GetAsync("vendors/vendor")).GetProperty("phone").GetString());
         }
 
@@ -640,7 +646,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             File.SetLastWriteTimeUtc(this.path, CellarFixture.Date.AddMilliseconds(750));
 
-            Assert.AreEqual("2024-05-01T12:30:00Z", (await this.GetAsync(string.Empty)).GetProperty("updatedAt").GetString());
+            Assert.AreEqual("2024-05-01T12:30:00Z", (await this.GetAsync(string.Empty)).GetProperty("timeLastModified").GetString());
         }
 
         [TestMethod]
@@ -666,7 +672,7 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement summary = await this.GetAsync(string.Empty);
 
             CollectionAssert.AreEqual(new[] { "new5", "new4", "new3", "new2", "new1" }, Identifiers(summary, "latestWines"));
-            Assert.AreEqual("{\"id\":\"new5\",\"name\":\"Nouveau 5\",\"vintage\":2020,\"createdAt\":\"2024-05-06T12:30:00Z\"}", summary.GetProperty("latestWines")[0].GetRawText());
+            Assert.AreEqual("{\"id\":\"new5\",\"name\":\"Nouveau 5\",\"vintage\":2020,\"timeCreated\":\"2024-05-06T12:30:00Z\"}", summary.GetProperty("latestWines")[0].GetRawText());
             Assert.AreEqual(JsonValueKind.Null, summary.GetProperty("latestWines")[4].GetProperty("vintage").ValueKind);
             CollectionAssert.AreEqual(new[] { "note1", "note2", "note3", "note4", "note5" }, Identifiers(summary, "latestTastingNotes"));
             Assert.AreEqual(
@@ -723,9 +729,9 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(-0.67, wine.GetProperty("location").GetProperty("longitude").GetDouble(), 0.001);
             Assert.AreEqual("{\"id\":\"png\",\"width\":800,\"height\":600}", wine.GetProperty("image").GetRawText());
             Assert.AreEqual("{\"id\":\"svg\",\"width\":1200,\"height\":null}", wine.GetProperty("coverImage").GetRawText());
-            Assert.AreEqual("{\"from\":2030,\"to\":null}", wine.GetProperty("apogeePeriod").GetRawText());
-            Assert.AreEqual("{\"from\":16,\"to\":18.5}", wine.GetProperty("servingTemperature").GetRawText());
-            Assert.AreEqual(45.5, wine.GetProperty("estimatedPrice").GetDouble());
+            Assert.AreEqual("{\"from\":2030,\"to\":null}", wine.GetProperty("apogee").GetRawText());
+            Assert.AreEqual("{\"from\":16,\"to\":18.5}", wine.GetProperty("service").GetRawText());
+            Assert.AreEqual(45.5, wine.GetProperty("estimatePrice").GetDouble());
             Assert.AreEqual(0, (await this.GetAsync("wines/w5")).GetProperty("location").GetProperty("latitude").GetDouble());
         }
 

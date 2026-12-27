@@ -28,6 +28,8 @@ namespace Ploc.Ploud.UnitTests.V2
                 owner.Country = France;
                 owner.Email = "owner@example.com";
                 owner.City = "Margaux";
+                owner.ContactName = "Jean Exemple";
+                owner.Mobile = "0607080910";
                 owner.Website = "https://example.com";
             });
             Save<Vendor>(cellar, "vendor", "Caviste", vendor => vendor.Phone = "0102030405");
@@ -38,6 +40,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 rack.Legend = RackLegendType.LetterOnXNumericOnY;
                 rack.Naming = RackNamingType.ReverseY;
                 rack.CustomNamingX = 2;
+                rack.CustomNamingY = 1;
                 rack.Intervals = "2-0;3-1;";
             });
             Save<Rack>(cellar, "rack-b", "Armoire", rack => rack.Rows = 1);

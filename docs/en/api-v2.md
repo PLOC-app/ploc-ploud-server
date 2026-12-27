@@ -39,7 +39,7 @@ Types are always plural and lowercase:
 
 | Type | Content | Filters | `q` | Order |
 |---|---|---|---|---|
-| `wines` | Wines | `country`, `region`, `appellation`, `color`, `vintage`, `favorite`, `inStock` | Yes | Name |
+| `wines` | Wines | `country`, `region`, `appellation`, `color`, `vintage`, `isFavorite`, `inStock` | Yes | Name |
 | `racks` | Racks | | Yes | Name |
 | `rack-items` | Rack slots | `rack`, `wine` | No | Rack identifier, row, column |
 | `tasting-notes` | Tasting notes | `wine` | Yes | Date, most recent first |
@@ -64,7 +64,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 ```json
 {
   "currency": "EUR",
-  "updatedAt": "2024-06-01T18:05:00Z",
+  "timeLastModified": "2024-06-01T18:05:00Z",
   "size": 48234496,
   "counts": {
     "wines": 214,
@@ -85,7 +85,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "bottleFormats": 17
   },
   "latestWines": [
-    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "createdAt": "2024-05-01T12:30:00Z" }
+    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "timeCreated": "2024-05-01T12:30:00Z" }
   ],
   "latestTastingNotes": [
     {
@@ -100,8 +100,8 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 }
 ```
 
-- `currency`: currency chosen in PLOC (3-letter ISO code). It also applies to `estimatedPrice`. If none was chosen, the API returns `EUR`, while PLOC uses the currency of the device.
-- `updatedAt`: last change to the cellar on the server. If this date has not changed, there is no need to read everything again.
+- `currency`: currency chosen in PLOC (3-letter ISO code). It also applies to `estimatePrice`. If none was chosen, the API returns `EUR`, while PLOC uses the currency of the device.
+- `timeLastModified`: last change to the cellar on the server. If this date has not changed, there is no need to read everything again.
 - `size`: size of the cellar file on the server, in bytes.
 - `counts`: `wines` counts the wine records, `bottles` adds up their bottles.
 - `latestWines`: the 5 wine records created most recently.
@@ -137,7 +137,7 @@ Filters can be combined with each other and with `q`. All of them must match.
 |---|---|
 | `country`, `region`, `appellation`, `color`, `rack`, `wine`, `parent` | Identifier of the object |
 | `vintage` | Year, from 1 to 9999 |
-| `favorite` | `true` or `false` |
+| `isFavorite` | `true` or `false` |
 | `inStock` | `true`: at least one bottle; `false`: none |
 
 For example, the red wines in stock from one region:
@@ -167,7 +167,7 @@ curl -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=chateau margaux" "
 - **Reference:** `{ "id": "2584", "name": "France" }`. `name` is `null` if the object was deleted.
 - **Predefined text:** a value the server does not know is `null`.
 
-Every object has `id`, `name`, `createdAt` and `updatedAt`.
+Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
 
 ### Wine
 
@@ -184,19 +184,16 @@ Every object has `id`, `name`, `createdAt` and `updatedAt`.
   "color": { "id": "8024", "name": "Red" },
   "bottleFormat": { "id": "7585", "name": "Bottle" },
   "owner": null,
-  "grapes": [
-    { "name": "Cabernet sauvignon", "percentage": 87 },
-    { "name": "Merlot", "percentage": 13 }
-  ],
+  "grapes": "87% Cabernet sauvignon, 13% Merlot",
   "bottles": 6,
   "inventoryMode": "automatic",
-  "favorite": true,
+  "isFavorite": true,
   "note": 95,
-  "estimatedPrice": 45,
+  "estimatePrice": 45,
   "degree": 13.5,
   "drinkPeriod": { "from": 2025, "to": 2040 },
-  "apogeePeriod": null,
-  "servingTemperature": { "from": 16, "to": 18 },
+  "apogee": null,
+  "service": { "from": 16, "to": 18 },
   "meals": ["redMeat", "cheese"],
   "comments": null,
   "tags": null,
@@ -213,8 +210,8 @@ Every object has `id`, `name`, `createdAt` and `updatedAt`.
     {
       "id": "o1",
       "date": "2024-05-01T12:30:00Z",
-      "purchased": 6,
-      "consumed": 0,
+      "purchases": 6,
+      "consumptions": 0,
       "unitPrice": 14.5,
       "currency": "EUR",
       "occasion": null,
@@ -224,8 +221,8 @@ Every object has `id`, `name`, `createdAt` and `updatedAt`.
   "tastingNotes": [
     { "id": "t1", "name": "First note", "date": "2024-06-01T18:00:00Z", "note": 92 }
   ],
-  "createdAt": "2024-05-01T12:30:00Z",
-  "updatedAt": "2024-06-01T18:00:00Z"
+  "timeCreated": "2024-05-01T12:30:00Z",
+  "timeLastModified": "2024-06-01T18:00:00Z"
 }
 ```
 
@@ -236,40 +233,41 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&incl
 ```
 
 - `note` goes from 1 to 100.
+- `apogee` and `drinkPeriod` are years; `service` is the serving temperature in °C.
 - `inventoryMode`: `automatic` or `manual`.
-- `grapes`: a single grape with no percentage counts as 100. When there are several, a percentage that is not given is `null`.
+- `grapes`: grape varieties separated by commas, with their percentage when known. PLOC only writes the name for a single grape at 100%.
 - `meals`: `aperitif`, `soup`, `starter`, `charcuterie`, `seafood`, `fish`, `whiteMeat`, `game`, `poultry`, `redMeat`, `dishesAndVegetables`, `cheese`, `dessert`.
 - `image` and `coverImage`: `id` is the identifier of a document.
 
 ### Rack and slot
 
-- **Rack:** `model`, `rows`, `columns`, `legend`, `naming`, `rowLabelOffset`, `columnLabelOffset`, `intervals`, `comments`.
-- **Slot:** `rack`, `wine`, `row`, `column`, `shape`, `display`, `alignment`, `tags`, `qrCode`. `wine` is `null` if the slot is empty.
+- **Rack:** `model`, `rows`, `columns`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `comments`.
+- **Slot:** `rack`, `wine`, `row`, `column`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode`. `wine` is `null` if the slot is empty.
 
 `row` and `column` start at **0**, unlike `page`. The label shown in PLOC depends on the rack:
 
-- `legend`: `none`, `letters`, `numbers`, `columnLettersRowNumbers` or `columnNumbersRowLetters`.
-- `naming`: `default`, `reverseColumns`, `reverseRows` or `reverseBoth`. A reversed axis is counted from its end.
-- `rowLabelOffset` and `columnLabelOffset` shift the first label.
+- `gridLabel`: `none`, `bothLetter`, `bothNumeric`, `xLetterYNumber` (letters for columns, numbers for rows) or `xNumberYLetter`.
+- `gridDirection`: `default`, `reverseX`, `reverseY` or `reverseXY`. A reversed axis is counted from its end.
+- `gridCustomNaming` shifts the first label: `{ "x": 2, "y": 0 }`, with `x` for columns and `y` for rows.
 - `intervals`: gaps added in the rack, for example `{ "type": "row", "value": 2 }`. `type` is `row` or `column`, and `value` is the row or column concerned, starting at 0.
 
 For a slot:
 
 - `shape`: `round`, `square`, `hexagon`, `box` or `custom`.
 - `display`: `default`, `small` or `large`.
-- `alignment`: `topLeft`, `topCenter`, `topRight`, `middleLeft`, `middleCenter`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`.
+- `contentAlignment`: `topLeft`, `topCenter`, `topRight`, `middleLeft`, `middleCenter`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`.
 
 ### Order
 
-`wine`, `vendor`, `date`, `purchased`, `consumed`, `unitPrice`, `currency`, `occasion`, `comments`, `productUrl`.
+`wine`, `vendor`, `date`, `purchases`, `consumptions`, `unitPrice`, `currency`, `occasion`, `comments`, `productUrl`.
 
-`occasion`: `enjoy`, `party`, `gift`, `sale`, `lost`, `vinDredi`, `because`, `inventory`, `lockdown`.
+`occasion`: `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
 
 ### Tasting note
 
 `wine`, `date`, `note`, `vintage`, `mood`, `color`, `source`, `sourceName`, `language`, `location`, `image`.
 
-- `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `superStar`.
+- `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source`: `me`, `professional`, `winery`, `plocr` (a PLOC user), `paid`.
 - `color`: the color observed, for example `#800000`.
 
@@ -291,7 +289,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 ### Owner and vendor
 
 - **List:** `country`, `website`.
-- **Single object:** also `contactName`, `email`, `phone`, `mobile`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments`.
+- **Single object:** also `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments`.
 
 ### Other types
 

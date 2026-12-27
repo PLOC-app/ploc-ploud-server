@@ -11,10 +11,9 @@ namespace Ploc.Ploud.Api
             this.Model = CellarValues.Text(rack.Model);
             this.Rows = rack.Rows;
             this.Columns = rack.Columns;
-            this.Legend = CellarEnums.RackLegend(rack.Legend);
-            this.Naming = CellarEnums.RackNaming(rack.Naming);
-            this.RowLabelOffset = rack.CustomNamingY;
-            this.ColumnLabelOffset = rack.CustomNamingX;
+            this.GridLabel = CellarEnums.RackLegend(rack.Legend);
+            this.GridDirection = CellarEnums.RackNaming(rack.Naming);
+            this.GridCustomNaming = new RackCustomNamingModel(rack.CustomNamingX, rack.CustomNamingY);
             this.Intervals = RackIntervalModel.Parse(rack.Intervals);
             this.Comments = CellarValues.Text(rack.Comments);
         }
@@ -25,13 +24,11 @@ namespace Ploc.Ploud.Api
 
         public int Columns { get; }
 
-        public string Legend { get; }
+        public string GridLabel { get; }
 
-        public string Naming { get; }
+        public string GridDirection { get; }
 
-        public int RowLabelOffset { get; }
-
-        public int ColumnLabelOffset { get; }
+        public RackCustomNamingModel GridCustomNaming { get; }
 
         public IReadOnlyList<RackIntervalModel> Intervals { get; }
 

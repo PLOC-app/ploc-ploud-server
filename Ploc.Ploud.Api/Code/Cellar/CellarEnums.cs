@@ -36,10 +36,10 @@ namespace Ploc.Ploud.Api
             [OccasionType.Gift] = "gift",
             [OccasionType.Sale] = "sale",
             [OccasionType.Lost] = "lost",
-            [OccasionType.VINdredi] = "vinDredi",
+            [OccasionType.VINdredi] = "vindredi",
             [OccasionType.Because] = "because",
             [OccasionType.Inventory] = "inventory",
-            [OccasionType.EphemeralCovid] = "lockdown"
+            [OccasionType.EphemeralCovid] = "ephemeralCovid"
         };
 
         private static readonly IReadOnlyDictionary<MoodType, string> Moods = new Dictionary<MoodType, string>
@@ -50,7 +50,7 @@ namespace Ploc.Ploud.Api
             [MoodType.Banal] = "banal",
             [MoodType.Surprised] = "surprised",
             [MoodType.Happy] = "happy",
-            [MoodType.SuperStar] = "superStar"
+            [MoodType.SuperStar] = "love"
         };
 
         private static readonly IReadOnlyDictionary<int, string> TastingNotesSources = new Dictionary<int, string>
@@ -94,18 +94,18 @@ namespace Ploc.Ploud.Api
         private static readonly IReadOnlyDictionary<RackLegendType, string> RackLegends = new Dictionary<RackLegendType, string>
         {
             [RackLegendType.None] = "none",
-            [RackLegendType.BothLetter] = "letters",
-            [RackLegendType.BothNumeric] = "numbers",
-            [RackLegendType.LetterOnXNumericOnY] = "columnLettersRowNumbers",
-            [RackLegendType.NumericOnXLetterOnY] = "columnNumbersRowLetters"
+            [RackLegendType.BothLetter] = "bothLetter",
+            [RackLegendType.BothNumeric] = "bothNumeric",
+            [RackLegendType.LetterOnXNumericOnY] = "xLetterYNumber",
+            [RackLegendType.NumericOnXLetterOnY] = "xNumberYLetter"
         };
 
         private static readonly IReadOnlyDictionary<RackNamingType, string> RackNamings = new Dictionary<RackNamingType, string>
         {
             [RackNamingType.Default] = "default",
-            [RackNamingType.ReverseX] = "reverseColumns",
-            [RackNamingType.ReverseY] = "reverseRows",
-            [RackNamingType.ReverseXY] = "reverseBoth"
+            [RackNamingType.ReverseX] = "reverseX",
+            [RackNamingType.ReverseY] = "reverseY",
+            [RackNamingType.ReverseXY] = "reverseXY"
         };
 
         private static readonly IReadOnlyDictionary<RackIntervalType, string> RackIntervalTypes = new Dictionary<RackIntervalType, string>

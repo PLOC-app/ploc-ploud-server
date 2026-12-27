@@ -11,16 +11,16 @@ namespace Ploc.Ploud.Api
         {
             this.Cuvee = CellarValues.Text(wine.Cuvee);
             this.Vintage = CellarValues.Number(wine.Vintage);
-            this.Grapes = WineGrapeModel.Parse(wine.Grapes);
+            this.Grapes = CellarValues.Text(wine.Grapes);
             this.Bottles = wine.Bottles;
             this.InventoryMode = CellarEnums.InventoryMode(wine.InventoryMode);
-            this.Favorite = wine.Favorite;
+            this.IsFavorite = wine.Favorite;
             this.Note = CellarValues.Number(wine.Note);
-            this.EstimatedPrice = CellarValues.Number(wine.EstimatePrice);
+            this.EstimatePrice = CellarValues.Number(wine.EstimatePrice);
             this.Degree = CellarValues.Number(wine.Degree);
             this.DrinkPeriod = RangeModel<int>.Create(CellarValues.Number(wine.DrinkPeriodFrom), CellarValues.Number(wine.DrinkPeriodTo));
-            this.ApogeePeriod = RangeModel<int>.Create(CellarValues.Number(wine.ApogeePeriodFrom), CellarValues.Number(wine.ApogeePeriodTo));
-            this.ServingTemperature = RangeModel<float>.Create(CellarValues.Number(wine.TemperatureFrom), CellarValues.Number(wine.TemperatureTo));
+            this.Apogee = RangeModel<int>.Create(CellarValues.Number(wine.ApogeePeriodFrom), CellarValues.Number(wine.ApogeePeriodTo));
+            this.Service = RangeModel<float>.Create(CellarValues.Number(wine.TemperatureFrom), CellarValues.Number(wine.TemperatureTo));
             this.Meals = CellarEnums.MealsOf(wine.Meals);
             this.Comments = CellarValues.Text(wine.Comments);
             this.Tags = CellarValues.Text(wine.Tags);
@@ -50,25 +50,25 @@ namespace Ploc.Ploud.Api
 
         public ReferenceModel Owner { get; init; }
 
-        public IReadOnlyList<WineGrapeModel> Grapes { get; }
+        public string Grapes { get; }
 
         public int Bottles { get; }
 
         public string InventoryMode { get; }
 
-        public bool Favorite { get; }
+        public bool IsFavorite { get; }
 
         public int? Note { get; }
 
-        public float? EstimatedPrice { get; }
+        public float? EstimatePrice { get; }
 
         public float? Degree { get; }
 
         public RangeModel<int> DrinkPeriod { get; }
 
-        public RangeModel<int> ApogeePeriod { get; }
+        public RangeModel<int> Apogee { get; }
 
-        public RangeModel<float> ServingTemperature { get; }
+        public RangeModel<float> Service { get; }
 
         public IReadOnlyList<string> Meals { get; }
 
