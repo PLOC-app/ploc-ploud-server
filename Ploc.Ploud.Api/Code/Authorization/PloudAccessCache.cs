@@ -9,6 +9,8 @@ namespace Ploc.Ploud.Api
     {
         public static readonly TimeSpan MaxLifetime = TimeSpan.FromMinutes(2);
 
+        private static readonly TimeSpan RevokedLifetime = MaxLifetime * 2;
+
         private const string RevokedPrefix = "revoked:";
 
         private readonly MemoryCache memoryCache = new MemoryCache(new MemoryCacheOptions());
@@ -23,7 +25,7 @@ namespace Ploc.Ploud.Api
         {
             string key = GetKey(token);
 
-            if (this.memoryCache.TryGetValue(string.Concat(RevokedPrefix, key), out _))
+            if (this.IsRevoked(key))
             {
                 return null;
             }
@@ -38,6 +40,13 @@ namespace Ploc.Ploud.Api
 
         public void Set(string token, PloudAccess access)
         {
+            string key = GetKey(token);
+
+            if (this.IsRevoked(key))
+            {
+                return;
+            }
+
             DateTimeOffset now = this.timeProvider.GetUtcNow();
             TimeSpan lifetime = access.Expires - now;
 
@@ -51,7 +60,7 @@ namespace Ploc.Ploud.Api
                 lifetime = MaxLifetime;
             }
 
-            this.memoryCache.Set(GetKey(token), new Entry(access, now + lifetime), lifetime);
+            this.memoryCache.Set(key, new Entry(access, now + lifetime), lifetime);
         }
 
         public void Remove(string token)
@@ -63,13 +72,19 @@ namespace Ploc.Ploud.Api
         {
             string key = GetKey(token);
 
-            this.memoryCache.Set(string.Concat(RevokedPrefix, key), true, MaxLifetime);
+            this.memoryCache.Set(string.Concat(RevokedPrefix, key), this.timeProvider.GetUtcNow() + RevokedLifetime, RevokedLifetime);
             this.memoryCache.Remove(key);
         }
 
         public void Dispose()
         {
             this.memoryCache.Dispose();
+        }
+
+        private bool IsRevoked(string key)
+        {
+            return this.memoryCache.TryGetValue(string.Concat(RevokedPrefix, key), out DateTimeOffset revokedUntil)
+                && revokedUntil > this.timeProvider.GetUtcNow();
         }
 
         private static string GetKey(string token)

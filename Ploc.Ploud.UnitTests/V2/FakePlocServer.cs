@@ -27,6 +27,8 @@ namespace Ploc.Ploud.UnitTests.V2
 
         public Uri BaseAddress { get; private set; }
 
+        public TimeSpan Delay { get; set; }
+
         public async Task StartAsync()
         {
             this.host = new HostBuilder().ConfigureWebHost(web => web
@@ -78,6 +80,8 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             using StreamReader reader = new StreamReader(context.Request.Body);
             this.calls.Enqueue((context.Request.Path, await reader.ReadToEndAsync()));
+
+            await Task.Delay(this.Delay, context.RequestAborted).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
             if (!this.responses.TryGetValue(context.Request.Path, out var response))
             {

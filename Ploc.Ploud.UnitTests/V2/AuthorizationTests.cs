@@ -26,6 +26,8 @@ namespace Ploc.Ploud.UnitTests.V2
 
         private const string Origin = "https://client.example";
 
+        private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(3);
+
         private static readonly Guid PublicKey = Guid.Parse("11111111-2222-3333-4444-555555555555");
 
         private readonly TestTimeProvider time = new TestTimeProvider();
@@ -60,7 +62,11 @@ namespace Ploc.Ploud.UnitTests.V2
                 {
                     services.AddSingleton<TimeProvider>(this.time);
                     services.AddSingleton<IAuthenticationService>(this.v1Authentication);
-                    services.AddHttpClient(PloudAccessService.HttpClientName, http => http.BaseAddress = this.ploc.BaseAddress);
+                    services.AddHttpClient(PloudAccessService.HttpClientName, http =>
+                    {
+                        http.BaseAddress = this.ploc.BaseAddress;
+                        http.Timeout = UpstreamTimeout;
+                    });
                     services.AddControllers().AddApplicationPart(typeof(AuthorizationProbeController).Assembly);
                 }))
                 .Build();
@@ -273,6 +279,15 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task SlowUpstreamIsUnavailable()
+        {
+            this.AcceptFor(PloudAccess.Read, TimeSpan.FromHours(1));
+            this.ploc.Delay = UpstreamTimeout * 3;
+
+            await this.AssertStatusAsync(HttpStatusCode.ServiceUnavailable, HttpMethod.Get, "v2/token");
+        }
+
+        [TestMethod]
         public async Task RenewReturnsExpirationAndPurgesCache()
         {
             this.AcceptFor(PloudAccess.Read, TimeSpan.FromHours(1));
@@ -317,6 +332,11 @@ namespace Ploc.Ploud.UnitTests.V2
 
             await this.AssertStatusAsync(HttpStatusCode.OK, HttpMethod.Post, "v2/token/revoke");
 
+            JsonElement sent = JsonDocument.Parse(this.ploc.LastBody(FakePlocServer.RevokePath)).RootElement;
+            Assert.AreEqual(2, sent.EnumerateObject().Count());
+            Assert.AreEqual(Token, sent.GetProperty("Token").GetString());
+            Assert.AreEqual(PublicKey, sent.GetProperty("PublicKey").GetGuid());
+
             this.ploc.Respond(FakePlocServer.AccessPath, 403);
             await this.AssertStatusAsync(HttpStatusCode.Unauthorized, HttpMethod.Get, "v2/token");
         }
@@ -328,8 +348,11 @@ namespace Ploc.Ploud.UnitTests.V2
             PloudAccess access = new PloudAccess(PloudAccess.Write, this.time.GetUtcNow().AddHours(1), "folder", "cellar.co");
 
             cache.Revoke(Token);
+            this.time.Advance(TimeSpan.FromSeconds(4));
             cache.Set(Token, access);
+            Assert.IsNull(cache.Get(Token));
 
+            this.time.Advance(TimeSpan.FromSeconds(117));
             Assert.IsNull(cache.Get(Token));
         }
 
@@ -418,6 +441,7 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.SendAsync(HttpMethod.Get, "v2/token");
             await this.SendAsync(HttpMethod.Put, "v2/probe/write");
             await this.SendAsync(HttpMethod.Post, "v2/token/renew");
+            await this.SendAsync(HttpMethod.Post, "v2/token/revoke");
             this.ploc.Respond(FakePlocServer.AccessPath, 403);
             await this.SendAsync(HttpMethod.Get, "v2/token");
             await this.ploc.StopAsync();
