@@ -265,8 +265,9 @@ For a slot:
 
 ### Tasting note
 
-`wine`, `date`, `note`, `vintage`, `mood`, `color`, `source`, `sourceName`, `language`, `location`, `image`.
+`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `source`, `sourceName`, `language`, `location`, `image`.
 
+- `comments`, `place`, `people` and `meals`: comment, place, people present and dishes, as free text. PLOC treats `people` as a private field: avoid showing it publicly.
 - `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source`: `me`, `professional`, `winery`, `plocr` (a PLOC user), `paid`.
 - `color`: the color observed, for example `{ "r": 128, "g": 0, "b": 0, "hex": "#800000" }`, or `null`.

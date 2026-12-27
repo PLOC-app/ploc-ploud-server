@@ -14,6 +14,18 @@ namespace Ploc.Ploud.UnitTests.V2
 
         public const string Svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
 
+        public const string Fields = """
+            [
+              { "i": 1, "t": 1, "n": "internal", "f": [
+                { "i": 2, "t": 67584, "n": "internal", "v": ["Chez Paul"] },
+                { "i": 3, "t": 131586, "n": "internal", "v": ["Anne, Marc"] },
+                { "i": 4, "t": 130, "n": "internal", "v": [{ "t": 0, "n": "Agneau" }, { "t": 0, "n": "Gratin" }] },
+                { "i": 5, "t": 32, "n": "internal", "v": [4] }
+              ] },
+              { "i": 6, "t": 1, "f": [{ "i": 7, "t": 73730, "v": ["Très « élégant »"] }] }
+            ]
+            """;
+
         public static readonly byte[] Png = { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
 
         public static readonly DateTime Date = new DateTime(2024, 5, 1, 12, 30, 0, DateTimeKind.Utc);
@@ -112,7 +124,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 notes.Mood = MoodType.SuperStar;
                 notes.Red = 128;
                 notes.When = Date;
-                notes.Fields = "internal";
+                notes.Fields = Fields;
             });
             Save<TastingNotes>(cellar, "t2", "Seconde note", notes =>
             {

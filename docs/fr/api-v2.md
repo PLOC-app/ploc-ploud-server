@@ -265,8 +265,9 @@ Pour un emplacement :
 
 ### Note de dégustation
 
-`wine`, `date`, `note`, `vintage`, `mood`, `color`, `source`, `sourceName`, `language`, `location`, `image`.
+`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `source`, `sourceName`, `language`, `location`, `image`.
 
+- `comments`, `place`, `people` et `meals` : commentaire, lieu, personnes présentes et plats, en texte libre. PLOC considère `people` comme un champ privé : évitez de l'afficher publiquement.
 - `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source` : `me`, `professional`, `winery`, `plocr` (un utilisateur de PLOC), `paid`.
 - `color` : couleur observée, par exemple `{ "r": 128, "g": 0, "b": 0, "hex": "#800000" }`, ou `null`.

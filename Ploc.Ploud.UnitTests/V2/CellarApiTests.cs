@@ -392,6 +392,11 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement notes = await this.GetAsync("tasting-notes/t1");
             Assert.AreEqual("professional", notes.GetProperty("source").GetString());
             Assert.AreEqual("love", notes.GetProperty("mood").GetString());
+            Assert.AreEqual("Très « élégant »", notes.GetProperty("comments").GetString());
+            Assert.AreEqual("Chez Paul", notes.GetProperty("place").GetString());
+            Assert.AreEqual("Anne, Marc", notes.GetProperty("people").GetString());
+            Assert.AreEqual("Agneau, Gratin", notes.GetProperty("meals").GetString());
+            Assert.IsFalse(notes.GetRawText().Contains("internal"));
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("mood").ValueKind);
             Assert.AreEqual("{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\"}", notes.GetProperty("color").GetRawText());
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("color").ValueKind);

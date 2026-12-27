@@ -52,6 +52,29 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(expected == null ? null : new TastingNotesColorModel(red, green, blue, expected), color);
         }
 
+        [TestMethod]
+        [DataRow(null, null)]
+        [DataRow("", null)]
+        [DataRow("not json", null)]
+        [DataRow("[{\"t\":8192,\"v\":[\"cut", null)]
+        [DataRow("{}", null)]
+        [DataRow("[1, null, [], {\"t\":\"8192\",\"v\":[\"a\"]}]", null)]
+        [DataRow("[{\"t\":8192}]", null)]
+        [DataRow("[{\"t\":8192,\"v\":\"a\"}]", null)]
+        [DataRow("[{\"t\":8192,\"v\":[null, \" \", {}, {\"n\":1}]}]", null)]
+        [DataRow("[{\"t\":2,\"v\":[\"a\"]}]", null)]
+        [DataRow("[{\"t\":8194,\"v\":[\"direct\"]}]", "direct")]
+        [DataRow("[{\"t\":1,\"f\":[{\"t\":8192,\"v\":[\"first\"]},{\"t\":8192,\"v\":[\"second\"]}]}]", "first")]
+        public void TastingFieldsIgnoreUnexpectedContent(string json, string expected)
+        {
+            TastingNotesFields fields = TastingNotesFields.Parse(json);
+
+            Assert.AreEqual(expected, fields.Comments);
+            Assert.IsNull(fields.Place);
+            Assert.IsNull(fields.People);
+            Assert.IsNull(fields.Meals);
+        }
+
         private static void AssertNames<T>(Func<T, string> getName, string expected) where T : struct, Enum
         {
             Assert.AreEqual(expected, string.Join(',', Enum.GetValues<T>().Select(value => $"{value}={getName(value)}")));
