@@ -1,0 +1,97 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Cors;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Net.Http.Headers;
+using System;
+using System.Linq;
+using System.Net.Http;
+
+namespace Ploc.Ploud.Api
+{
+    public static class PloudV2
+    {
+        public const string RoutePrefix = "v2";
+
+        public const string ReadPolicy = "PloudRead";
+
+        public const string WritePolicy = "PloudWrite";
+
+        public const string DenyPolicy = "PloudDeny";
+
+        public const string CorsPolicy = "PloudV2";
+
+        private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(10);
+
+        private static readonly TimeSpan PreflightMaxAge = TimeSpan.FromMinutes(10);
+
+        public static IServiceCollection AddPloudV2(this IServiceCollection services)
+        {
+            services.TryAddSingleton(TimeProvider.System);
+            services.AddSingleton<PloudAccessCache>();
+            services.AddSingleton<IPloudAccessService, PloudAccessService>();
+            services.AddHttpClient(PloudAccessService.HttpClientName, client =>
+            {
+                client.BaseAddress = new Uri(Config.ApiUrl);
+                client.Timeout = UpstreamTimeout;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
+
+            services.AddAuthentication()
+                .AddScheme<AuthenticationSchemeOptions, PloudAccessHandler>(PloudAccessHandler.SchemeName, null);
+
+            services.AddAuthorization(options =>
+            {
+                options.AddPolicy(ReadPolicy, policy => policy
+                    .AddAuthenticationSchemes(PloudAccessHandler.SchemeName)
+                    .RequireClaim(PloudAccessHandler.AccessClaimType, PloudAccess.Read, PloudAccess.Write));
+                options.AddPolicy(WritePolicy, policy => policy
+                    .AddAuthenticationSchemes(PloudAccessHandler.SchemeName)
+                    .RequireClaim(PloudAccessHandler.AccessClaimType, PloudAccess.Write));
+                options.AddPolicy(DenyPolicy, policy => policy
+                    .AddAuthenticationSchemes(PloudAccessHandler.SchemeName)
+                    .RequireAssertion(context => false));
+            });
+
+            services.AddCors(options => options.AddPolicy(CorsPolicy, policy => policy
+                .AllowAnyOrigin()
+                .AllowAnyMethod()
+                .WithHeaders(HeaderNames.Authorization, HeaderNames.ContentType)
+                .SetPreflightMaxAge(PreflightMaxAge)));
+
+            return services;
+        }
+
+        public static void SecurePloudV2(this IEndpointConventionBuilder endpoints)
+        {
+            endpoints.Add(endpoint =>
+            {
+                if (endpoint is not RouteEndpointBuilder route || !IsV2(route.RoutePattern.RawText))
+                {
+                    return;
+                }
+
+                endpoint.Metadata.Add(new EnableCorsAttribute(CorsPolicy));
+
+                if (!endpoint.Metadata.Any(metadata => metadata is PloudReadAttribute || metadata is PloudWriteAttribute))
+                {
+                    endpoint.Metadata.Add(new AuthorizeAttribute(DenyPolicy));
+                }
+            });
+        }
+
+        private static bool IsV2(string pattern)
+        {
+            string path = pattern?.TrimStart('/');
+
+            return string.Equals(path, RoutePrefix, StringComparison.OrdinalIgnoreCase)
+                || (path != null && path.StartsWith(string.Concat(RoutePrefix, "/"), StringComparison.OrdinalIgnoreCase));
+        }
+    }
+}
