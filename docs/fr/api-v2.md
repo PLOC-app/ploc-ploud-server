@@ -287,7 +287,7 @@ Pour un emplacement :
 
 - `unitPrice` : `null` si le prix n'est pas renseigné.
 - `amount` : `unitPrice` multiplié par `purchases`, arrondi à 2 décimales.
-- `occasion` : `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
+- `occasion` : `enjoy`, `party`, `gift`, `sale`, `beurk`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
 
 ### Note de dégustation
 

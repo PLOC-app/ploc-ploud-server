@@ -37,7 +37,7 @@ namespace Ploc.Ploud.Api
             [OccasionType.Party] = "party",
             [OccasionType.Gift] = "gift",
             [OccasionType.Sale] = "sale",
-            [OccasionType.Lost] = "lost",
+            [OccasionType.Lost] = "beurk",
             [OccasionType.VINdredi] = "vindredi",
             [OccasionType.Because] = "because",
             [OccasionType.Inventory] = "inventory",

@@ -287,7 +287,7 @@ For a slot:
 
 - `unitPrice`: `null` if the price is not set.
 - `amount`: `unitPrice` multiplied by `purchases`, rounded to 2 decimals.
-- `occasion`: `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
+- `occasion`: `enjoy`, `party`, `gift`, `sale`, `beurk`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
 
 ### Tasting note
 

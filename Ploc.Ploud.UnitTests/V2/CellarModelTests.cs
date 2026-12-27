@@ -12,7 +12,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         public void EnumerationsHaveStableNames()
         {
-            AssertNames<OccasionType>(CellarEnums.Occasion, "None=,Enjoy=enjoy,Party=party,Gift=gift,Sale=sale,Lost=lost,VINdredi=vindredi,Because=because,Inventory=inventory,EphemeralCovid=ephemeralCovid");
+            AssertNames<OccasionType>(CellarEnums.Occasion, "None=,Enjoy=enjoy,Party=party,Gift=gift,Sale=sale,Lost=beurk,VINdredi=vindredi,Because=because,Inventory=inventory,EphemeralCovid=ephemeralCovid");
             AssertNames<MoodType>(CellarEnums.Mood, "None=,Nasty=nasty,Blah=blah,Angry=angry,Banal=banal,Surprised=surprised,Happy=happy,SuperStar=love,Undefined=");
             AssertNames<Meals>(value => string.Join('+', CellarEnums.MealsOf(value)), "None=,Aperitif=aperitif,Soup=soup,Entry=starter,PorkButchery=charcuterie,SeaFood=seafood,Fish=fish,WhiteMeat=whiteMeat,Game=game,Poultry=poultry,RedMeat=redMeat,DishAndVegetable=dishesAndVegetables,Cheese=cheese,Dessert=dessert,Spicy=spicy");
             AssertNames<RackItemType>(CellarEnums.RackItemShape, "Round=round,Square=square,Hexagon=hexagon,Box=box,Custom=custom");
