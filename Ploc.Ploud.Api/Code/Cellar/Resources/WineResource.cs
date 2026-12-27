@@ -14,6 +14,8 @@ namespace Ploc.Ploud.Api
 
         private const string TastingNotesInclude = "tastingNotes";
 
+        private const string DocumentsInclude = "documents";
+
         private const string WineColumn = "wine";
 
         public override string Name => "wines";
@@ -31,7 +33,7 @@ namespace Ploc.Ploud.Api
 
         public override IReadOnlyList<string> SearchColumns { get; } = new[] { NameColumn, "cuvee" };
 
-        public override IReadOnlySet<string> Includes { get; } = new HashSet<string> { RackItemsInclude, OrdersInclude, TastingNotesInclude };
+        public override IReadOnlySet<string> Includes { get; } = new HashSet<string> { RackItemsInclude, OrdersInclude, TastingNotesInclude, DocumentsInclude };
 
         protected override async Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<Wine> wines, IReadOnlySet<string> includes)
         {
@@ -46,6 +48,7 @@ namespace Ploc.Ploud.Api
             ILookup<string, WineRackItemModel> rackItems = includes.Contains(RackItemsInclude) ? await GetRackItemsAsync(reader, identifiers) : null;
             ILookup<string, WineOrderModel> orders = includes.Contains(OrdersInclude) ? await GetOrdersAsync(reader, identifiers) : null;
             ILookup<string, WineTastingNotesModel> tastingNotes = includes.Contains(TastingNotesInclude) ? await GetTastingNotesAsync(reader, identifiers) : null;
+            ILookup<string, WineDocumentModel> documents = includes.Contains(DocumentsInclude) ? await GetDocumentsAsync(reader, identifiers) : null;
 
             return wines.Select(wine => new WineModel(wine)
             {
@@ -58,18 +61,26 @@ namespace Ploc.Ploud.Api
                 Owner = ReferenceModel.From(wine.Owner, ownerNames),
                 RackItems = rackItems?[wine.Identifier].ToList(),
                 Orders = orders?[wine.Identifier].ToList(),
-                TastingNotes = tastingNotes?[wine.Identifier].ToList()
+                TastingNotes = tastingNotes?[wine.Identifier].ToList(),
+                Documents = documents?[wine.Identifier].ToList()
             }).ToList();
         }
 
         private static async Task<ILookup<string, WineRackItemModel>> GetRackItemsAsync(ICellarReader reader, IReadOnlyList<string> identifiers)
         {
             IReadOnlyList<RackItem> rackItems = await reader.GetAllAsync<RackItem>(WineColumn, identifiers, new[] { new CellarOrder("rack"), new CellarOrder("row"), new CellarOrder("column") });
-            IReadOnlyDictionary<string, string> rackNames = await reader.GetNamesAsync<Rack>(rackItems.Select(rackItem => rackItem.Rack));
+            IReadOnlyDictionary<string, Rack> racks = (await reader.GetAllAsync<Rack>(rackItems.Select(rackItem => rackItem.Rack))).ToDictionary(rack => rack.Identifier, StringComparer.Ordinal);
 
             return rackItems.ToLookup(
                 rackItem => rackItem.Wine,
-                rackItem => new WineRackItemModel(rackItem.Identifier, ReferenceModel.From(rackItem.Rack, rackNames), rackItem.Row, rackItem.Column));
+                rackItem => new WineRackItemModel(
+                    rackItem.Identifier,
+                    ReferenceModel.From(rackItem.Rack, racks),
+                    rackItem.Row,
+                    rackItem.Column,
+                    RackCaptionModel.From(racks.GetValueOrDefault(rackItem.Rack ?? string.Empty), rackItem.Row, rackItem.Column),
+                    CellarValues.Text(rackItem.Tags),
+                    CellarValues.Text(rackItem.QrCode)));
         }
 
         private static async Task<ILookup<string, WineOrderModel>> GetOrdersAsync(ICellarReader reader, IReadOnlyList<string> identifiers)
@@ -84,10 +95,12 @@ namespace Ploc.Ploud.Api
                     CellarValues.Date(order.When),
                     order.Purchases,
                     order.Consumptions,
-                    CellarValues.Number(order.UnitPrice),
+                    CellarValues.Price(order.UnitPrice),
+                    CellarValues.Amount(order.UnitPrice, order.Purchases),
                     CellarValues.Text(order.Currency),
                     CellarEnums.Occasion(order.Occasion),
-                    ReferenceModel.From(order.Vendor, vendorNames)));
+                    ReferenceModel.From(order.Vendor, vendorNames),
+                    CellarValues.Text(order.Comments)));
         }
 
         private static async Task<ILookup<string, WineTastingNotesModel>> GetTastingNotesAsync(ICellarReader reader, IReadOnlyList<string> identifiers)
@@ -96,7 +109,30 @@ namespace Ploc.Ploud.Api
 
             return tastingNotes.ToLookup(
                 notes => notes.Wine,
-                notes => new WineTastingNotesModel(notes.Identifier, CellarValues.Text(notes.Name), CellarValues.Date(notes.When), CellarValues.Number(notes.Note)));
+                notes => new WineTastingNotesModel(
+                    notes.Identifier,
+                    CellarValues.Text(notes.Name),
+                    CellarValues.Date(notes.When),
+                    CellarValues.Number(notes.Note),
+                    CellarValues.Number(notes.Vintage),
+                    CellarEnums.Mood(notes.Mood),
+                    TastingNotesColorModel.From(notes.Red, notes.Green, notes.Blue, notes.OcColor),
+                    ImageModel.From(notes.Image, notes.ImageWidth, notes.ImageHeight)));
+        }
+
+        private static async Task<ILookup<string, WineDocumentModel>> GetDocumentsAsync(ICellarReader reader, IReadOnlyList<string> identifiers)
+        {
+            IReadOnlyList<Document> documents = await reader.GetAllAsync<Document>("parent", identifiers, new[] { new CellarOrder("ordr"), new CellarOrder("tc") });
+
+            return documents.ToLookup(
+                document => document.Parent,
+                document => new WineDocumentModel(
+                    document.Identifier,
+                    CellarEnums.DocumentType(document.Type),
+                    document.Length,
+                    CellarValues.Number(document.Width),
+                    CellarValues.Number(document.Height),
+                    CellarValues.Date(document.TimeCreated)));
         }
     }
 }

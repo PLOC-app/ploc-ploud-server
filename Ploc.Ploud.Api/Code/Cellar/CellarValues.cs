@@ -29,6 +29,16 @@ namespace Ploc.Ploud.Api
             return value == 0 ? null : value;
         }
 
+        public static float? Price(float value)
+        {
+            return value > 0 ? value : null;
+        }
+
+        public static double? Amount(float unitPrice, int purchases)
+        {
+            return unitPrice > 0 && purchases > 0 ? Math.Round((double)unitPrice * purchases, 2) : null;
+        }
+
         public static DateTime? Date(DateTime value)
         {
             return value == DateTime.UnixEpoch || value.Year < MinYear ? null : value;

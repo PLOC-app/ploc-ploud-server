@@ -188,6 +188,7 @@ Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
   "bottles": 6,
   "inventoryMode": "automatic",
   "isFavorite": true,
+  "isPreSheet": false,
   "note": 95,
   "estimatePrice": 45,
   "degree": 13.5,
@@ -204,7 +205,15 @@ Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
   "image": { "id": "d1", "width": 800, "height": 600 },
   "coverImage": null,
   "rackItems": [
-    { "id": "ri1", "rack": { "id": "r1", "name": "Wall" }, "row": 2, "column": 5 }
+    {
+      "id": "ri1",
+      "rack": { "id": "r1", "name": "Wall" },
+      "row": 2,
+      "column": 5,
+      "caption": { "full": "3;F", "row": "3", "column": "F" },
+      "tags": null,
+      "qrCode": null
+    }
   ],
   "orders": [
     {
@@ -213,38 +222,53 @@ Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
       "purchases": 6,
       "consumptions": 0,
       "unitPrice": 14.5,
+      "amount": 87,
       "currency": "EUR",
       "occasion": null,
-      "vendor": { "id": "v1", "name": "Wine shop" }
+      "vendor": { "id": "v1", "name": "Wine shop" },
+      "comments": null
     }
   ],
   "tastingNotes": [
-    { "id": "t1", "name": "First note", "date": "2024-06-01T18:00:00Z", "note": 92 }
+    {
+      "id": "t1",
+      "name": "First note",
+      "date": "2024-06-01T18:00:00Z",
+      "note": 92,
+      "vintage": 2018,
+      "mood": "happy",
+      "color": { "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" },
+      "image": null
+    }
+  ],
+  "documents": [
+    { "id": "d1", "type": "image", "size": 48213, "width": 800, "height": 600, "timeCreated": "2024-05-01T12:30:00Z" }
   ],
   "timeCreated": "2024-05-01T12:30:00Z",
   "timeLastModified": "2024-06-01T18:00:00Z"
 }
 ```
 
-- `rackItems`, `orders` and `tastingNotes` are always present when you read a single wine. In a list, ask for them with `include`:
+- `rackItems`, `orders`, `tastingNotes` and `documents` are always present when you read a single wine. In a list, ask for them with `include`:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes"
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes,documents"
 ```
 
 - `note` goes from 1 to 100.
 - `apogee` and `drinkPeriod` are years; `service` is the serving temperature in °C.
+- `isPreSheet`: `true` until PLOC has finished creating the requested sheet. Its information may be incomplete.
 - `inventoryMode`: `automatic` or `manual`.
 - `grapes`: grape varieties separated by commas, with their percentage when known. PLOC only writes the name for a single grape at 100%.
-- `meals`: `aperitif`, `soup`, `starter`, `charcuterie`, `seafood`, `fish`, `whiteMeat`, `game`, `poultry`, `redMeat`, `dishesAndVegetables`, `cheese`, `dessert`.
+- `meals`: `aperitif`, `soup`, `starter`, `charcuterie`, `seafood`, `fish`, `whiteMeat`, `game`, `poultry`, `redMeat`, `dishesAndVegetables`, `cheese`, `dessert`, `spicy`.
 - `image` and `coverImage`: `id` is the identifier of a document.
 
 ### Rack and slot
 
 - **Rack:** `model`, `rows`, `columns`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `comments`.
-- **Slot:** `rack`, `wine`, `row`, `column`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode`. `wine` is `null` if the slot is empty.
+- **Slot:** `rack`, `wine`, `row`, `column`, `caption`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode`. `wine` is `null` if the slot is empty.
 
-`row` and `column` start at **0**, unlike `page`. The label shown in PLOC depends on the rack:
+`row` and `column` start at **0**, unlike `page`. To show a position, use `caption` instead, the label shown in PLOC: `{ "full": "3;F", "row": "3", "column": "F" }`. It is `null` if the rack shows no labels. It is computed from the rack:
 
 - `gridLabel`: `none`, `bothLetter`, `bothNumeric`, `xLetterYNumber` (letters for columns, numbers for rows) or `xNumberYLetter`.
 - `gridDirection`: `default`, `reverseX`, `reverseY` or `reverseXY`. A reversed axis is counted from its end.
@@ -259,18 +283,67 @@ For a slot:
 
 ### Order
 
-`wine`, `vendor`, `date`, `purchases`, `consumptions`, `unitPrice`, `currency`, `occasion`, `comments`, `productUrl`.
+`wine`, `vendor`, `date`, `purchases`, `consumptions`, `unitPrice`, `amount`, `currency`, `occasion`, `comments`, `productUrl`.
 
-`occasion`: `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
+- `unitPrice`: `null` if the price is not set.
+- `amount`: `unitPrice` multiplied by `purchases`, rounded to 2 decimals.
+- `occasion`: `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
 
 ### Tasting note
 
-`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `source`, `sourceName`, `language`, `location`, `image`.
+`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `template`, `sheet`, `source`, `sourceName`, `language`, `location`, `image`.
 
-- `comments`, `place`, `people` and `meals`: comment, place, people present and dishes, as free text. PLOC treats `people` as a private field: avoid showing it publicly.
+- `comments`, `place`, `people` and `meals`: comment, place, people present and dishes, as free text. Several values are separated by commas. PLOC treats `people` as a private field: avoid showing it publicly.
 - `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source`: `me`, `professional`, `winery`, `plocr` (a PLOC user), `paid`.
-- `color`: the color observed, for example `{ "r": 128, "g": 0, "b": 0, "hex": "#800000" }`, or `null`.
+- `color`: observed color, for example `{ "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" }`. `r`, `g`, `b` and `hex` are `null` if no color was chosen.
+- `ocValue`: color family of the wine, `red`, `white`, `rose`, `champagne`, `misc` or `sweet`. `red` can also mean that the family was not recorded.
+- `template`: sheet template, `simple`, `expert` or `whisky`.
+- `sheet`: detailed tasting sheet, or `null` if nothing is filled in.
+
+```json
+{
+  "decanting": 2,
+  "serviceTemperature": 17,
+  "whiskyType": null,
+  "visual": { "intensity": "deep", "limpidity": "clear", "brightness": "bright", "fluidity": "flowing" },
+  "nose": {
+    "impression": "complex",
+    "intensity": "aromatic",
+    "aromas": [{ "name": "cherry", "hex": "#c9193a" }]
+  },
+  "mouth": {
+    "attack": null,
+    "sugar": "dry",
+    "alcohol": "generous",
+    "acidity": "fresh",
+    "tannins": "firm",
+    "saltiness": null,
+    "persistence": "long",
+    "caudalies": 8
+  }
+}
+```
+
+`decanting` is in hours, `serviceTemperature` in °C and `caudalies` in seconds. `visual`, `nose` and `mouth` are `null` if that part is empty. `aromas` holds free text, in the user's language.
+
+| Field | Values |
+|---|---|
+| `visual.intensity` | `pale`, `medium`, `deep` |
+| `visual.limpidity` | `clear`, `veiled`, `hazy`, `cloudy` |
+| `visual.brightness` | `dull`, `matt`, `bright`, `brilliant`, `crystalClear` |
+| `visual.fluidity` | `viscous`, `oily`, `thick`, `flowing`, `fluid` |
+| `nose.impression` | `defect`, `dubious`, `simple`, `clean`, `complex` |
+| `nose.intensity` | `closed`, `discreet`, `aromatic`, `intense` |
+| `mouth.attack` | `weak`, `broad`, `clean`, `powerful` |
+| `mouth.sugar` | `dry`, `offDry`, `soft`, `mediumSweet`, `sweet` |
+| `mouth.alcohol` | `low`, `generous`, `rich`, `hot` |
+| `mouth.acidity` | `flat`, `soft`, `fresh`, `crisp` |
+| `mouth.tannins` | `light`, `rough`, `firm`, `powerful` |
+| `mouth.saltiness` | `absent`, `iodized`, `marine`, `seaweed` |
+| `mouth.persistence` | `short`, `medium`, `long`, `lasting` |
+
+Android stores these values in the language of the phone. The API converts them. A text it does not recognize is returned as it is.
 
 ### Document
 
@@ -298,7 +371,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 |---|---|
 | `regions` | `country` |
 | `appellations` | `region`, and `country` taken from the region |
-| `colors` | `hex`, for example `#c9193a` |
+| `colors` | `hex`, for example `#c9193a`, and `ocValue`, the color family |
 | `bottle-formats` | `volume` in liters |
 | `countries`, `classifications`, `grapes` | None |
 

@@ -15,6 +15,7 @@ namespace Ploc.Ploud.Api
             this.Bottles = wine.Bottles;
             this.InventoryMode = CellarEnums.InventoryMode(wine.InventoryMode);
             this.IsFavorite = wine.Favorite;
+            this.IsPreSheet = wine.SheetState is WineSheetState.Pending or WineSheetState.Sending;
             this.Note = CellarValues.Number(wine.Note);
             this.EstimatePrice = CellarValues.Number(wine.EstimatePrice);
             this.Degree = CellarValues.Number(wine.Degree);
@@ -58,6 +59,8 @@ namespace Ploc.Ploud.Api
 
         public bool IsFavorite { get; }
 
+        public bool IsPreSheet { get; }
+
         public int? Note { get; }
 
         public float? EstimatePrice { get; }
@@ -96,5 +99,8 @@ namespace Ploc.Ploud.Api
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<WineTastingNotesModel> TastingNotes { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<WineDocumentModel> Documents { get; init; }
     }
 }

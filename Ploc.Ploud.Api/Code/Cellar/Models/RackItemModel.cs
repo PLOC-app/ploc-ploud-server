@@ -24,6 +24,8 @@ namespace Ploc.Ploud.Api
 
         public int Column { get; }
 
+        public RackCaptionModel Caption { get; init; }
+
         public string Shape { get; }
 
         public string Display { get; }

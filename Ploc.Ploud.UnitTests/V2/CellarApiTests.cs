@@ -329,7 +329,7 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual("2024-05-01T12:30:00Z", wine.GetProperty("timeCreated").GetString());
             Assert.AreEqual(JsonValueKind.Null, wine.GetProperty("timeLastModified").ValueKind);
 
-            Assert.AreEqual("{\"id\":\"ri2\",\"rack\":{\"id\":\"rack-a\",\"name\":\"Mur\"},\"row\":2,\"column\":5}", wine.GetProperty("rackItems")[0].GetRawText());
+            Assert.AreEqual("{\"id\":\"ri2\",\"rack\":{\"id\":\"rack-a\",\"name\":\"Mur\"},\"row\":2,\"column\":5,\"caption\":{\"full\":\"3;H\",\"row\":\"3\",\"column\":\"H\"},\"tags\":null,\"qrCode\":null}", wine.GetProperty("rackItems")[0].GetRawText());
             CollectionAssert.AreEqual(new[] { "ri2", "ri1" }, Identifiers(wine, "rackItems"));
             CollectionAssert.AreEqual(new[] { "o2", "o1" }, Identifiers(wine, "orders"));
             Assert.AreEqual("ephemeralCovid", wine.GetProperty("orders")[0].GetProperty("occasion").GetString());
@@ -375,6 +375,8 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.IsFalse(wine.TryGetProperty("orders", out _));
             Assert.IsFalse(wine.TryGetProperty("rackItems", out _));
             Assert.IsFalse(wine.TryGetProperty("tastingNotes", out _));
+            Assert.IsFalse(wine.TryGetProperty("documents", out _));
+            CollectionAssert.AreEquivalent(new[] { "png", "html", "empty" }, Identifiers((await this.GetAsync("wines?vintage=2018&include=documents")).GetProperty("items")[0], "documents"));
             CollectionAssert.AreEqual(new[] { "o2", "o1" }, Identifiers(wineWithOrders, "orders"));
             CollectionAssert.AreEqual(new[] { "ri2", "ri1" }, Identifiers(wineWithOrders, "rackItems"));
             Assert.IsFalse(wineWithOrders.TryGetProperty("tastingNotes", out _));
@@ -398,8 +400,8 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual("Agneau, Gratin", notes.GetProperty("meals").GetString());
             Assert.IsFalse(notes.GetRawText().Contains("internal"));
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("mood").ValueKind);
-            Assert.AreEqual("{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\"}", notes.GetProperty("color").GetRawText());
-            Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("color").ValueKind);
+            Assert.AreEqual("{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\",\"ocValue\":\"red\"}", notes.GetProperty("color").GetRawText());
+            Assert.AreEqual("{\"r\":null,\"g\":null,\"b\":null,\"hex\":null,\"ocValue\":\"red\"}", (await this.GetAsync("tasting-notes/t2")).GetProperty("color").GetRawText());
 
             Assert.AreEqual("#997355", (await this.GetAsync("colors/8019")).GetProperty("hex").GetString());
             Assert.AreEqual(0.75, (await this.GetAsync("bottle-formats/7585")).GetProperty("volume").GetDouble());
@@ -495,7 +497,7 @@ namespace Ploc.Ploud.UnitTests.V2
             byte[] content = File.ReadAllBytes(this.path);
 
             await this.GetAsync(string.Empty);
-            await this.GetAsync("wines?q=margaux&include=orders,rackItems,tastingNotes");
+            await this.GetAsync("wines?q=margaux&include=orders,rackItems,tastingNotes,documents");
             await this.GetAsync("wines/w1");
 
             CollectionAssert.AreEqual(content, File.ReadAllBytes(this.path));
@@ -738,6 +740,20 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual("{\"from\":16,\"to\":18.5}", wine.GetProperty("service").GetRawText());
             Assert.AreEqual(45.5, wine.GetProperty("estimatePrice").GetDouble());
             Assert.AreEqual(0, (await this.GetAsync("wines/w5")).GetProperty("location").GetProperty("latitude").GetDouble());
+        }
+
+        [TestMethod]
+        [DataRow(WineSheetState.None, false)]
+        [DataRow(WineSheetState.Pending, true)]
+        [DataRow(WineSheetState.Cancelling, false)]
+        [DataRow(WineSheetState.Canceled, false)]
+        [DataRow(WineSheetState.Completed, false)]
+        [DataRow(WineSheetState.Sending, true)]
+        public async Task PreSheetIsAPendingOrSendingSheet(WineSheetState state, bool expected)
+        {
+            this.Save<Wine>("w4", "Pré-fiche", wine => wine.SheetState = state);
+
+            Assert.AreEqual(expected, (await this.GetAsync("wines/w4")).GetProperty("isPreSheet").GetBoolean());
         }
 
         [TestMethod]

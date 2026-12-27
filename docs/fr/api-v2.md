@@ -188,6 +188,7 @@ Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
   "bottles": 6,
   "inventoryMode": "automatic",
   "isFavorite": true,
+  "isPreSheet": false,
   "note": 95,
   "estimatePrice": 45,
   "degree": 13.5,
@@ -204,7 +205,15 @@ Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
   "image": { "id": "d1", "width": 800, "height": 600 },
   "coverImage": null,
   "rackItems": [
-    { "id": "ri1", "rack": { "id": "r1", "name": "Mur" }, "row": 2, "column": 5 }
+    {
+      "id": "ri1",
+      "rack": { "id": "r1", "name": "Mur" },
+      "row": 2,
+      "column": 5,
+      "caption": { "full": "3;F", "row": "3", "column": "F" },
+      "tags": null,
+      "qrCode": null
+    }
   ],
   "orders": [
     {
@@ -213,38 +222,53 @@ Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
       "purchases": 6,
       "consumptions": 0,
       "unitPrice": 14.5,
+      "amount": 87,
       "currency": "EUR",
       "occasion": null,
-      "vendor": { "id": "v1", "name": "Caviste" }
+      "vendor": { "id": "v1", "name": "Caviste" },
+      "comments": null
     }
   ],
   "tastingNotes": [
-    { "id": "t1", "name": "Première note", "date": "2024-06-01T18:00:00Z", "note": 92 }
+    {
+      "id": "t1",
+      "name": "Première note",
+      "date": "2024-06-01T18:00:00Z",
+      "note": 92,
+      "vintage": 2018,
+      "mood": "happy",
+      "color": { "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" },
+      "image": null
+    }
+  ],
+  "documents": [
+    { "id": "d1", "type": "image", "size": 48213, "width": 800, "height": 600, "timeCreated": "2024-05-01T12:30:00Z" }
   ],
   "timeCreated": "2024-05-01T12:30:00Z",
   "timeLastModified": "2024-06-01T18:00:00Z"
 }
 ```
 
-- `rackItems`, `orders` et `tastingNotes` sont toujours présents dans le détail d'un vin. Dans une liste, demandez-les avec `include` :
+- `rackItems`, `orders`, `tastingNotes` et `documents` sont toujours présents dans le détail d'un vin. Dans une liste, demandez-les avec `include` :
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes"
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes,documents"
 ```
 
 - `note` va de 1 à 100.
 - `apogee` et `drinkPeriod` sont des années ; `service` est la température de service en °C.
+- `isPreSheet` : `true` tant que PLOC n'a pas fini de créer la fiche demandée. Ses informations peuvent être incomplètes.
 - `inventoryMode` : `automatic` ou `manual`.
 - `grapes` : cépages séparés par des virgules, avec leur pourcentage s'il est connu. PLOC n'écrit que le nom pour un cépage unique à 100 %.
-- `meals` : `aperitif`, `soup`, `starter`, `charcuterie`, `seafood`, `fish`, `whiteMeat`, `game`, `poultry`, `redMeat`, `dishesAndVegetables`, `cheese`, `dessert`.
+- `meals` : `aperitif`, `soup`, `starter`, `charcuterie`, `seafood`, `fish`, `whiteMeat`, `game`, `poultry`, `redMeat`, `dishesAndVegetables`, `cheese`, `dessert`, `spicy`.
 - `image` et `coverImage` : `id` est l'identifiant d'un document.
 
 ### Casier et emplacement
 
 - **Casier :** `model`, `rows`, `columns`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `comments`.
-- **Emplacement :** `rack`, `wine`, `row`, `column`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode`. `wine` vaut `null` si l'emplacement est vide.
+- **Emplacement :** `rack`, `wine`, `row`, `column`, `caption`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode`. `wine` vaut `null` si l'emplacement est vide.
 
-`row` et `column` commencent à **0**, contrairement à `page`. L'étiquette affichée dans PLOC dépend du casier :
+`row` et `column` commencent à **0**, contrairement à `page`. Pour afficher un emplacement, utilisez plutôt `caption`, l'étiquette de PLOC : `{ "full": "3;F", "row": "3", "column": "F" }`. Elle vaut `null` si le casier n'affiche pas d'étiquettes. Elle est calculée à partir du casier :
 
 - `gridLabel` : `none`, `bothLetter`, `bothNumeric`, `xLetterYNumber` (lettres pour les colonnes, nombres pour les lignes) ou `xNumberYLetter`.
 - `gridDirection` : `default`, `reverseX`, `reverseY` ou `reverseXY`. Un axe inversé se compte depuis la fin.
@@ -259,18 +283,67 @@ Pour un emplacement :
 
 ### Commande
 
-`wine`, `vendor`, `date`, `purchases`, `consumptions`, `unitPrice`, `currency`, `occasion`, `comments`, `productUrl`.
+`wine`, `vendor`, `date`, `purchases`, `consumptions`, `unitPrice`, `amount`, `currency`, `occasion`, `comments`, `productUrl`.
 
-`occasion` : `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
+- `unitPrice` : `null` si le prix n'est pas renseigné.
+- `amount` : `unitPrice` multiplié par `purchases`, arrondi à 2 décimales.
+- `occasion` : `enjoy`, `party`, `gift`, `sale`, `lost`, `vindredi`, `because`, `inventory`, `ephemeralCovid`.
 
 ### Note de dégustation
 
-`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `source`, `sourceName`, `language`, `location`, `image`.
+`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `template`, `sheet`, `source`, `sourceName`, `language`, `location`, `image`.
 
-- `comments`, `place`, `people` et `meals` : commentaire, lieu, personnes présentes et plats, en texte libre. PLOC considère `people` comme un champ privé : évitez de l'afficher publiquement.
+- `comments`, `place`, `people` et `meals` : commentaire, lieu, personnes présentes et plats, en texte libre. Plusieurs valeurs sont séparées par des virgules. PLOC considère `people` comme un champ privé : évitez de l'afficher publiquement.
 - `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source` : `me`, `professional`, `winery`, `plocr` (un utilisateur de PLOC), `paid`.
-- `color` : couleur observée, par exemple `{ "r": 128, "g": 0, "b": 0, "hex": "#800000" }`, ou `null`.
+- `color` : couleur observée, par exemple `{ "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" }`. `r`, `g`, `b` et `hex` valent `null` si aucune couleur n'a été choisie.
+- `ocValue` : famille de couleur du vin, `red`, `white`, `rose`, `champagne`, `misc` ou `sweet`. `red` peut aussi vouloir dire que la famille n'a pas été enregistrée.
+- `template` : modèle de fiche, `simple`, `expert` ou `whisky`.
+- `sheet` : fiche de dégustation détaillée, ou `null` si rien n'est rempli.
+
+```json
+{
+  "decanting": 2,
+  "serviceTemperature": 17,
+  "whiskyType": null,
+  "visual": { "intensity": "deep", "limpidity": "clear", "brightness": "bright", "fluidity": "flowing" },
+  "nose": {
+    "impression": "complex",
+    "intensity": "aromatic",
+    "aromas": [{ "name": "cerise", "hex": "#c9193a" }]
+  },
+  "mouth": {
+    "attack": null,
+    "sugar": "dry",
+    "alcohol": "generous",
+    "acidity": "fresh",
+    "tannins": "firm",
+    "saltiness": null,
+    "persistence": "long",
+    "caudalies": 8
+  }
+}
+```
+
+`decanting` est en heures, `serviceTemperature` en °C et `caudalies` en secondes. `visual`, `nose` et `mouth` valent `null` si la partie est vide. `aromas` contient du texte libre, dans la langue de l'utilisateur.
+
+| Champ | Valeurs |
+|---|---|
+| `visual.intensity` | `pale`, `medium`, `deep` |
+| `visual.limpidity` | `clear`, `veiled`, `hazy`, `cloudy` |
+| `visual.brightness` | `dull`, `matt`, `bright`, `brilliant`, `crystalClear` |
+| `visual.fluidity` | `viscous`, `oily`, `thick`, `flowing`, `fluid` |
+| `nose.impression` | `defect`, `dubious`, `simple`, `clean`, `complex` |
+| `nose.intensity` | `closed`, `discreet`, `aromatic`, `intense` |
+| `mouth.attack` | `weak`, `broad`, `clean`, `powerful` |
+| `mouth.sugar` | `dry`, `offDry`, `soft`, `mediumSweet`, `sweet` |
+| `mouth.alcohol` | `low`, `generous`, `rich`, `hot` |
+| `mouth.acidity` | `flat`, `soft`, `fresh`, `crisp` |
+| `mouth.tannins` | `light`, `rough`, `firm`, `powerful` |
+| `mouth.saltiness` | `absent`, `iodized`, `marine`, `seaweed` |
+| `mouth.persistence` | `short`, `medium`, `long`, `lasting` |
+
+Android enregistre ces valeurs dans la langue du téléphone. L'API les convertit. Un texte qu'elle ne reconnaît pas est renvoyé tel quel.
 
 ### Document
 
@@ -298,7 +371,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 |---|---|
 | `regions` | `country` |
 | `appellations` | `region`, et `country` déduit de la région |
-| `colors` | `hex`, par exemple `#c9193a` |
+| `colors` | `hex`, par exemple `#c9193a`, et `ocValue`, la famille de couleur |
 | `bottle-formats` | `volume` en litres |
 | `countries`, `classifications`, `grapes` | Aucun |
 

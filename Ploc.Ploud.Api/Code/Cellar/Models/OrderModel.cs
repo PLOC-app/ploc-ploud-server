@@ -11,7 +11,8 @@ namespace Ploc.Ploud.Api
             this.Date = CellarValues.Date(order.When);
             this.Purchases = order.Purchases;
             this.Consumptions = order.Consumptions;
-            this.UnitPrice = CellarValues.Number(order.UnitPrice);
+            this.UnitPrice = CellarValues.Price(order.UnitPrice);
+            this.Amount = CellarValues.Amount(order.UnitPrice, order.Purchases);
             this.Currency = CellarValues.Text(order.Currency);
             this.Occasion = CellarEnums.Occasion(order.Occasion);
             this.Comments = CellarValues.Text(order.Comments);
@@ -29,6 +30,8 @@ namespace Ploc.Ploud.Api
         public int Consumptions { get; }
 
         public float? UnitPrice { get; }
+
+        public double? Amount { get; }
 
         public string Currency { get; }
 

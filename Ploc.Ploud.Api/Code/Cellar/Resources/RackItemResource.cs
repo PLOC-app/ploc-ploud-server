@@ -22,12 +22,13 @@ namespace Ploc.Ploud.Api
 
         protected override async Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<RackItem> rackItems, IReadOnlySet<string> includes)
         {
-            IReadOnlyDictionary<string, string> rackNames = await reader.GetNamesAsync<Rack>(rackItems.Select(rackItem => rackItem.Rack));
+            IReadOnlyDictionary<string, Rack> racks = (await reader.GetAllAsync<Rack>(rackItems.Select(rackItem => rackItem.Rack))).ToDictionary(rack => rack.Identifier, StringComparer.Ordinal);
             IReadOnlyDictionary<string, string> wineNames = await reader.GetNamesAsync<Wine>(rackItems.Select(rackItem => rackItem.Wine));
 
             return rackItems.Select(rackItem => new RackItemModel(rackItem)
             {
-                Rack = ReferenceModel.From(rackItem.Rack, rackNames),
+                Rack = ReferenceModel.From(rackItem.Rack, racks),
+                Caption = RackCaptionModel.From(racks.GetValueOrDefault(rackItem.Rack ?? string.Empty), rackItem.Row, rackItem.Column),
                 Wine = ReferenceModel.From(rackItem.Wine, wineNames)
             }).ToList();
         }

@@ -8,8 +8,11 @@ namespace Ploc.Ploud.Api
             : base(color)
         {
             this.Hex = CellarValues.Color(color.Red, color.Green, color.Blue);
+            this.OcValue = CellarEnums.ColorFamily(color.OcColor);
         }
 
         public string Hex { get; }
+
+        public string OcValue { get; }
     }
 }

@@ -1,4 +1,5 @@
 using Ploc.Ploud.Library;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -26,7 +27,8 @@ namespace Ploc.Ploud.Api
             [Meals.RedMeat] = "redMeat",
             [Meals.DishAndVegetable] = "dishesAndVegetables",
             [Meals.Cheese] = "cheese",
-            [Meals.Dessert] = "dessert"
+            [Meals.Dessert] = "dessert",
+            [Meals.Spicy] = "spicy"
         };
 
         private static readonly IReadOnlyDictionary<OccasionType, string> Occasions = new Dictionary<OccasionType, string>
@@ -93,6 +95,7 @@ namespace Ploc.Ploud.Api
 
         private static readonly IReadOnlyDictionary<RackLegendType, string> RackLegends = new Dictionary<RackLegendType, string>
         {
+            [default] = "none",
             [RackLegendType.None] = "none",
             [RackLegendType.BothLetter] = "bothLetter",
             [RackLegendType.BothNumeric] = "bothNumeric",
@@ -112,6 +115,23 @@ namespace Ploc.Ploud.Api
         {
             [RackIntervalType.Row] = "row",
             [RackIntervalType.Column] = "column"
+        };
+
+        private static readonly IReadOnlyDictionary<int, string> ColorFamilies = new Dictionary<int, string>
+        {
+            [0] = "red",
+            [1] = "white",
+            [2] = "rose",
+            [3] = "champagne",
+            [5] = "misc",
+            [6] = "sweet"
+        };
+
+        private static readonly IReadOnlyDictionary<string, string> TastingNotesTemplates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["PLOC-010"] = "simple",
+            ["PLOC-001"] = "expert",
+            ["LAP-001"] = "whisky"
         };
 
         private static readonly IReadOnlyDictionary<int, string> DocumentTypes = new Dictionary<int, string>
@@ -178,6 +198,16 @@ namespace Ploc.Ploud.Api
         public static string RackInterval(RackIntervalType value)
         {
             return RackIntervalTypes.GetValueOrDefault(value);
+        }
+
+        public static string ColorFamily(int value)
+        {
+            return ColorFamilies.GetValueOrDefault(value);
+        }
+
+        public static string TastingNotesTemplate(string value)
+        {
+            return TastingNotesTemplates.GetValueOrDefault(value ?? string.Empty);
         }
 
         public static string DocumentType(int value)
