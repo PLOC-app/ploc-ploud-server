@@ -1,0 +1,13 @@
+.git
+.vs
+.vscode
+.env
+docs
+**/bin
+**/obj
+**/data
+**/config
+**/*.user
+**/appsettings.*.json
+Ploc.Ploud.UnitTests
+/backup

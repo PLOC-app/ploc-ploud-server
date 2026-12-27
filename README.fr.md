@@ -1,0 +1,39 @@
+# Serveur PLOUD
+
+[English](README.md)
+
+PLOUD est le serveur de synchronisation auto-hébergé de [PLOC](https://www.PLOC.co/), l'application de gestion de cave à vins. Votre cave reste sur votre propre serveur et se synchronise entre vos appareils.
+
+## Choisir votre installation
+
+| Vous avez | Guide |
+|---|---|
+| Un serveur Windows avec IIS | [Installer sur IIS](docs/fr/install-iis.md) |
+| Un NAS Synology, un serveur Linux ou un Mac | [Installer avec Docker](docs/fr/install-docker.md) |
+
+Lisez ensuite :
+
+- [Configuration](docs/fr/configuration.md) : clés, réseau et association avec PLOC
+- [Maintenance](docs/fr/maintenance.md) : sauvegardes, mises à jour et dépannage
+
+## Avant de commencer
+
+Il vous faut :
+
+- **Un accès sortant à internet.** Le serveur vérifie chaque requête auprès de `api.PLOC.co`.
+- **Une adresse HTTPS publique**, accessible depuis internet, par exemple `https://ploud.example.com`. Le HTTP simple n'est pas accepté.
+- **Des clés PLOUD**, que nous vous envoyons par e-mail une fois cette adresse opérationnelle. Voir [Obtenir vos clés](docs/fr/configuration.md#obtenir-vos-clés).
+
+> **Choisissez bien votre plateforme.** Les données créées sous IIS sont illisibles par une installation Docker, et inversement. Voir [Changer de serveur](docs/fr/maintenance.md#changer-de-serveur).
+
+## Compiler depuis les sources
+
+Installez le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0), puis lancez :
+
+```bash
+dotnet test PLOUD.sln
+```
+
+## Licence
+
+[MIT](LICENSE)
