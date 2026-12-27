@@ -1,10 +1,13 @@
 using System;
+using System.Linq;
 
 namespace Ploc.Ploud.Api
 {
     public static class CellarValues
     {
         private const int MinYear = 1900;
+
+        private const string DefaultCurrency = "EUR";
 
         public static string Text(string value)
         {
@@ -29,6 +32,18 @@ namespace Ploc.Ploud.Api
         public static DateTime? Date(DateTime value)
         {
             return value == DateTime.UnixEpoch || value.Year < MinYear ? null : value;
+        }
+
+        public static string Currency(string value)
+        {
+            string code = value?.Trim();
+
+            return code?.Length == 3 && code.All(char.IsAsciiLetter) ? code.ToUpperInvariant() : DefaultCurrency;
+        }
+
+        public static DateTime Seconds(DateTime value)
+        {
+            return value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
         }
 
         public static string Color(int red, int green, int blue)

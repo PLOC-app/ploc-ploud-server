@@ -73,6 +73,13 @@ namespace Ploc.Ploud.Library
             return rows[0];
         }
 
+        public async Task<long> SumPositiveAsync<T>(string column) where T : IPloudObject
+        {
+            IReadOnlyList<long> rows = await this.ReadAsync($"select coalesce(sum(max({GetSearchableColumn(typeof(T), column)}, 0)), 0) from {GetTable(typeof(T))}", row => row.GetInt64(0));
+
+            return rows[0];
+        }
+
         public async Task<IReadOnlyList<CellarEntry>> GetEntriesAsync<T>(IReadOnlyList<CellarCondition> conditions, IReadOnlyList<CellarOrder> orders, IReadOnlyList<string> columns) where T : IPloudObject
         {
             DataStoreAttribute[] attributes = columns.Select(column => GetAttribute(typeof(T), column)).ToArray();

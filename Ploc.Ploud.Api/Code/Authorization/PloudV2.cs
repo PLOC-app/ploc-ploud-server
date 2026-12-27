@@ -42,10 +42,7 @@ namespace Ploc.Ploud.Api
             services.AddSingleton<ITelemetryInitializer, PloudV2TelemetryInitializer>();
             services.AddOptions<PloudSettings>().PostConfigure<IWebHostEnvironment>((ploudSettings, webHostEnvironment) =>
             {
-                if (string.IsNullOrEmpty(ploudSettings.Directory))
-                {
-                    ploudSettings.Directory = Path.Combine(webHostEnvironment.ContentRootPath, Config.Folders.Data);
-                }
+                ploudSettings.Directory = Path.Combine(webHostEnvironment.ContentRootPath, Config.Folders.Data);
             });
             services.AddHttpClient(PloudAccessService.HttpClientName, client =>
             {

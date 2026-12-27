@@ -45,11 +45,12 @@ namespace Ploc.Ploud.UnitTests.V2
             this.ploc = new FakePlocServer();
             await this.ploc.StartAsync();
 
+            Directory.CreateDirectory(this.directory);
             this.host = Program.CreateHostBuilder(Array.Empty<string>())
+                .UseContentRoot(this.directory)
                 .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string>
                 {
                     ["Ploud:PublicKey"] = PublicKey.ToString(),
-                    ["Ploud:Directory"] = this.directory,
                     ["Ploud:VerifySignature"] = "false"
                 }))
                 .ConfigureLogging(logging =>
@@ -196,8 +197,8 @@ namespace Ploc.Ploud.UnitTests.V2
 
             JsonElement body = await this.ReadJsonAsync(await this.SendAsync(HttpMethod.Get, "v2/probe/read"));
 
-            Assert.AreEqual(Path.Combine(this.directory, "folder"), body.GetProperty("directory").GetString());
-            Assert.AreEqual(Path.Combine(this.directory, "folder", "cellar.co"), body.GetProperty("file").GetString());
+            Assert.AreEqual(Path.Combine(this.directory, "data", "folder"), body.GetProperty("directory").GetString());
+            Assert.AreEqual(Path.Combine(this.directory, "data", "folder", "cellar.co"), body.GetProperty("file").GetString());
         }
 
         [TestMethod]

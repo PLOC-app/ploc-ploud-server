@@ -13,6 +13,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -102,10 +103,11 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonElement summary = await this.GetAsync(string.Empty);
 
-            Assert.AreEqual(3, summary.GetProperty("wines").GetInt32());
-            Assert.AreEqual(2, summary.GetProperty("racks").GetInt32());
-            Assert.AreEqual(2, summary.GetProperty("tastingNotes").GetInt32());
-            Assert.AreEqual(new FileInfo(this.path).Length, summary.GetProperty("fileSize").GetInt64());
+            CollectionAssert.AreEqual(new[] { "currency", "updatedAt", "size", "counts", "latestWines", "latestTastingNotes" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
+            Assert.AreEqual(
+                "{\"wines\":3,\"bottles\":7,\"tastingNotes\":2,\"racks\":2,\"rackItems\":4,\"orders\":3,\"documents\":4,\"vendors\":1,\"owners\":1,\"countries\":50,\"regions\":387,\"appellations\":2605,\"classifications\":24,\"colors\":8,\"grapes\":711,\"bottleFormats\":17}",
+                summary.GetProperty("counts").GetRawText());
+            Assert.AreEqual(new FileInfo(this.path).Length, summary.GetProperty("size").GetInt64());
         }
 
         [TestMethod]
@@ -207,37 +209,41 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("wines?page=0", "invalid_page")]
-        [DataRow("wines?page=-1", "invalid_page")]
-        [DataRow("wines?page=1.5", "invalid_page")]
-        [DataRow("wines?page=99999999999", "invalid_page")]
-        [DataRow("wines?page=1&page=2", "invalid_page")]
-        [DataRow("wines?pageSize=0", "invalid_page_size")]
-        [DataRow("wines?pageSize=201", "invalid_page_size")]
-        [DataRow("wines?pageSize=abc", "invalid_page_size")]
-        [DataRow("wines?vintage=abc", "invalid_vintage")]
-        [DataRow("wines?vintage=0", "invalid_vintage")]
-        [DataRow("wines?favorite=1", "invalid_favorite")]
-        [DataRow("wines?inStock=yes", "invalid_in_stock")]
-        [DataRow("wines?country=", "invalid_country")]
-        [DataRow("wines?q=a", "invalid_q")]
-        [DataRow("wines?q=", "invalid_q")]
-        [DataRow("wines?include=vendors", "invalid_include")]
-        [DataRow("wines?include=", "invalid_include")]
-        [DataRow("racks?include=rackItems", "unknown_parameter")]
-        [DataRow("orders?q=margaux", "unknown_parameter")]
-        [DataRow("rack-items?q=margaux", "unknown_parameter")]
-        [DataRow("wines?limit=10", "unknown_parameter")]
-        [DataRow("wines?cursor=abc", "unknown_parameter")]
-        [DataRow("wines?Page=1", "unknown_parameter")]
-        [DataRow("racks?wine=w1", "unknown_parameter")]
-        [DataRow("wines?name=Margaux", "unknown_parameter")]
-        [DataRow("wines/w1?include=orders", "unknown_parameter")]
-        [DataRow("documents/png/content?download=1", "unknown_parameter")]
-        [DataRow("?page=1", "unknown_parameter")]
-        public async Task InvalidParametersAreRejected(string query, string error)
+        [DataRow("wines?page=0", "invalid_parameter", "page")]
+        [DataRow("wines?page=-1", "invalid_parameter", "page")]
+        [DataRow("wines?page=1.5", "invalid_parameter", "page")]
+        [DataRow("wines?page=99999999999", "invalid_parameter", "page")]
+        [DataRow("wines?page=1&page=2", "invalid_parameter", "page")]
+        [DataRow("wines?pageSize=0", "invalid_parameter", "pageSize")]
+        [DataRow("wines?pageSize=201", "invalid_parameter", "pageSize")]
+        [DataRow("wines?pageSize=abc", "invalid_parameter", "pageSize")]
+        [DataRow("wines?vintage=abc", "invalid_parameter", "vintage")]
+        [DataRow("wines?vintage=0", "invalid_parameter", "vintage")]
+        [DataRow("wines?favorite=1", "invalid_parameter", "favorite")]
+        [DataRow("wines?inStock=yes", "invalid_parameter", "inStock")]
+        [DataRow("wines?country=", "invalid_parameter", "country")]
+        [DataRow("wines?q=a", "invalid_parameter", "q")]
+        [DataRow("wines?q=", "invalid_parameter", "q")]
+        [DataRow("wines?include=vendors", "invalid_parameter", "include")]
+        [DataRow("wines?include=", "invalid_parameter", "include")]
+        [DataRow("racks?include=rackItems", "unknown_parameter", "include")]
+        [DataRow("orders?q=margaux", "unknown_parameter", "q")]
+        [DataRow("rack-items?q=margaux", "unknown_parameter", "q")]
+        [DataRow("wines?limit=10", "unknown_parameter", "limit")]
+        [DataRow("wines?cursor=abc", "unknown_parameter", "cursor")]
+        [DataRow("wines?Page=1", "unknown_parameter", "Page")]
+        [DataRow("racks?wine=w1", "unknown_parameter", "wine")]
+        [DataRow("wines?name=Margaux", "unknown_parameter", "name")]
+        [DataRow("wines/w1?include=orders", "unknown_parameter", "include")]
+        [DataRow("documents/png/content?download=1", "unknown_parameter", "download")]
+        [DataRow("?page=1", "unknown_parameter", "page")]
+        [DataRow("wines?vintage=10000", "invalid_parameter", "vintage")]
+        [DataRow("wines?q=     a", "invalid_parameter", "q")]
+        [DataRow("wines?include=orders,", "invalid_parameter", "include")]
+        [DataRow("documents?parent= ", "invalid_parameter", "parent")]
+        public async Task InvalidParametersAreRejected(string query, string error, string parameter)
         {
-            await this.AssertErrorAsync(HttpStatusCode.BadRequest, query, error);
+            await this.AssertErrorAsync(HttpStatusCode.BadRequest, query, error, parameter: parameter);
         }
 
         [TestMethod]
@@ -300,7 +306,7 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.AssertErrorAsync(HttpStatusCode.NotFound, "wines/secret", "object_not_found");
             await this.AssertErrorAsync(HttpStatusCode.NotFound, "wines/w1", "object_not_found", OtherAccount);
             await this.AssertErrorAsync(HttpStatusCode.NotFound, "documents/png/content", "object_not_found", OtherAccount);
-            await this.AssertErrorAsync(HttpStatusCode.BadRequest, "wines?account=account", "unknown_parameter", OtherAccount);
+            await this.AssertErrorAsync(HttpStatusCode.BadRequest, "wines?account=account", "unknown_parameter", OtherAccount, "account");
         }
 
         [TestMethod]
@@ -420,15 +426,16 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("svg")]
-        [DataRow("html")]
-        public async Task OtherContentIsAnAttachment(string identifier)
+        [DataRow("svg", "dessin.svg")]
+        [DataRow("html", "page \"1\"\r\n.html")]
+        public async Task OtherContentIsAnAttachment(string identifier, string fileName)
         {
             HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, GetPath($"documents/{identifier}/content"), Account);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
             Assert.AreEqual("application/octet-stream", response.Content.Headers.ContentType.ToString());
             Assert.AreEqual("attachment", response.Content.Headers.ContentDisposition.DispositionType);
+            Assert.AreEqual(fileName, response.Content.Headers.ContentDisposition.FileNameStar);
             Assert.AreEqual("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         }
 
@@ -437,7 +444,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             await this.AssertErrorAsync(HttpStatusCode.NotFound, string.Empty, "cellar_not_found", "nobody");
             await this.AssertErrorAsync(HttpStatusCode.NotFound, "wines", "cellar_not_found", "nobody");
-            Assert.IsFalse(File.Exists(this.server.GetCellarPath("nobody")));
+            Assert.IsFalse(Directory.Exists(this.server.GetCellarDirectory("nobody")));
         }
 
         [TestMethod]
@@ -447,7 +454,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
             await this.AssertErrorAsync(HttpStatusCode.ServiceUnavailable, "wines", "cellar_unavailable");
             await this.AssertErrorAsync(HttpStatusCode.ServiceUnavailable, string.Empty, "cellar_unavailable");
-            Assert.IsTrue(this.server.Messages.Any(message => message.Contains("Cellar.Read()")));
+            CollectionAssert.AreEqual(new[] { "Cellar.Read(), Reason = NotADb" }, this.server.Messages.Where(message => message.Contains("Cellar.Read()")).Distinct().ToArray());
             Assert.IsFalse(this.server.Messages.Any(message => message.Contains(this.path) || message.Contains("select", StringComparison.OrdinalIgnoreCase)));
         }
 
@@ -537,7 +544,7 @@ namespace Ploc.Ploud.UnitTests.V2
         public async Task SearchIsNotLogged()
         {
             await this.GetAsync("wines?q=margaux");
-            await this.AssertErrorAsync(HttpStatusCode.BadRequest, "orders?q=margaux", "unknown_parameter");
+            await this.AssertErrorAsync(HttpStatusCode.BadRequest, "orders?q=margaux", "unknown_parameter", parameter: "q");
 
             Assert.IsFalse(this.server.Messages.Any(message => message.Contains("margaux", StringComparison.OrdinalIgnoreCase)));
 
@@ -578,16 +585,293 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        public async Task DataDirectoryIsSetAtStartup()
+        public async Task DataDirectoryIsTheSameAsInV1()
         {
-            await using CellarTestServer defaultServer = new CellarTestServer();
-            await defaultServer.StartAsync(true);
-            string path = defaultServer.GetCellarPath(Path.Combine("data", Account));
-            File.Copy(template, path);
+            await using CellarTestServer configuredServer = new CellarTestServer();
+            await configuredServer.StartAsync(Path.Combine(this.server.Directory, "configured"));
+            File.Copy(template, configuredServer.GetCellarPath(Account));
 
-            HttpResponseMessage response = await defaultServer.SendAsync(HttpMethod.Get, GetPath("wines"), Account);
+            HttpResponseMessage response = await configuredServer.SendAsync(HttpMethod.Get, GetPath("wines"), Account);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        [TestMethod]
+        [DataRow("EUR", "EUR")]
+        [DataRow(" chf ", "CHF")]
+        [DataRow("", "EUR")]
+        [DataRow("euros", "EUR")]
+        [DataRow("12€", "EUR")]
+        public async Task SummaryOnlyExposesTheCurrencyParameter(string value, string expected)
+        {
+            this.Save<GlobalParameter>("other", "ploc.other", parameter =>
+            {
+                parameter.Value = "GBP";
+                parameter.TimeLastModified = CellarFixture.Date.AddDays(2);
+            });
+            this.Save<GlobalParameter>("old", "ploc.currency", parameter =>
+            {
+                parameter.Value = "USD";
+                parameter.TimeLastModified = CellarFixture.Date;
+            });
+            this.Save<GlobalParameter>("currency", "ploc.currency", parameter =>
+            {
+                parameter.Value = value;
+                parameter.TimeLastModified = CellarFixture.Date.AddDays(1);
+            });
+
+            JsonElement summary = await this.GetAsync(string.Empty);
+
+            Assert.AreEqual(expected, summary.GetProperty("currency").GetString());
+            Assert.IsFalse(summary.GetRawText().Contains("GBP"));
+            Assert.IsFalse(summary.GetRawText().Contains("ploc."));
+        }
+
+        [TestMethod]
+        public async Task MissingCurrencyIsEuro()
+        {
+            this.Save<GlobalParameter>("other", "ploc.other", parameter => parameter.Value = "GBP");
+
+            Assert.AreEqual("EUR", (await this.GetAsync(string.Empty)).GetProperty("currency").GetString());
+        }
+
+        [TestMethod]
+        public async Task SummaryUpdateDateIsTheFileDate()
+        {
+            File.SetLastWriteTimeUtc(this.path, CellarFixture.Date.AddMilliseconds(750));
+
+            Assert.AreEqual("2024-05-01T12:30:00Z", (await this.GetAsync(string.Empty)).GetProperty("updatedAt").GetString());
+        }
+
+        [TestMethod]
+        public async Task SummaryListsTheLatestObjects()
+        {
+            for (int i = 1; i <= 5; i++)
+            {
+                this.Save<Wine>($"new{i}", $"Nouveau {i}", wine =>
+                {
+                    wine.Vintage = i == 1 ? 0 : 2015 + i;
+                    wine.TimeCreated = CellarFixture.Date.AddDays(i);
+                });
+                this.Save<TastingNotes>($"note{i}", $"Note {i}", notes =>
+                {
+                    notes.Wine = i == 5 ? "w1" : "gone";
+                    notes.Vintage = 2010 + i;
+                    notes.Note = 80 + i;
+                    notes.When = CellarFixture.Date.AddDays(10 - i);
+                });
+            }
+
+            this.Save<TastingNotes>("undated", "Sans date");
+            JsonElement summary = await this.GetAsync(string.Empty);
+
+            CollectionAssert.AreEqual(new[] { "new5", "new4", "new3", "new2", "new1" }, Identifiers(summary, "latestWines"));
+            Assert.AreEqual("{\"id\":\"new5\",\"name\":\"Nouveau 5\",\"vintage\":2020,\"createdAt\":\"2024-05-06T12:30:00Z\"}", summary.GetProperty("latestWines")[0].GetRawText());
+            Assert.AreEqual(JsonValueKind.Null, summary.GetProperty("latestWines")[4].GetProperty("vintage").ValueKind);
+            CollectionAssert.AreEqual(new[] { "note1", "note2", "note3", "note4", "note5" }, Identifiers(summary, "latestTastingNotes"));
+            Assert.AreEqual(
+                "{\"id\":\"note5\",\"name\":\"Note 5\",\"vintage\":2015,\"date\":\"2024-05-06T12:30:00Z\",\"note\":85,\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\"}}",
+                summary.GetProperty("latestTastingNotes")[4].GetRawText());
+        }
+
+        [TestMethod]
+        public async Task EmptyCellarHasNoBottle()
+        {
+            Execute(this.path, "delete from wine");
+            Execute(this.path, "delete from tastingnotes");
+            JsonElement summary = await this.GetAsync(string.Empty);
+            JsonElement counts = summary.GetProperty("counts");
+
+            Assert.AreEqual(0, counts.GetProperty("wines").GetInt32());
+            Assert.AreEqual(0, counts.GetProperty("bottles").GetInt32());
+            Assert.AreEqual(0, summary.GetProperty("latestWines").GetArrayLength());
+            Assert.AreEqual(0, summary.GetProperty("latestTastingNotes").GetArrayLength());
+        }
+
+        [TestMethod]
+        public async Task NegativeStockIsNotInStock()
+        {
+            this.Save<Wine>("w4", "Vide", wine => wine.Bottles = -1);
+
+            CollectionAssert.AreEqual(new[] { "w2", "w4" }, Identifiers(await this.GetAsync("wines?inStock=false")));
+            CollectionAssert.AreEqual(new[] { "w'3", "w1" }, Identifiers(await this.GetAsync("wines?inStock=true")));
+            Assert.AreEqual(7, (await this.GetAsync(string.Empty)).GetProperty("counts").GetProperty("bottles").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task OptionalWineValuesAreReadable()
+        {
+            this.Save<Wine>("w4", "Complet", wine =>
+            {
+                wine.Latitude = 45.04;
+                wine.Longitude = -0.67;
+                wine.Image = "png";
+                wine.ImageWidth = 800;
+                wine.ImageHeight = 600;
+                wine.CoverImage = "svg";
+                wine.CoverImageWidth = 1200;
+                wine.ApogeePeriodFrom = 2030;
+                wine.TemperatureFrom = 16;
+                wine.TemperatureTo = 18.5f;
+                wine.EstimatePrice = 45.5f;
+            });
+            this.Save<Wine>("w5", "Equateur", wine => wine.Longitude = 9.45);
+
+            JsonElement wine = await this.GetAsync("wines/w4");
+
+            Assert.AreEqual(45.04, wine.GetProperty("location").GetProperty("latitude").GetDouble(), 0.001);
+            Assert.AreEqual(-0.67, wine.GetProperty("location").GetProperty("longitude").GetDouble(), 0.001);
+            Assert.AreEqual("{\"id\":\"png\",\"width\":800,\"height\":600}", wine.GetProperty("image").GetRawText());
+            Assert.AreEqual("{\"id\":\"svg\",\"width\":1200,\"height\":null}", wine.GetProperty("coverImage").GetRawText());
+            Assert.AreEqual("{\"from\":2030,\"to\":null}", wine.GetProperty("apogeePeriod").GetRawText());
+            Assert.AreEqual("{\"from\":16,\"to\":18.5}", wine.GetProperty("servingTemperature").GetRawText());
+            Assert.AreEqual(45.5, wine.GetProperty("estimatedPrice").GetDouble());
+            Assert.AreEqual(0, (await this.GetAsync("wines/w5")).GetProperty("location").GetProperty("latitude").GetDouble());
+        }
+
+        [TestMethod]
+        public async Task WineTastingNotesAreMostRecentFirst()
+        {
+            this.Save<TastingNotes>("t3", "Relecture", notes =>
+            {
+                notes.Wine = "w1";
+                notes.When = CellarFixture.Date.AddDays(10);
+            });
+
+            CollectionAssert.AreEqual(new[] { "t3", "t1" }, Identifiers(await this.GetAsync("wines/w1"), "tastingNotes"));
+        }
+
+        [TestMethod]
+        public async Task EqualNamesAndDatesKeepAStableOrder()
+        {
+            foreach (string identifier in new[] { "z-unnamed", "b-same", "a-same" })
+            {
+                this.Save<Owner>(identifier, identifier == "z-unnamed" ? null : "Même nom");
+                this.Save<Order>(identifier, null, order =>
+                {
+                    order.Wine = "w'3";
+                    order.When = CellarFixture.Date;
+                });
+            }
+
+            CollectionAssert.AreEqual(new[] { "owner", "a-same", "b-same", "z-unnamed" }, Identifiers(await this.GetAsync("owners")));
+            CollectionAssert.AreEqual(new[] { "b-same" }, Identifiers(await this.GetAsync("owners?pageSize=1&page=3")));
+            CollectionAssert.AreEqual(new[] { "a-same", "b-same", "z-unnamed" }, Identifiers(await this.GetAsync("orders?wine=w'3")));
+            CollectionAssert.AreEqual(new[] { "a-same", "b-same", "z-unnamed" }, Identifiers(await this.GetAsync("wines/w'3"), "orders"));
+        }
+
+        [TestMethod]
+        [DataRow(100, HttpStatusCode.OK)]
+        [DataRow(101, HttpStatusCode.BadRequest)]
+        public async Task SearchLengthIsLimited(int length, HttpStatusCode statusCode)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, GetPath(string.Concat("wines?q=", new string('a', length))), Account);
+
+            Assert.AreEqual(statusCode, response.StatusCode);
+        }
+
+        [TestMethod]
+        [DataRow(PloudObjectType.Wine, "w1", "wine", "Château Margaux")]
+        [DataRow(PloudObjectType.Country, "2584", "country", "France")]
+        [DataRow(PloudObjectType.Region, "2686", "region", "Bordeaux")]
+        [DataRow(PloudObjectType.Appellation, "2719", "appellation", "Margaux")]
+        [DataRow(PloudObjectType.BottleFormat, "extra", "bottle-format", "Extra")]
+        [DataRow(PloudObjectType.Owner, "owner", "owner", "Domaine")]
+        [DataRow(PloudObjectType.Vendor, "vendor", "vendor", "Caviste")]
+        [DataRow(PloudObjectType.Classification, "extra", "classification", "Extra")]
+        [DataRow(PloudObjectType.Color, "extra", "color", "Extra")]
+        [DataRow(PloudObjectType.Grapes, "extra", "grape", "Extra")]
+        [DataRow(PloudObjectType.Rack, "rack-a", "rack", "Mur")]
+        [DataRow(PloudObjectType.RackItem, "ri1", "rack-item", null)]
+        [DataRow(PloudObjectType.Order, "o1", "order", null)]
+        [DataRow(PloudObjectType.TastingNotes, "t1", "tasting-note", "Première note")]
+        [DataRow(PloudObjectType.Document, "png", "document", "Étiquette.png")]
+        public async Task DocumentParentIsDescribed(PloudObjectType parentType, string parent, string type, string name)
+        {
+            this.Save<BottleFormat>("extra", "Extra");
+            this.Save<Classification>("extra", "Extra");
+            this.Save<Color>("extra", "Extra");
+            this.Save<Grapes>("extra", "Extra");
+            this.Save<Document>("child", null, document =>
+            {
+                document.Parent = parent;
+                document.ParentType = (int)parentType;
+            });
+
+            JsonElement element = (await this.GetAsync("documents/child")).GetProperty("parent");
+
+            Assert.AreEqual(type, element.GetProperty("type").GetString());
+            Assert.AreEqual(parent, element.GetProperty("id").GetString());
+            Assert.AreEqual(name, element.GetProperty("name").GetString());
+        }
+
+        [TestMethod]
+        [DataRow(" IMAGE/PNG ", "image/png")]
+        [DataRow("image/jpg", "image/jpeg")]
+        [DataRow("image/jpeg", "image/jpeg")]
+        [DataRow("image/webp", "image/webp")]
+        [DataRow("image/gif", "image/gif")]
+        [DataRow("image/heic", "image/heic")]
+        [DataRow("application/pdf", "application/octet-stream")]
+        [DataRow(null, "application/octet-stream")]
+        public async Task ContentTypeIsNormalized(string stored, string expected)
+        {
+            this.Save<Document>("file", null, document =>
+            {
+                document.ContentType = stored;
+                document.Data = CellarFixture.Png;
+            });
+
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, GetPath("documents/file/content"), Account);
+            bool isInline = expected.StartsWith("image/", StringComparison.Ordinal);
+
+            Assert.AreEqual(expected, response.Content.Headers.ContentType.ToString());
+            Assert.AreEqual(isInline ? null : "file", response.Content.Headers.ContentDisposition?.FileNameStar);
+        }
+
+        [TestMethod]
+        public async Task DocumentContentIsNeverLoadedWithTheObject()
+        {
+            using ICellarReader reader = await SqliteCellarReader.OpenAsync(this.path);
+
+            Assert.IsNull((await reader.GetAsync<Document>("png")).Data);
+            Assert.IsNull((await reader.GetAllAsync<Document>("parent", new[] { "w1" }, Array.Empty<CellarOrder>())).First(document => document.Identifier == "png").Data);
+            CollectionAssert.AreEqual(CellarFixture.Png, await reader.GetDocumentContentAsync("png"));
+        }
+
+        [TestMethod]
+        public async Task ReaderRefusesEncryptedAndUnknownColumns()
+        {
+            using ICellarReader reader = await SqliteCellarReader.OpenAsync(this.path);
+
+            foreach (string column in new[] { "name", "unknown", "id] or 1=1 --" })
+            {
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => reader.SumPositiveAsync<Wine>(column));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => reader.GetAllAsync<Wine>(column, new[] { "w1" }, Array.Empty<CellarOrder>()));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => reader.GetEntriesAsync<Wine>(new[] { CellarCondition.Equal(column, "w1") }, Array.Empty<CellarOrder>(), Array.Empty<string>()));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => reader.GetEntriesAsync<Wine>(Array.Empty<CellarCondition>(), new[] { new CellarOrder(column) }, Array.Empty<string>()));
+            }
+        }
+
+        [TestMethod]
+        public async Task ReaderConnectionIsReadOnly()
+        {
+            using ICellarReader reader = await SqliteCellarReader.OpenAsync(this.path);
+            FieldInfo field = typeof(SqliteCellarReader).GetField("connection", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            SQLiteException exception = Assert.ThrowsException<SQLiteException>(() => Execute((SQLiteConnection)field.GetValue(reader), "delete from wine"));
+
+            Assert.AreEqual(SQLiteErrorCode.ReadOnly, exception.ResultCode);
+        }
+
+        [TestMethod]
+        public async Task ReaderNeverCreatesTheFile()
+        {
+            string missing = Path.Combine(this.server.Directory, "missing.co");
+
+            await Assert.ThrowsExceptionAsync<CellarUnavailableException>(() => SqliteCellarReader.OpenAsync(missing, TimeSpan.Zero));
+
+            Assert.IsFalse(File.Exists(missing));
         }
 
         private static string GetPath(string query)
@@ -621,6 +905,11 @@ namespace Ploc.Ploud.UnitTests.V2
             command.ExecuteNonQuery();
         }
 
+        private void Save<T>(string identifier, string name, Action<T> initialize = null) where T : PloudObject
+        {
+            CellarFixture.Save(new Cellar(this.path), identifier, name, initialize);
+        }
+
         private async Task<JsonElement> GetAsync(string query, string account = Account)
         {
             HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, GetPath(query), account);
@@ -631,12 +920,13 @@ namespace Ploc.Ploud.UnitTests.V2
             return await response.Content.ReadFromJsonAsync<JsonElement>();
         }
 
-        private async Task AssertErrorAsync(HttpStatusCode statusCode, string query, string error, string account = Account)
+        private async Task AssertErrorAsync(HttpStatusCode statusCode, string query, string error, string account = Account, string parameter = null)
         {
             HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, GetPath(query), account);
 
             Assert.AreEqual(statusCode, response.StatusCode);
-            Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\"}}", await response.Content.ReadAsStringAsync());
+            string suffix = parameter == null ? string.Empty : $",\"parameter\":\"{parameter}\"";
+            Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\"{suffix}}}", await response.Content.ReadAsStringAsync());
             Assert.IsTrue(response.Headers.CacheControl.NoStore);
         }
     }

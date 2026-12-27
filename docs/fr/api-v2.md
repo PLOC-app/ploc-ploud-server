@@ -30,18 +30,18 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 
 | Route | Réponse |
 |---|---|
-| `GET /v2/cellar` | Résumé : `wines`, `racks`, `tastingNotes`, et `fileSize` en octets |
+| `GET /v2/cellar` | Résumé : nombre d'objets de chaque type, derniers vins et dernières dégustations |
 | `GET /v2/cellar/{type}` | Une page d'objets |
 | `GET /v2/cellar/{type}/{id}` | Un objet |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
-Les types sont toujours au pluriel :
+Les types s'écrivent toujours au pluriel et en minuscules :
 
 | Type | Contenu | Filtres | `q` | Ordre |
 |---|---|---|---|---|
 | `wines` | Vins | `country`, `region`, `appellation`, `color`, `vintage`, `favorite`, `inStock` | Oui | Nom |
 | `racks` | Casiers | | Oui | Nom |
-| `rack-items` | Emplacements des casiers | `rack`, `wine` | Non | Casier, ligne, colonne |
+| `rack-items` | Emplacements des casiers | `rack`, `wine` | Non | Identifiant du casier, ligne, colonne |
 | `tasting-notes` | Notes de dégustation | `wine` | Oui | Date, la plus récente d'abord |
 | `orders` | Entrées et sorties de bouteilles | `wine` | Non | Date, la plus récente d'abord |
 | `documents` | Photos et fichiers | `parent` | Oui | Nom |
@@ -54,6 +54,58 @@ Les types sont toujours au pluriel :
 | `bottle-formats` | Formats de bouteille | | Oui | Nom |
 | `owners` | Domaines et propriétaires | | Oui | Nom |
 | `vendors` | Vendeurs | | Oui | Nom |
+
+## Résumé
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
+```
+
+```json
+{
+  "currency": "EUR",
+  "updatedAt": "2024-06-01T18:05:00Z",
+  "size": 48234496,
+  "counts": {
+    "wines": 214,
+    "bottles": 763,
+    "tastingNotes": 58,
+    "racks": 4,
+    "rackItems": 240,
+    "orders": 391,
+    "documents": 187,
+    "vendors": 12,
+    "owners": 96,
+    "countries": 50,
+    "regions": 387,
+    "appellations": 2605,
+    "classifications": 24,
+    "colors": 8,
+    "grapes": 711,
+    "bottleFormats": 17
+  },
+  "latestWines": [
+    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "createdAt": "2024-05-01T12:30:00Z" }
+  ],
+  "latestTastingNotes": [
+    {
+      "id": "t1",
+      "name": "Première note",
+      "vintage": 2018,
+      "date": "2024-06-01T18:00:00Z",
+      "note": 92,
+      "wine": { "id": "w1", "name": "Château Exemple" }
+    }
+  ]
+}
+```
+
+- `currency` : devise choisie dans PLOC (code ISO à 3 lettres). C'est aussi celle de `estimatedPrice`. Si aucune n'a été choisie, l'API renvoie `EUR`, alors que PLOC utilise la devise de l'appareil.
+- `updatedAt` : dernière modification de la cave sur le serveur. Si cette date n'a pas changé, inutile de tout relire.
+- `size` : taille du fichier de la cave sur le serveur, en octets.
+- `counts` : `wines` compte les fiches de vin, `bottles` additionne leurs bouteilles.
+- `latestWines` : les 5 dernières fiches de vin créées.
+- `latestTastingNotes` : les 5 dégustations les plus récentes, selon leur date. `vintage` est le millésime dégusté.
 
 ## Pages
 
@@ -199,6 +251,13 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&incl
 - `legend` : `none`, `letters`, `numbers`, `columnLettersRowNumbers` ou `columnNumbersRowLetters`.
 - `naming` : `default`, `reverseColumns`, `reverseRows` ou `reverseBoth`. Un axe inversé se compte depuis la fin.
 - `rowLabelOffset` et `columnLabelOffset` décalent la première étiquette.
+- `intervals` : espacements ajoutés dans le casier, par exemple `{ "type": "row", "value": 2 }`. `type` vaut `row` ou `column`, et `value` est la ligne ou la colonne concernée, à partir de 0.
+
+Pour un emplacement :
+
+- `shape` : `round`, `square`, `hexagon`, `box` ou `custom`.
+- `display` : `default`, `small` ou `large`.
+- `alignment` : `topLeft`, `topCenter`, `topRight`, `middleLeft`, `middleCenter`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`.
 
 ### Commande
 
@@ -211,14 +270,14 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&incl
 `wine`, `date`, `note`, `vintage`, `mood`, `color`, `source`, `sourceName`, `language`, `location`, `image`.
 
 - `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `superStar`.
-- `source` : `me`, `professional`, `winery`, `plocr`, `paid`.
+- `source` : `me`, `professional`, `winery`, `plocr` (un utilisateur de PLOC), `paid`.
 - `color` : couleur observée, par exemple `#800000`.
 
 ### Document
 
 `parent`, `type`, `contentType`, `size` en octets, `width`, `height`, `order`, `keywords`, `tags`.
 
-- `parent` : `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Ici, `type` est au singulier.
+- `parent` : `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Ici, `type` est au singulier : `wine`, `rack`, `rack-item`, `tasting-note`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottle-format`, `owner`, `vendor`.
 - `type` : `word`, `excel`, `pdf`, `powerPoint`, `image`, `rtf`, `movie`, `html`, `text`, `sound`, `zip`, `folder`.
 
 Le contenu n'est jamais dans la liste ni dans le détail. Pour l'obtenir :
@@ -247,15 +306,16 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 ## Erreurs
 
 ```json
-{ "status": "error", "error": "invalid_page_size" }
+{ "status": "error", "error": "invalid_parameter", "parameter": "pageSize" }
 ```
 
-`error` n'est présent que si le serveur peut préciser la cause.
+- `error` n'est présent que si le serveur peut préciser la cause.
+- `parameter` n'est présent que pour les erreurs 400. Il donne le nom du paramètre en cause.
 
 | Code | `error` | Cause |
 |---|---|---|
 | 400 | `unknown_parameter` | Paramètre inconnu, ou non accepté par ce type |
-| 400 | `invalid_page`, `invalid_page_size`, `invalid_q`, `invalid_include`, `invalid_vintage`, `invalid_in_stock`… | Valeur refusée ou paramètre répété. Le code reprend le nom du paramètre. |
+| 400 | `invalid_parameter` | Valeur refusée ou paramètre répété |
 | 401 | | Token absent, expiré ou refusé |
 | 403 | | Droit insuffisant |
 | 404 | `unknown_type` | Type inconnu |
@@ -263,7 +323,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 | 404 | `content_not_found` | Document sans contenu |
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 405 | | Méthode non acceptée |
-| 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard |
+| 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |
 
 Les noms de paramètres respectent les majuscules : `pageSize`, pas `pagesize`.

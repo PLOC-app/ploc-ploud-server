@@ -32,7 +32,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
         }
 
-        public async Task StartAsync(bool useDefaultDirectory = false)
+        public async Task StartAsync(string configuredDirectory = null)
         {
             System.IO.Directory.CreateDirectory(this.Directory);
             await this.ploc.StartAsync();
@@ -42,7 +42,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string>
                 {
                     ["Ploud:PublicKey"] = Guid.NewGuid().ToString(),
-                    ["Ploud:Directory"] = useDefaultDirectory ? null : this.Directory,
+                    ["Ploud:Directory"] = configuredDirectory,
                     ["Logging:LogLevel:Default"] = "Information",
                     ["Logging:LogLevel:Microsoft"] = "Warning"
                 }))
@@ -60,9 +60,14 @@ namespace Ploc.Ploud.UnitTests.V2
             this.client.BaseAddress = new Uri("https://localhost/");
         }
 
+        public string GetCellarDirectory(string account)
+        {
+            return Path.Combine(this.Directory, "data", account);
+        }
+
         public string GetCellarPath(string account)
         {
-            string directory = Path.Combine(this.Directory, account);
+            string directory = this.GetCellarDirectory(account);
             System.IO.Directory.CreateDirectory(directory);
 
             return Path.Combine(directory, "cellar.co");

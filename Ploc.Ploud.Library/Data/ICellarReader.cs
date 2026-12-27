@@ -8,6 +8,8 @@ namespace Ploc.Ploud.Library
     {
         Task<long> CountAsync<T>() where T : IPloudObject;
 
+        Task<long> SumPositiveAsync<T>(string column) where T : IPloudObject;
+
         Task<IReadOnlyList<CellarEntry>> GetEntriesAsync<T>(IReadOnlyList<CellarCondition> conditions, IReadOnlyList<CellarOrder> orders, IReadOnlyList<string> columns) where T : IPloudObject;
 
         Task<T> GetAsync<T>(string identifier) where T : IPloudObject, new();

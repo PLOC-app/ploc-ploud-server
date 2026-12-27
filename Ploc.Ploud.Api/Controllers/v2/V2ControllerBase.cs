@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using System.IO;
 
 namespace Ploc.Ploud.Api.Controllers.V2
 {
@@ -28,22 +29,18 @@ namespace Ploc.Ploud.Api.Controllers.V2
                     PloudSettings ploudSettings = this.HttpContext.RequestServices.GetRequiredService<PloudSettings>();
                     PloudAccess access = this.Access;
 
-                    this.cellar = new SyncSettings(
-                        ploudSettings.GetPloudDirectory(access.FolderName),
-                        ploudSettings.GetPloudFilePath(access.FolderName, access.FileName));
+                    string directory = Path.Combine(ploudSettings.Directory, access.FolderName);
+
+                    this.cellar = new SyncSettings(directory, Path.Combine(directory, access.FileName));
                 }
 
                 return this.cellar;
             }
         }
 
-        protected IActionResult Error(int statusCode, string error)
+        protected IActionResult Error(int statusCode, string error, string parameter = null)
         {
-            return this.StatusCode(statusCode, new
-            {
-                Status = Config.Error,
-                Error = error
-            });
+            return this.StatusCode(statusCode, new ErrorModel(Config.Error, error, parameter));
         }
 
         protected IActionResult ServiceUnavailable()

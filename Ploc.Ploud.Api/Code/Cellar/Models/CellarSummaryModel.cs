@@ -1,4 +1,13 @@
+using System;
+using System.Collections.Generic;
+
 namespace Ploc.Ploud.Api
 {
-    public sealed record CellarSummaryModel(long Wines, long Racks, long TastingNotes, long FileSize);
+    public sealed record CellarSummaryModel(
+        string Currency,
+        DateTime UpdatedAt,
+        long Size,
+        CellarCountsModel Counts,
+        IReadOnlyList<LatestWineModel> LatestWines,
+        IReadOnlyList<LatestTastingNotesModel> LatestTastingNotes);
 }

@@ -30,18 +30,18 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 
 | Route | Response |
 |---|---|
-| `GET /v2/cellar` | Summary: `wines`, `racks`, `tastingNotes`, and `fileSize` in bytes |
+| `GET /v2/cellar` | Summary: number of objects of each type, latest wines and latest tastings |
 | `GET /v2/cellar/{type}` | A page of objects |
 | `GET /v2/cellar/{type}/{id}` | One object |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
-Types are always plural:
+Types are always plural and lowercase:
 
 | Type | Content | Filters | `q` | Order |
 |---|---|---|---|---|
 | `wines` | Wines | `country`, `region`, `appellation`, `color`, `vintage`, `favorite`, `inStock` | Yes | Name |
 | `racks` | Racks | | Yes | Name |
-| `rack-items` | Rack slots | `rack`, `wine` | No | Rack, row, column |
+| `rack-items` | Rack slots | `rack`, `wine` | No | Rack identifier, row, column |
 | `tasting-notes` | Tasting notes | `wine` | Yes | Date, most recent first |
 | `orders` | Bottles added and removed | `wine` | No | Date, most recent first |
 | `documents` | Photos and files | `parent` | Yes | Name |
@@ -54,6 +54,58 @@ Types are always plural:
 | `bottle-formats` | Bottle formats | | Yes | Name |
 | `owners` | Estates and owners | | Yes | Name |
 | `vendors` | Vendors | | Yes | Name |
+
+## Summary
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
+```
+
+```json
+{
+  "currency": "EUR",
+  "updatedAt": "2024-06-01T18:05:00Z",
+  "size": 48234496,
+  "counts": {
+    "wines": 214,
+    "bottles": 763,
+    "tastingNotes": 58,
+    "racks": 4,
+    "rackItems": 240,
+    "orders": 391,
+    "documents": 187,
+    "vendors": 12,
+    "owners": 96,
+    "countries": 50,
+    "regions": 387,
+    "appellations": 2605,
+    "classifications": 24,
+    "colors": 8,
+    "grapes": 711,
+    "bottleFormats": 17
+  },
+  "latestWines": [
+    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "createdAt": "2024-05-01T12:30:00Z" }
+  ],
+  "latestTastingNotes": [
+    {
+      "id": "t1",
+      "name": "First note",
+      "vintage": 2018,
+      "date": "2024-06-01T18:00:00Z",
+      "note": 92,
+      "wine": { "id": "w1", "name": "Château Exemple" }
+    }
+  ]
+}
+```
+
+- `currency`: currency chosen in PLOC (3-letter ISO code). It also applies to `estimatedPrice`. If none was chosen, the API returns `EUR`, while PLOC uses the currency of the device.
+- `updatedAt`: last change to the cellar on the server. If this date has not changed, there is no need to read everything again.
+- `size`: size of the cellar file on the server, in bytes.
+- `counts`: `wines` counts the wine records, `bottles` adds up their bottles.
+- `latestWines`: the 5 wine records created most recently.
+- `latestTastingNotes`: the 5 most recent tastings, by date. `vintage` is the vintage tasted.
 
 ## Pages
 
@@ -199,6 +251,13 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&incl
 - `legend`: `none`, `letters`, `numbers`, `columnLettersRowNumbers` or `columnNumbersRowLetters`.
 - `naming`: `default`, `reverseColumns`, `reverseRows` or `reverseBoth`. A reversed axis is counted from its end.
 - `rowLabelOffset` and `columnLabelOffset` shift the first label.
+- `intervals`: gaps added in the rack, for example `{ "type": "row", "value": 2 }`. `type` is `row` or `column`, and `value` is the row or column concerned, starting at 0.
+
+For a slot:
+
+- `shape`: `round`, `square`, `hexagon`, `box` or `custom`.
+- `display`: `default`, `small` or `large`.
+- `alignment`: `topLeft`, `topCenter`, `topRight`, `middleLeft`, `middleCenter`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`.
 
 ### Order
 
@@ -211,14 +270,14 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&incl
 `wine`, `date`, `note`, `vintage`, `mood`, `color`, `source`, `sourceName`, `language`, `location`, `image`.
 
 - `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `superStar`.
-- `source`: `me`, `professional`, `winery`, `plocr`, `paid`.
+- `source`: `me`, `professional`, `winery`, `plocr` (a PLOC user), `paid`.
 - `color`: the color observed, for example `#800000`.
 
 ### Document
 
 `parent`, `type`, `contentType`, `size` in bytes, `width`, `height`, `order`, `keywords`, `tags`.
 
-- `parent`: `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Here, `type` is singular.
+- `parent`: `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Here, `type` is singular: `wine`, `rack`, `rack-item`, `tasting-note`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottle-format`, `owner`, `vendor`.
 - `type`: `word`, `excel`, `pdf`, `powerPoint`, `image`, `rtf`, `movie`, `html`, `text`, `sound`, `zip`, `folder`.
 
 The content is never part of a list or of a single object. To get it:
@@ -247,15 +306,16 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 ## Errors
 
 ```json
-{ "status": "error", "error": "invalid_page_size" }
+{ "status": "error", "error": "invalid_parameter", "parameter": "pageSize" }
 ```
 
-`error` is only present when the server can tell the cause.
+- `error` is only present when the server can tell the cause.
+- `parameter` is only present for 400 errors. It gives the name of the parameter at fault.
 
 | Code | `error` | Cause |
 |---|---|---|
 | 400 | `unknown_parameter` | Unknown parameter, or not accepted by this type |
-| 400 | `invalid_page`, `invalid_page_size`, `invalid_q`, `invalid_include`, `invalid_vintage`, `invalid_in_stock`… | Value refused, or parameter given twice. The code repeats the parameter name. |
+| 400 | `invalid_parameter` | Value refused, or parameter given twice |
 | 401 | | Token missing, expired or refused |
 | 403 | | Not allowed by this token |
 | 404 | `unknown_type` | Unknown type |
@@ -263,7 +323,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 | 404 | `content_not_found` | Document without content |
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 405 | | Method not accepted |
-| 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later |
+| 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |
 
 Parameter names are case-sensitive: `pageSize`, not `pagesize`.

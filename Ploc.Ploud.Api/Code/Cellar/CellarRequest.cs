@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 
 namespace Ploc.Ploud.Api
 {
@@ -60,7 +59,7 @@ namespace Ploc.Ploud.Api
         {
             if (query.Count > 0)
             {
-                throw new CellarRequestException(CellarErrors.UnknownParameter);
+                throw new CellarRequestException(CellarErrors.UnknownParameter, query.Keys.First());
             }
         }
 
@@ -88,7 +87,7 @@ namespace Ploc.Ploud.Api
             }
             else
             {
-                throw new CellarRequestException(CellarErrors.UnknownParameter);
+                throw new CellarRequestException(CellarErrors.UnknownParameter, name);
             }
         }
 
@@ -108,7 +107,7 @@ namespace Ploc.Ploud.Api
 
         private static CellarRequestException Invalid(string name)
         {
-            return new CellarRequestException(string.Concat(CellarErrors.InvalidPrefix, JsonNamingPolicy.SnakeCaseLower.ConvertName(name)));
+            return new CellarRequestException(CellarErrors.InvalidParameter, name);
         }
     }
 }

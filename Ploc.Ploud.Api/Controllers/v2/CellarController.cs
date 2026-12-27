@@ -67,7 +67,7 @@ namespace Ploc.Ploud.Api.Controllers.V2
             }
             catch (CellarRequestException exception)
             {
-                return this.Error(StatusCodes.Status400BadRequest, exception.Error);
+                return this.Error(StatusCodes.Status400BadRequest, exception.Error, exception.Parameter);
             }
             catch (CellarNotFoundException exception)
             {

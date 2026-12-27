@@ -6,7 +6,7 @@ namespace Ploc.Ploud.Api
 
         public const string UnknownParameter = "unknown_parameter";
 
-        public const string InvalidPrefix = "invalid_";
+        public const string InvalidParameter = "invalid_parameter";
 
         public const string CellarNotFound = "cellar_not_found";
 
