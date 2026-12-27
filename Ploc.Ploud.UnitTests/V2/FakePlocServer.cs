@@ -47,10 +47,10 @@ namespace Ploc.Ploud.UnitTests.V2
             this.responses[path] = (statusCode, body);
         }
 
-        public void Accept(string access, DateTimeOffset expires)
+        public void Accept(string access, DateTimeOffset expires, string folderName = "folder")
         {
             this.Respond(AccessPath, 200, string.Concat(
-                "{\"IsAuthenticated\":true,\"FolderName\":\"folder\",\"FileName\":\"cellar.co\",\"Access\":\"", access,
+                "{\"IsAuthenticated\":true,\"FolderName\":\"", folderName, "\",\"FileName\":\"cellar.co\",\"Access\":\"", access,
                 "\",\"Expires\":\"", expires.UtcDateTime.ToString("o"), "\"}"));
         }
 

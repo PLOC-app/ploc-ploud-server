@@ -37,6 +37,15 @@ namespace Ploc.Ploud.Api.Controllers.V2
             }
         }
 
+        protected IActionResult Error(int statusCode, string error)
+        {
+            return this.StatusCode(statusCode, new
+            {
+                Status = Config.Error,
+                Error = error
+            });
+        }
+
         protected IActionResult ServiceUnavailable()
         {
             return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new

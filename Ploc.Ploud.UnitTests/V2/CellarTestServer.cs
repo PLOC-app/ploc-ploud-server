@@ -1,0 +1,117 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Ploc.Ploud.Api;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
+
+namespace Ploc.Ploud.UnitTests.V2
+{
+    public sealed class CellarTestServer : IAsyncDisposable, ILoggerProvider, ILogger
+    {
+        private readonly FakePlocServer ploc = new FakePlocServer();
+        private IHost host;
+        private HttpClient client;
+
+        public string Directory { get; } = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-cellar-", Guid.NewGuid()));
+
+        public ConcurrentQueue<string> Messages { get; } = new ConcurrentQueue<string>();
+
+        public IServiceProvider Services
+        {
+            get
+            {
+                return this.host.Services;
+            }
+        }
+
+        public async Task StartAsync(bool useDefaultDirectory = false)
+        {
+            System.IO.Directory.CreateDirectory(this.Directory);
+            await this.ploc.StartAsync();
+
+            this.host = Program.CreateHostBuilder(Array.Empty<string>())
+                .UseContentRoot(this.Directory)
+                .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string>
+                {
+                    ["Ploud:PublicKey"] = Guid.NewGuid().ToString(),
+                    ["Ploud:Directory"] = useDefaultDirectory ? null : this.Directory,
+                    ["Logging:LogLevel:Default"] = "Information",
+                    ["Logging:LogLevel:Microsoft"] = "Warning"
+                }))
+                .ConfigureLogging(logging =>
+                {
+                    logging.ClearProviders();
+                    logging.AddProvider(this);
+                })
+                .ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
+                    services.AddHttpClient(PloudAccessService.HttpClientName, http => http.BaseAddress = this.ploc.BaseAddress)))
+                .Build();
+
+            await this.host.StartAsync();
+            this.client = this.host.GetTestClient();
+            this.client.BaseAddress = new Uri("https://localhost/");
+        }
+
+        public string GetCellarPath(string account)
+        {
+            string directory = Path.Combine(this.Directory, account);
+            System.IO.Directory.CreateDirectory(directory);
+
+            return Path.Combine(directory, "cellar.co");
+        }
+
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read)
+        {
+            using HttpRequestMessage request = new HttpRequestMessage(method, path);
+
+            if (account != null)
+            {
+                this.ploc.Accept(access, DateTimeOffset.UtcNow.AddHours(1), account);
+                request.Headers.TryAddWithoutValidation("Authorization", string.Concat("Bearer fake-", account, "-", access));
+            }
+
+            return await this.client.SendAsync(request);
+        }
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            return this;
+        }
+
+        public IDisposable BeginScope<TState>(TState state)
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return true;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+        {
+            this.Messages.Enqueue(string.Concat(formatter(state, exception), exception));
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            this.client.Dispose();
+            await this.host.StopAsync();
+            this.host.Dispose();
+            await this.ploc.DisposeAsync();
+            System.IO.Directory.Delete(this.Directory, true);
+        }
+    }
+}

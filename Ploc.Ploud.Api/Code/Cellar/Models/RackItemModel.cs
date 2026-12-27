@@ -1,0 +1,37 @@
+using Ploc.Ploud.Library;
+
+namespace Ploc.Ploud.Api
+{
+    public sealed class RackItemModel : CellarObjectModel
+    {
+        public RackItemModel(RackItem rackItem)
+            : base(rackItem)
+        {
+            this.Row = rackItem.Row;
+            this.Column = rackItem.Column;
+            this.Shape = CellarEnums.RackItemShape(rackItem.Type);
+            this.Display = CellarEnums.RackItemDisplay(rackItem.Display);
+            this.Alignment = CellarEnums.RackItemAlignment(rackItem.ContentAlignment);
+            this.Tags = CellarValues.Text(rackItem.Tags);
+            this.QrCode = CellarValues.Text(rackItem.QrCode);
+        }
+
+        public ReferenceModel Rack { get; init; }
+
+        public ReferenceModel Wine { get; init; }
+
+        public int Row { get; }
+
+        public int Column { get; }
+
+        public string Shape { get; }
+
+        public string Display { get; }
+
+        public string Alignment { get; }
+
+        public string Tags { get; }
+
+        public string QrCode { get; }
+    }
+}

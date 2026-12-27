@@ -1,0 +1,193 @@
+using Ploc.Ploud.Library;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Ploc.Ploud.Api
+{
+    public static class CellarEnums
+    {
+        private static readonly IReadOnlyDictionary<int, string> InventoryModes = new Dictionary<int, string>
+        {
+            [0] = "automatic",
+            [1] = "manual"
+        };
+
+        private static readonly IReadOnlyDictionary<Meals, string> MealNames = new Dictionary<Meals, string>
+        {
+            [Meals.Aperitif] = "aperitif",
+            [Meals.Soup] = "soup",
+            [Meals.Entry] = "starter",
+            [Meals.PorkButchery] = "charcuterie",
+            [Meals.SeaFood] = "seafood",
+            [Meals.Fish] = "fish",
+            [Meals.WhiteMeat] = "whiteMeat",
+            [Meals.Game] = "game",
+            [Meals.Poultry] = "poultry",
+            [Meals.RedMeat] = "redMeat",
+            [Meals.DishAndVegetable] = "dishesAndVegetables",
+            [Meals.Cheese] = "cheese",
+            [Meals.Dessert] = "dessert"
+        };
+
+        private static readonly IReadOnlyDictionary<OccasionType, string> Occasions = new Dictionary<OccasionType, string>
+        {
+            [OccasionType.Enjoy] = "enjoy",
+            [OccasionType.Party] = "party",
+            [OccasionType.Gift] = "gift",
+            [OccasionType.Sale] = "sale",
+            [OccasionType.Lost] = "lost",
+            [OccasionType.VINdredi] = "vinDredi",
+            [OccasionType.Because] = "because",
+            [OccasionType.Inventory] = "inventory",
+            [OccasionType.EphemeralCovid] = "lockdown"
+        };
+
+        private static readonly IReadOnlyDictionary<MoodType, string> Moods = new Dictionary<MoodType, string>
+        {
+            [MoodType.Nasty] = "nasty",
+            [MoodType.Blah] = "blah",
+            [MoodType.Angry] = "angry",
+            [MoodType.Banal] = "banal",
+            [MoodType.Surprised] = "surprised",
+            [MoodType.Happy] = "happy",
+            [MoodType.SuperStar] = "superStar"
+        };
+
+        private static readonly IReadOnlyDictionary<int, string> TastingNotesSources = new Dictionary<int, string>
+        {
+            [1] = "me",
+            [2] = "professional",
+            [4] = "winery",
+            [16] = "plocr",
+            [32] = "paid"
+        };
+
+        private static readonly IReadOnlyDictionary<RackItemType, string> RackItemShapes = new Dictionary<RackItemType, string>
+        {
+            [RackItemType.Round] = "round",
+            [RackItemType.Square] = "square",
+            [RackItemType.Hexagon] = "hexagon",
+            [RackItemType.Box] = "box",
+            [RackItemType.Custom] = "custom"
+        };
+
+        private static readonly IReadOnlyDictionary<RackItemDisplayType, string> RackItemDisplays = new Dictionary<RackItemDisplayType, string>
+        {
+            [RackItemDisplayType.Default] = "default",
+            [RackItemDisplayType.Small] = "small",
+            [RackItemDisplayType.Large] = "large"
+        };
+
+        private static readonly IReadOnlyDictionary<RackItemContentAlignment, string> RackItemAlignments = new Dictionary<RackItemContentAlignment, string>
+        {
+            [RackItemContentAlignment.TopLeft] = "topLeft",
+            [RackItemContentAlignment.TopCenter] = "topCenter",
+            [RackItemContentAlignment.TopRight] = "topRight",
+            [RackItemContentAlignment.MiddleLeft] = "middleLeft",
+            [RackItemContentAlignment.MiddleCenter] = "middleCenter",
+            [RackItemContentAlignment.MiddleRight] = "middleRight",
+            [RackItemContentAlignment.BottomLeft] = "bottomLeft",
+            [RackItemContentAlignment.BottomCenter] = "bottomCenter",
+            [RackItemContentAlignment.BottomRight] = "bottomRight"
+        };
+
+        private static readonly IReadOnlyDictionary<RackLegendType, string> RackLegends = new Dictionary<RackLegendType, string>
+        {
+            [RackLegendType.None] = "none",
+            [RackLegendType.BothLetter] = "letters",
+            [RackLegendType.BothNumeric] = "numbers",
+            [RackLegendType.LetterOnXNumericOnY] = "columnLettersRowNumbers",
+            [RackLegendType.NumericOnXLetterOnY] = "columnNumbersRowLetters"
+        };
+
+        private static readonly IReadOnlyDictionary<RackNamingType, string> RackNamings = new Dictionary<RackNamingType, string>
+        {
+            [RackNamingType.Default] = "default",
+            [RackNamingType.ReverseX] = "reverseColumns",
+            [RackNamingType.ReverseY] = "reverseRows",
+            [RackNamingType.ReverseXY] = "reverseBoth"
+        };
+
+        private static readonly IReadOnlyDictionary<RackIntervalType, string> RackIntervalTypes = new Dictionary<RackIntervalType, string>
+        {
+            [RackIntervalType.Row] = "row",
+            [RackIntervalType.Column] = "column"
+        };
+
+        private static readonly IReadOnlyDictionary<int, string> DocumentTypes = new Dictionary<int, string>
+        {
+            [1] = "word",
+            [2] = "excel",
+            [3] = "pdf",
+            [4] = "powerPoint",
+            [5] = "image",
+            [6] = "rtf",
+            [7] = "movie",
+            [8] = "html",
+            [9] = "text",
+            [10] = "sound",
+            [11] = "zip",
+            [12] = "folder"
+        };
+
+        public static string InventoryMode(int value)
+        {
+            return InventoryModes.GetValueOrDefault(value);
+        }
+
+        public static string Occasion(OccasionType value)
+        {
+            return Occasions.GetValueOrDefault(value);
+        }
+
+        public static string Mood(MoodType value)
+        {
+            return Moods.GetValueOrDefault(value);
+        }
+
+        public static string TastingNotesSource(int value)
+        {
+            return TastingNotesSources.GetValueOrDefault(value);
+        }
+
+        public static string RackItemShape(RackItemType value)
+        {
+            return RackItemShapes.GetValueOrDefault(value);
+        }
+
+        public static string RackItemDisplay(RackItemDisplayType value)
+        {
+            return RackItemDisplays.GetValueOrDefault(value);
+        }
+
+        public static string RackItemAlignment(RackItemContentAlignment value)
+        {
+            return RackItemAlignments.GetValueOrDefault(value);
+        }
+
+        public static string RackLegend(RackLegendType value)
+        {
+            return RackLegends.GetValueOrDefault(value);
+        }
+
+        public static string RackNaming(RackNamingType value)
+        {
+            return RackNamings.GetValueOrDefault(value);
+        }
+
+        public static string RackInterval(RackIntervalType value)
+        {
+            return RackIntervalTypes.GetValueOrDefault(value);
+        }
+
+        public static string DocumentType(int value)
+        {
+            return DocumentTypes.GetValueOrDefault(value);
+        }
+
+        public static IReadOnlyList<string> MealsOf(Meals value)
+        {
+            return MealNames.Where(meal => value.HasFlag(meal.Key)).Select(meal => meal.Value).ToList();
+        }
+    }
+}
