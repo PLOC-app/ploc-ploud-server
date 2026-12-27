@@ -269,7 +269,7 @@ Pour un emplacement :
 
 - `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source` : `me`, `professional`, `winery`, `plocr` (un utilisateur de PLOC), `paid`.
-- `color` : couleur observée, par exemple `#800000`.
+- `color` : couleur observée, par exemple `{ "r": 128, "g": 0, "b": 0, "hex": "#800000" }`, ou `null`.
 
 ### Document
 

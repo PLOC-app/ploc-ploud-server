@@ -269,7 +269,7 @@ For a slot:
 
 - `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source`: `me`, `professional`, `winery`, `plocr` (a PLOC user), `paid`.
-- `color`: the color observed, for example `#800000`.
+- `color`: the color observed, for example `{ "r": 128, "g": 0, "b": 0, "hex": "#800000" }`, or `null`.
 
 ### Document
 

@@ -40,6 +40,18 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(expected, string.Join(',', RackIntervalModel.Parse(value).Select(interval => $"{interval.Type}:{interval.Value}")));
         }
 
+        [TestMethod]
+        [DataRow(0, 0, 0, null)]
+        [DataRow(-1, -1, -1, null)]
+        [DataRow(256, 0, 0, null)]
+        [DataRow(1, 2, 255, "#0102ff")]
+        public void TastingColorIsNullWhenItIsNotSet(int red, int green, int blue, string expected)
+        {
+            TastingNotesColorModel color = TastingNotesColorModel.From(red, green, blue);
+
+            Assert.AreEqual(expected == null ? null : new TastingNotesColorModel(red, green, blue, expected), color);
+        }
+
         private static void AssertNames<T>(Func<T, string> getName, string expected) where T : struct, Enum
         {
             Assert.AreEqual(expected, string.Join(',', Enum.GetValues<T>().Select(value => $"{value}={getName(value)}")));

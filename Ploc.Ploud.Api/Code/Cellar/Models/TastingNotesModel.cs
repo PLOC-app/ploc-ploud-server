@@ -12,7 +12,7 @@ namespace Ploc.Ploud.Api
             this.Note = CellarValues.Number(tastingNotes.Note);
             this.Vintage = CellarValues.Number(tastingNotes.Vintage);
             this.Mood = CellarEnums.Mood(tastingNotes.Mood);
-            this.Color = tastingNotes.Red == 0 && tastingNotes.Green == 0 && tastingNotes.Blue == 0 ? null : CellarValues.Color(tastingNotes.Red, tastingNotes.Green, tastingNotes.Blue);
+            this.Color = TastingNotesColorModel.From(tastingNotes.Red, tastingNotes.Green, tastingNotes.Blue);
             this.Source = CellarEnums.TastingNotesSource(tastingNotes.Source);
             this.SourceName = CellarValues.Text(tastingNotes.SourceName);
             this.Language = CellarValues.Text(tastingNotes.Language);
@@ -30,7 +30,7 @@ namespace Ploc.Ploud.Api
 
         public string Mood { get; }
 
-        public string Color { get; }
+        public TastingNotesColorModel Color { get; }
 
         public string Source { get; }
 
