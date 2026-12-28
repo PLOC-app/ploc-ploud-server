@@ -191,6 +191,19 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task TranslationsNeverCheckTheToken()
+        {
+            this.ploc.Respond(FakePlocServer.AccessPath, 401);
+
+            HttpResponseMessage expected = await this.SendAsync(HttpMethod.Get, "v2/translations", null);
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Get, "v2/translations");
+
+            Assert.AreNotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.AreEqual(expected.StatusCode, response.StatusCode);
+            Assert.AreEqual(0, this.ploc.Count(FakePlocServer.AccessPath));
+        }
+
+        [TestMethod]
         public async Task ControllerReceivesAuthorizedCellar()
         {
             this.AcceptFor(PloudAccess.Read, TimeSpan.FromHours(1));

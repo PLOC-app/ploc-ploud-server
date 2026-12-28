@@ -226,6 +226,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("wines?q=", "invalid_parameter", "q")]
         [DataRow("wines?include=vendors", "invalid_parameter", "include")]
         [DataRow("wines?include=", "invalid_parameter", "include")]
+        [DataRow("wines?include=orders&include=documents", "invalid_parameter", "include")]
         [DataRow("racks?include=rackItems", "unknown_parameter", "include")]
         [DataRow("orders?q=margaux", "unknown_parameter", "q")]
         [DataRow("rack-items?q=margaux", "unknown_parameter", "q")]
@@ -489,6 +490,52 @@ namespace Ploc.Ploud.UnitTests.V2
 
             await this.AssertErrorAsync(HttpStatusCode.ServiceUnavailable, "countries", "cellar_unavailable");
             CollectionAssert.AreEqual(content, File.ReadAllBytes(this.path));
+        }
+
+        [TestMethod]
+        public async Task EmptyKeyTableIsUnavailable()
+        {
+            Execute(this.path, "delete from mbw");
+
+            await this.AssertErrorAsync(HttpStatusCode.ServiceUnavailable, "wines", "cellar_unavailable");
+        }
+
+        [TestMethod]
+        public async Task UnreadableTextIsUnavailableAndNotLogged()
+        {
+            Execute(this.path, "update wine set name = 'unreadable!' where id = 'w1'");
+
+            await this.AssertErrorAsync(HttpStatusCode.ServiceUnavailable, "wines", "cellar_unavailable");
+            await this.AssertErrorAsync(HttpStatusCode.ServiceUnavailable, "wines/w1", "cellar_unavailable");
+            Assert.AreEqual("w2", (await this.GetAsync("wines/w2")).GetProperty("id").GetString());
+            CollectionAssert.AreEqual(new[] { "Cellar.Read(), Reason = FormatException" }, this.server.Messages.Where(message => message.Contains("Cellar.Read()")).Distinct().ToArray());
+            Assert.IsFalse(this.server.Messages.Any(message => message.Contains("unreadable!")));
+        }
+
+        [TestMethod]
+        public async Task MissingParentsDoNotBreakTheRead()
+        {
+            this.Save<Appellation>("orphan-appellation", "Orpheline");
+            this.Save<Appellation>("lost-appellation", "Perdue", appellation => appellation.Region = "gone");
+            this.Save<RackItem>("orphan-item", null, item => item.Wine = "w1");
+            this.Save<RackItem>("lost-item", null, item =>
+            {
+                item.Rack = "gone";
+                item.Wine = "w1";
+            });
+
+            JsonElement orphan = await this.GetAsync("appellations/orphan-appellation");
+            JsonElement lost = await this.GetAsync("appellations/lost-appellation");
+            JsonElement[] items = (await this.GetAsync("wines/w1")).GetProperty("rackItems").EnumerateArray().Where(item => item.GetProperty("id").GetString().EndsWith("-item")).ToArray();
+
+            Assert.AreEqual(JsonValueKind.Null, orphan.GetProperty("region").ValueKind);
+            Assert.AreEqual(JsonValueKind.Null, orphan.GetProperty("country").ValueKind);
+            Assert.AreEqual("gone", lost.GetProperty("region").GetProperty("id").GetString());
+            Assert.AreEqual(JsonValueKind.Null, lost.GetProperty("country").ValueKind);
+            Assert.IsTrue(items.All(item => item.GetProperty("caption").ValueKind == JsonValueKind.Null));
+            CollectionAssert.AreEquivalent(new[] { "orphan-item", "lost-item" }, items.Select(item => item.GetProperty("id").GetString()).ToArray());
+            Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("rack-items/orphan-item")).GetProperty("rack").ValueKind);
+            Assert.AreEqual("gone", (await this.GetAsync("rack-items/lost-item")).GetProperty("rack").GetProperty("id").GetString());
         }
 
         [TestMethod]

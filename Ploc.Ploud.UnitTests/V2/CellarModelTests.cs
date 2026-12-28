@@ -35,6 +35,14 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public void RangeKeepsItsOnlyBound()
+        {
+            Assert.IsNull(RangeModel<int>.Create(null, null));
+            Assert.AreEqual(new RangeModel<int>(2030, null), RangeModel<int>.Create(2030, null));
+            Assert.AreEqual(new RangeModel<int>(null, 2040), RangeModel<int>.Create(null, 2040));
+        }
+
+        [TestMethod]
         [DataRow(null, "")]
         [DataRow("2-0;3-1;", "row:2,column:3")]
         [DataRow("2-0;x;3;4-1-2;a-1;-1-0;5-1", "row:2,column:5")]
@@ -48,6 +56,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow(-1, -1, -1)]
         [DataRow(-1, 0, 0)]
         [DataRow(256, 0, 0)]
+        [DataRow(1, 256, 0)]
+        [DataRow(1, 0, -1)]
         public void TastingColorIsNullWhenItIsNotSet(int red, int green, int blue)
         {
             Assert.IsNull(TastingNotesColorModel.From(red, green, blue, 255));
