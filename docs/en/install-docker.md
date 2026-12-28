@@ -29,6 +29,7 @@ Leave the keys as they are for now: you will add them in [step 6](#6-add-your-ke
 | Setting | Meaning |
 |---|---|
 | `PLOUD_PUBLIC_KEY`, `PLOUD_PRIVATE_KEY`, `PLOUD_HMAC_KEY` | Your PLOUD keys. Keep the single quotes: they protect special characters such as `$`. |
+| `PLOUD_FEATURE_API`, `PLOUD_FEATURE_WEB` | Enable API v2 and the web front end, `true` by default. See [Configuration](configuration.md#settings). |
 | `PLOUD_BIND` | `127.0.0.1` accepts connections from this machine only, which suits a reverse proxy on the same machine. `0.0.0.0` accepts connections from the network. |
 | `PLOUD_PORT` | Port on this machine, `8080` by default |
 

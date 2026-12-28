@@ -29,6 +29,7 @@ Laissez les clés telles quelles pour l'instant : vous les ajouterez à l'[étap
 | Réglage | Signification |
 |---|---|
 | `PLOUD_PUBLIC_KEY`, `PLOUD_PRIVATE_KEY`, `PLOUD_HMAC_KEY` | Vos clés PLOUD. Gardez les apostrophes : elles protègent les caractères spéciaux comme `$`. |
+| `PLOUD_FEATURE_API`, `PLOUD_FEATURE_WEB` | Activent l'API v2 et le front web, `true` par défaut. Voir [Configuration](configuration.md#réglages). |
 | `PLOUD_BIND` | `127.0.0.1` n'accepte que les connexions de cette machine, ce qui convient à un proxy inversé installé sur la même machine. `0.0.0.0` accepte les connexions du réseau. |
 | `PLOUD_PORT` | Port sur cette machine, `8080` par défaut |
 

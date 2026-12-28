@@ -426,6 +426,7 @@ Les textes sont intégrés aux versions publiées de PLOUD. Si vous compilez PLO
 | 404 | `content_not_found` | Document sans contenu |
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
+| 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
 | 405 | | Méthode non acceptée |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |

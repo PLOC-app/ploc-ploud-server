@@ -32,7 +32,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
         }
 
-        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null)
+        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null)
         {
             System.IO.Directory.CreateDirectory(this.Directory);
             await this.ploc.StartAsync();
@@ -45,7 +45,7 @@ namespace Ploc.Ploud.UnitTests.V2
                     ["Ploud:Directory"] = configuredDirectory,
                     ["Logging:LogLevel:Default"] = "Information",
                     ["Logging:LogLevel:Microsoft"] = "Warning"
-                }))
+                }).AddInMemoryCollection(settings ?? new Dictionary<string, string>()))
                 .ConfigureLogging(logging =>
                 {
                     logging.ClearProviders();
@@ -67,6 +67,11 @@ namespace Ploc.Ploud.UnitTests.V2
             this.client.BaseAddress = new Uri("https://localhost/");
         }
 
+        public int CountAccessCalls()
+        {
+            return this.ploc.Count(FakePlocServer.AccessPath);
+        }
+
         public string GetCellarDirectory(string account)
         {
             return Path.Combine(this.Directory, "data", account);
@@ -80,7 +85,7 @@ namespace Ploc.Ploud.UnitTests.V2
             return Path.Combine(directory, "cellar.co");
         }
 
-        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null)
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null, IDictionary<string, string> headers = null)
         {
             using HttpRequestMessage request = new HttpRequestMessage(method, path);
 
@@ -93,6 +98,11 @@ namespace Ploc.Ploud.UnitTests.V2
             if (acceptLanguage != null)
             {
                 request.Headers.TryAddWithoutValidation("Accept-Language", acceptLanguage);
+            }
+
+            foreach (KeyValuePair<string, string> header in headers ?? new Dictionary<string, string>())
+            {
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
             }
 
             return await this.client.SendAsync(request);

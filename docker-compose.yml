@@ -11,6 +11,8 @@ services:
       Ploud__PublicKey: ${PLOUD_PUBLIC_KEY:-00000000-0000-0000-0000-000000000000}
       Ploud__PrivateKey: ${PLOUD_PRIVATE_KEY:-}
       Ploud__HmacKey: ${PLOUD_HMAC_KEY:-}
+      Ploud__Features__Api: ${PLOUD_FEATURE_API:-true}
+      Ploud__Features__Web: ${PLOUD_FEATURE_WEB:-true}
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     volumes:
       - data:/app/data

@@ -8,9 +8,25 @@
 | `Ploud:PrivateKey` | `PLOUD_PRIVATE_KEY` | Protège l'export et l'import de la clé de chiffrement |
 | `Ploud:HmacKey` | `PLOUD_HMAC_KEY` | Signe le lien qui associe PLOC à votre serveur |
 | `Ploud:VerifySignature` | Non exposé | Contrôle la signature de chaque requête. Laissez-le à `true`. |
+| `Ploud:Features:Api` | `PLOUD_FEATURE_API` | Active l'[API v2](api-v2.md). `true` par défaut. |
+| `Ploud:Features:Web` | `PLOUD_FEATURE_WEB` | Active le front web, qui a besoin de l'API v2. `true` par défaut. |
 
 - **IIS :** placez vos valeurs dans `appsettings.Production.json`, à côté de `appsettings.json`, puis recyclez le pool d'applications.
 - **Docker :** placez vos valeurs dans `.env`, puis lancez `docker compose up -d`.
+
+Désactiver l'API v2 désactive aussi le front web, mais ne change rien à la synchronisation avec PLOC. L'adresse `/version` de votre serveur indique dans `features` ce qui est actif.
+
+Ces deux réglages acceptent `true` ou `false`. Par exemple, pour désactiver l'API v2 dans `appsettings.Production.json` :
+
+```json
+{
+  "Ploud": {
+    "Features": {
+      "Api": false
+    }
+  }
+}
+```
 
 Le dossier des données est toujours `data`, dans le dossier de l'application. Aucun réglage ne permet de le changer.
 

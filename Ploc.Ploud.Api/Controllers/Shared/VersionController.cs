@@ -7,6 +7,13 @@ namespace Ploc.Ploud.Api.Controllers
     [ApiController]
     public class VersionController : ApiControllerBase
     {
+        private readonly PloudSettings ploudSettings;
+
+        public VersionController(PloudSettings ploudSettings)
+        {
+            this.ploudSettings = ploudSettings;
+        }
+
         [HttpGet]
         public IActionResult Get()
         {
@@ -19,7 +26,12 @@ namespace Ploc.Ploud.Api.Controllers
                 Status = Config.Success,
                 Version = GetType().Assembly.GetName().Version.ToString(),
                 Endpoint = apiUrl,
-                GitHub = "https://github.com/PLOC-app/ploc-ploud-server/"
+                GitHub = "https://github.com/PLOC-app/ploc-ploud-server/",
+                Features = new
+                {
+                    Api = this.ploudSettings.Features.IsApiEnabled,
+                    Web = this.ploudSettings.Features.IsWebAvailable
+                }
             };
 
             return this.Ok(success);

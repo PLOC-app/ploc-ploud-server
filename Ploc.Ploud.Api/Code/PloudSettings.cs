@@ -13,5 +13,7 @@ namespace Ploc.Ploud.Api
         public string Directory { get; set; }
 
         public bool VerifySignature { get; set; }
+
+        public PloudFeatures Features { get; set; } = new PloudFeatures();
     }
 }
