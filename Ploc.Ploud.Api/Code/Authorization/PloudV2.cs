@@ -40,6 +40,10 @@ namespace Ploc.Ploud.Api
             services.AddSingleton<PloudAccessCache>();
             services.AddSingleton<IPloudAccessService, PloudAccessService>();
             services.AddSingleton<ICellarService, CellarService>();
+            services.AddSingleton<ICellarWriteService, CellarWriteService>();
+            services.AddSingleton<CellarChangeNotifier>();
+            services.AddSingleton<ICellarChangeNotifier>(provider => provider.GetRequiredService<CellarChangeNotifier>());
+            services.AddHostedService(provider => provider.GetRequiredService<CellarChangeNotifier>());
             services.AddSingleton<ITranslationService>(new TranslationService());
             services.AddSingleton<ITelemetryInitializer, PloudV2TelemetryInitializer>();
             services.AddOptions<PloudSettings>().PostConfigure<IWebHostEnvironment>((ploudSettings, webHostEnvironment) =>

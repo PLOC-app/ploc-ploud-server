@@ -6,6 +6,8 @@ namespace Ploc.Ploud.Api
     {
         public override string Name => "colors";
 
+        public override string SingularName => "color";
+
         protected override CellarObjectModel Map(Color color)
         {
             return new ColorModel(color);

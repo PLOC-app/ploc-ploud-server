@@ -20,6 +20,14 @@ namespace Ploc.Ploud.UnitTests.V2
         private IHost host;
         private HttpClient client;
 
+        public FakePlocServer Ploc
+        {
+            get
+            {
+                return this.ploc;
+            }
+        }
+
         public string Directory { get; } = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-cellar-", Guid.NewGuid()));
 
         public ConcurrentQueue<string> Messages { get; } = new ConcurrentQueue<string>();
@@ -32,7 +40,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
         }
 
-        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null)
+        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null, TimeProvider timeProvider = null)
         {
             System.IO.Directory.CreateDirectory(this.Directory);
             await this.ploc.StartAsync();
@@ -58,6 +66,11 @@ namespace Ploc.Ploud.UnitTests.V2
                     if (translations != null)
                     {
                         services.AddSingleton(translations);
+                    }
+
+                    if (timeProvider != null)
+                    {
+                        services.AddSingleton(timeProvider);
                     }
                 }))
                 .Build();
@@ -85,9 +98,9 @@ namespace Ploc.Ploud.UnitTests.V2
             return Path.Combine(directory, "cellar.co");
         }
 
-        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null, IDictionary<string, string> headers = null)
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null, IDictionary<string, string> headers = null, HttpContent content = null)
         {
-            using HttpRequestMessage request = new HttpRequestMessage(method, path);
+            using HttpRequestMessage request = new HttpRequestMessage(method, path) { Content = content };
 
             if (account != null)
             {
@@ -106,6 +119,11 @@ namespace Ploc.Ploud.UnitTests.V2
             }
 
             return await this.client.SendAsync(request);
+        }
+
+        public Task StopAsync()
+        {
+            return this.host.StopAsync();
         }
 
         public ILogger CreateLogger(string categoryName)

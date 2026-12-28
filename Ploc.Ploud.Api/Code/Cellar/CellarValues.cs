@@ -51,6 +51,11 @@ namespace Ploc.Ploud.Api
             return code?.Length == 3 && code.All(char.IsAsciiLetter) ? code.ToUpperInvariant() : DefaultCurrency;
         }
 
+        public static bool IsCurrency(string value)
+        {
+            return value.Length == 3 && value.All(char.IsAsciiLetterUpper);
+        }
+
         public static DateTime Seconds(DateTime value)
         {
             return value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));

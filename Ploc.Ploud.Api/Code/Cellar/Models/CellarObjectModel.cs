@@ -12,6 +12,7 @@ namespace Ploc.Ploud.Api
             this.Name = CellarValues.Text(ploudObject.Name);
             this.TimeCreated = CellarValues.Date(ploudObject.TimeCreated);
             this.TimeLastModified = CellarValues.Date(ploudObject.TimeLastModified);
+            this.Timestamp = ploudObject.Timestamp;
         }
 
         [JsonPropertyOrder(-2)]
@@ -25,5 +26,8 @@ namespace Ploc.Ploud.Api
 
         [JsonPropertyOrder(2)]
         public DateTime? TimeLastModified { get; }
+
+        [JsonPropertyOrder(3)]
+        public long Timestamp { get; }
     }
 }

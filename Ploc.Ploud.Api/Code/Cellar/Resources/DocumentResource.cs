@@ -29,6 +29,8 @@ namespace Ploc.Ploud.Api
 
         public override string Name => "documents";
 
+        public override string SingularName => "document";
+
         public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
         {
             ["parent"] = CellarFilters.Identifier("parent")

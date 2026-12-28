@@ -425,7 +425,7 @@ namespace Ploc.Ploud.Library
             return count > 0;
         }
 
-        private static void Bind(this SQLiteCommand command, Type type, string name, object value, bool encrypt, ICryptoProvider cryptoProvider)
+        internal static void Bind(this SQLiteCommand command, Type type, string name, object value, bool encrypt, ICryptoProvider cryptoProvider)
         {
             if (value == null)
             {

@@ -2,11 +2,9 @@
 using Microsoft.Extensions.Logging;
 using Ploc.Ploud.Library;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -22,24 +20,11 @@ namespace Ploc.Ploud.Api
 
         private static readonly TimeSpan SyncLockTimeout = TimeSpan.FromSeconds(60);
 
-        private static readonly ConcurrentDictionary<string, SemaphoreSlim> PloudLocks = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
-
         private static async Task<T> RunLockedAsync<T>(string ploudFilePath, Func<Task<T>> action)
         {
-            SemaphoreSlim ploudLock = PloudLocks.GetOrAdd(Path.GetFullPath(ploudFilePath), _ => new SemaphoreSlim(1, 1));
-
-            if (!await ploudLock.WaitAsync(SyncLockTimeout))
+            using (IDisposable ploudLock = await PloudLocks.AcquireAsync(ploudFilePath, SyncLockTimeout))
             {
-                return default(T);
-            }
-
-            try
-            {
-                return await action();
-            }
-            finally
-            {
-                ploudLock.Release();
+                return ploudLock == null ? default(T) : await action();
             }
         }
 

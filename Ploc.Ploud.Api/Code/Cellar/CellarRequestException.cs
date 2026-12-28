@@ -1,18 +1,12 @@
-using System;
+using Microsoft.AspNetCore.Http;
 
 namespace Ploc.Ploud.Api
 {
-    public sealed class CellarRequestException : Exception
+    public sealed class CellarRequestException : CellarException
     {
         public CellarRequestException(string error, string parameter)
-            : base(error)
+            : base(StatusCodes.Status400BadRequest, error, parameter)
         {
-            this.Error = error;
-            this.Parameter = parameter;
         }
-
-        public string Error { get; }
-
-        public string Parameter { get; }
     }
 }

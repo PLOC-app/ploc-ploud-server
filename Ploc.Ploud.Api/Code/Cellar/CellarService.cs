@@ -14,25 +14,6 @@ namespace Ploc.Ploud.Api
 
         private const string CurrencyParameter = "ploc.currency";
 
-        private static readonly IReadOnlyDictionary<string, ICellarResource> Resources = new ICellarResource[]
-        {
-            new WineResource(),
-            new RackResource(),
-            new RackItemResource(),
-            new TastingNotesResource(),
-            new OrderResource(),
-            new DocumentResource(),
-            new CountryResource(),
-            new RegionResource(),
-            new AppellationResource(),
-            new ClassificationResource(),
-            new ColorResource(),
-            new GrapesResource(),
-            new BottleFormatResource(),
-            new OwnerResource(),
-            new VendorResource()
-        }.ToDictionary(resource => resource.Name, StringComparer.Ordinal);
-
         public Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query)
         {
             CellarRequest.RejectParameters(query);
@@ -53,7 +34,7 @@ namespace Ploc.Ploud.Api
 
         public Task<CellarPageModel> ListAsync(SyncSettings cellar, string type, IQueryCollection query)
         {
-            ICellarResource resource = GetResource(type);
+            ICellarResource resource = CellarResources.Get(type);
             CellarRequest request = CellarRequest.Parse(resource, query);
 
             return ReadAsync(cellar, reader => resource.ListAsync(reader, request));
@@ -61,7 +42,7 @@ namespace Ploc.Ploud.Api
 
         public Task<object> GetAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query)
         {
-            ICellarResource resource = GetResource(type);
+            ICellarResource resource = CellarResources.Get(type);
             CellarRequest.RejectParameters(query);
 
             return ReadAsync(cellar, async reader => await resource.GetAsync(reader, identifier) ?? throw new CellarNotFoundException(CellarErrors.ObjectNotFound));
@@ -141,11 +122,6 @@ namespace Ploc.Ploud.Api
             IReadOnlyList<CellarEntry> entries = await reader.GetEntriesAsync<T>(Array.Empty<CellarCondition>(), new[] { new CellarOrder(dateColumn, true) }, Array.Empty<string>());
 
             return await reader.GetAllAsync<T>(entries.Take(LatestCount).Select(entry => entry.Identifier));
-        }
-
-        private static ICellarResource GetResource(string type)
-        {
-            return Resources.TryGetValue(type, out ICellarResource resource) ? resource : throw new CellarNotFoundException(CellarErrors.UnknownType);
         }
 
         private static async Task<T> ReadAsync<T>(SyncSettings cellar, Func<ICellarReader, Task<T>> read)

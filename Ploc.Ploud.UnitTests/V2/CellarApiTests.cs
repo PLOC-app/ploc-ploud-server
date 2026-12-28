@@ -26,7 +26,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
         private static readonly string[] InternalProperties =
         {
-            "deviceIdentifier", "sid", "timestamp", "tp", "app", "appChoppe", "appsku", "sku", "apppid", "wineNumber", "notification", "remoteNotification",
+            "deviceIdentifier", "sid", "tp", "app", "appChoppe", "appsku", "sku", "apppid", "wineNumber", "notification", "remoteNotification",
             "presheet", "sheetState", "lid", "localTemplateIdentifier", "pid", "plocIdentifier", "wpid", "winePlocIdentifier", "spid",
             "sourcePlocIdentifier", "occolor", "ocColor", "fields", "originalPath", "sizeMode", "content", "data", "url", "cellar"
         };
@@ -94,7 +94,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
 
             string[] names = item.EnumerateObject().Concat(detail.EnumerateObject()).Select(property => property.Name).ToArray();
-            CollectionAssert.IsSubsetOf(new[] { "id", "name", "timeCreated", "timeLastModified" }, names);
+            CollectionAssert.IsSubsetOf(new[] { "id", "name", "timeCreated", "timeLastModified", "timestamp" }, names);
             Assert.IsFalse(names.Intersect(InternalProperties, StringComparer.OrdinalIgnoreCase).Any(), string.Join(", ", names));
         }
 
@@ -419,7 +419,7 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement item = (await this.GetAsync("owners")).GetProperty("items")[0];
             JsonElement detail = await this.GetAsync("owners/owner");
 
-            CollectionAssert.AreEquivalent(new[] { "id", "name", "country", "website", "timeCreated", "timeLastModified" }, item.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "id", "name", "country", "website", "timeCreated", "timeLastModified", "timestamp" }, item.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual("France", item.GetProperty("country").GetProperty("name").GetString());
             Assert.AreEqual("owner@example.com", detail.GetProperty("email").GetString());
             Assert.AreEqual("Margaux", detail.GetProperty("city").GetString());
@@ -622,8 +622,8 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("POST", "v2/cellar/wines", HttpStatusCode.MethodNotAllowed)]
-        [DataRow("DELETE", "v2/cellar/wines/w1", HttpStatusCode.MethodNotAllowed)]
+        [DataRow("POST", "v2/cellar", HttpStatusCode.MethodNotAllowed)]
+        [DataRow("PUT", "v2/cellar/wines/w1", HttpStatusCode.MethodNotAllowed)]
         [DataRow("GET", "v2/unknown", HttpStatusCode.NotFound)]
         [DataRow("GET", "v2/cellar/wines/w1/orders", HttpStatusCode.NotFound)]
         public async Task OtherRoutesUseTheSameErrorFormat(string method, string path, HttpStatusCode statusCode)

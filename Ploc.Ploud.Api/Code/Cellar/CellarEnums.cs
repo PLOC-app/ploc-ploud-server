@@ -150,6 +150,21 @@ namespace Ploc.Ploud.Api
             [12] = "folder"
         };
 
+        public static int? ParseInventoryMode(string name)
+        {
+            return Find(InventoryModes, name);
+        }
+
+        public static OccasionType? ParseOccasion(string name)
+        {
+            return Find(Occasions, name);
+        }
+
+        public static Meals? ParseMeal(string name)
+        {
+            return Find(MealNames, name);
+        }
+
         public static string InventoryMode(int value)
         {
             return InventoryModes.GetValueOrDefault(value);
@@ -218,6 +233,19 @@ namespace Ploc.Ploud.Api
         public static IReadOnlyList<string> MealsOf(Meals value)
         {
             return MealNames.Where(meal => value.HasFlag(meal.Key)).Select(meal => meal.Value).ToList();
+        }
+
+        private static T? Find<T>(IReadOnlyDictionary<T, string> names, string name) where T : struct
+        {
+            foreach (KeyValuePair<T, string> entry in names)
+            {
+                if (entry.Value == name)
+                {
+                    return entry.Key;
+                }
+            }
+
+            return null;
         }
     }
 }

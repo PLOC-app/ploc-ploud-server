@@ -166,12 +166,12 @@ namespace Ploc.Ploud.UnitTests.V2
                     "caption": { "full": "4;F", "row": "4", "column": "F" }, "tags": "haut", "qrCode": "QR-1" }],
                   "orders": [{
                     "id": "full-order", "date": "2024-05-03T12:30:00Z", "purchases": 6, "consumptions": 2, "unitPrice": 12.1, "amount": 72.6, "currency": "CHF",
-                    "occasion": "gift", "vendor": { "id": "vendor", "name": "Caviste" }, "comments": "Salon" }],
+                    "occasion": "gift", "vendor": { "id": "vendor", "name": "Caviste" }, "comments": "Salon", "timestamp": 1714653000123 }],
                   "tastingNotes": [{
                     "id": "full-notes", "name": "Dégustation", "date": "2024-05-04T12:30:00Z", "note": 88, "vintage": 2017, "mood": "happy",
                     "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "image": { "id": "i3", "width": 303, "height": 204 } }],
                   "documents": [{ "id": "full-document", "type": "pdf", "size": 1234, "width": 640, "height": 481, "timeCreated": "2024-05-01T12:30:00Z" }],
-                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
                 """
                 .Replace("COLOR", await this.GetReferenceAsync("colors/8019"))
@@ -210,14 +210,14 @@ namespace Ploc.Ploud.UnitTests.V2
                 {
                   "id": "full", "name": "Casier", "model": "Modèle", "rows": 7, "columns": 9, "gridLabel": "xNumberYLetter", "gridDirection": "reverseX",
                   "gridCustomNaming": { "x": 3, "y": 2 }, "intervals": [{ "type": "column", "value": 4 }], "comments": "Cave du bas",
-                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
                 """);
             await this.AssertContentAsync("rack-items/full-item", """
                 {
                   "id": "full-item", "name": null, "rack": { "id": "full", "name": "Casier" }, "wine": { "id": "w1", "name": "Château Margaux" }, "row": 5, "column": 1,
                   "caption": { "full": "H;11", "row": "H", "column": "11" }, "shape": "box", "display": "large", "contentAlignment": "bottomLeft", "tags": "bas", "qrCode": "QR-2",
-                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
                 """);
         }
@@ -256,7 +256,7 @@ namespace Ploc.Ploud.UnitTests.V2
                   "id": "full", "name": null, "wine": { "id": "w1", "name": "Château Margaux" }, "vendor": { "id": "vendor", "name": "Caviste" },
                   "date": "2024-05-03T12:30:00Z", "purchases": 6, "consumptions": 2, "unitPrice": 12.1, "amount": 72.6, "currency": "CHF", "occasion": "gift",
                   "comments": "Salon", "productUrl": "https://example.com/commande",
-                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
                 """);
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("orders/negative")).GetProperty("unitPrice").ValueKind);
@@ -279,7 +279,7 @@ namespace Ploc.Ploud.UnitTests.V2
                   "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "comments": null, "place": null, "people": null, "meals": null,
                   "template": "expert", "sheet": SHEET, "source": "winery", "sourceName": "Guide", "language": "en",
                   "location": { "latitude": 44.5, "longitude": 1.5 }, "image": { "id": "i3", "width": 303, "height": 204 },
-                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
                 """.Replace("SHEET", Sheet));
         }
@@ -318,7 +318,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 {
                   "id": "full", "name": "photo.jpg", "parent": { "type": "wine", "id": "w1", "name": "Château Margaux" }, "type": "pdf", "contentType": "application/pdf",
                   "size": 1234, "width": 640, "height": 481, "order": 4, "keywords": "mots", "tags": "étiquette",
-                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                  "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
                 """);
         }
@@ -337,7 +337,7 @@ namespace Ploc.Ploud.UnitTests.V2
                       "email": "contact@example.com", "phone": "0102030401", "mobilePhone": "0102030402", "fax": "0102030403", "address1": "1 rue A", "address2": "Bâtiment B",
                       "postalCode": "33460", "city": "Margaux", "location": { "latitude": 45.25, "longitude": -0.75 }, "comments": "Sur rendez-vous",
                       "country": { "id": "2584", "name": "France" }, "website": "https://example.com/contact",
-                      "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z"
+                      "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                     }
                     """);
             }
@@ -346,7 +346,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         public async Task ReferenceTypeValuesAreComplete()
         {
-            const string Dates = "\"timeCreated\": \"2024-05-01T12:30:00Z\", \"timeLastModified\": \"2024-05-02T12:30:00Z\"";
+            const string Dates = "\"timeCreated\": \"2024-05-01T12:30:00Z\", \"timeLastModified\": \"2024-05-02T12:30:00Z\", \"timestamp\": 1714653000123";
             this.Save<Country>("full", "Pays");
             this.Save<Region>("full", "Région", region => region.Country = "full");
             this.Save<Appellation>("full", "Appellation", appellation => appellation.Region = "full");
@@ -451,6 +451,7 @@ namespace Ploc.Ploud.UnitTests.V2
             CellarFixture.Save<T>(new Cellar(this.path), identifier, name, ploudObject =>
             {
                 ploudObject.TimeLastModified = CellarFixture.Date.AddDays(1);
+                ploudObject.Timestamp = 1714653000123;
                 initialize?.Invoke(ploudObject);
             });
         }

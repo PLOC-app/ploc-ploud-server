@@ -10,6 +10,8 @@ namespace Ploc.Ploud.Api
     {
         public override string Name => "rack-items";
 
+        public override string SingularName => "rackItem";
+
         public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
         {
             ["rack"] = CellarFilters.Identifier("rack"),

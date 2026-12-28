@@ -46,14 +46,14 @@ namespace Ploc.Ploud.Api.Controllers.V2
             }
         }
 
-        protected static IActionResult Json(object value)
+        protected static IActionResult Json(object value, int statusCode = StatusCodes.Status200OK)
         {
-            return new JsonResult(value, JsonOptions);
+            return new JsonResult(value, JsonOptions) { StatusCode = statusCode };
         }
 
-        protected IActionResult Error(int statusCode, string error, string parameter = null)
+        protected IActionResult Error(int statusCode, string error, string parameter = null, int? operation = null)
         {
-            return this.StatusCode(statusCode, new ErrorModel(Config.Error, error, parameter));
+            return this.StatusCode(statusCode, new ErrorModel(Config.Error, error, parameter, operation));
         }
 
         protected IActionResult ServiceUnavailable()

@@ -20,6 +20,8 @@ namespace Ploc.Ploud.Api
 
         public override string Name => "wines";
 
+        public override string SingularName => "wine";
+
         public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
         {
             ["country"] = CellarFilters.Identifier("country"),
@@ -100,7 +102,8 @@ namespace Ploc.Ploud.Api
                     CellarValues.Text(order.Currency),
                     CellarEnums.Occasion(order.Occasion),
                     ReferenceModel.From(order.Vendor, vendorNames),
-                    CellarValues.Text(order.Comments)));
+                    CellarValues.Text(order.Comments),
+                    order.Timestamp));
         }
 
         private static async Task<ILookup<string, WineTastingNotesModel>> GetTastingNotesAsync(ICellarReader reader, IReadOnlyList<string> identifiers)

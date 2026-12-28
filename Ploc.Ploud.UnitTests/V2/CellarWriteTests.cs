@@ -1,0 +1,767 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Ploc.Ploud.Api;
+using Ploc.Ploud.Library;
+using System;
+using System.Collections.Generic;
+using System.Data.SQLite;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Ploc.Ploud.UnitTests.V2
+{
+    [TestClass]
+    public class CellarWriteTests
+    {
+        private const string Account = "account";
+
+        private const string NotificationPath = "/v1/notifications/ploud/cellarchanged";
+
+        private const string NewIdentifier = "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11";
+
+        private static string template;
+        private FakeTimeProvider time;
+        private CellarTestServer server;
+        private string path;
+
+        [ClassInitialize]
+        public static void ClassInitialize(TestContext context)
+        {
+            template = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-write-", Guid.NewGuid(), ".co"));
+            CellarFixture.Create(template);
+        }
+
+        [ClassCleanup(ClassCleanupBehavior.EndOfClass)]
+        public static void ClassCleanup()
+        {
+            File.Delete(template);
+        }
+
+        [TestInitialize]
+        public async Task TestInitialize()
+        {
+            this.time = new FakeTimeProvider();
+            this.server = new CellarTestServer();
+            await this.server.StartAsync(timeProvider: this.time);
+            this.server.Ploc.Respond(NotificationPath, 200);
+            this.path = this.server.GetCellarPath(Account);
+            File.Copy(template, this.path);
+        }
+
+        [TestCleanup]
+        public async Task TestCleanup()
+        {
+            await this.server.DisposeAsync();
+        }
+
+        [TestMethod]
+        public async Task CreatedWineIsReadable()
+        {
+            JsonElement saved = Saved(await this.WriteAsync(HttpMethod.Post, "wines", new { name = "Nouveau", appellation = CellarFixture.Margaux }, HttpStatusCode.Created), "wine");
+            string identifier = saved.GetProperty("id").GetString();
+            JsonElement wine = await this.GetAsync(string.Concat("wines/", identifier));
+
+            Assert.IsTrue(Guid.TryParseExact(identifier, "D", out _));
+            Assert.AreEqual("Nouveau", wine.GetProperty("name").GetString());
+            Assert.AreEqual(CellarFixture.France, wine.GetProperty("country").GetProperty("id").GetString());
+            Assert.AreEqual(CellarFixture.Bordeaux, wine.GetProperty("region").GetProperty("id").GetString());
+            Assert.AreEqual(CellarFixture.Margaux, wine.GetProperty("appellation").GetProperty("id").GetString());
+            Assert.AreEqual(0, wine.GetProperty("bottles").GetInt32());
+            Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeMilliseconds(), wine.GetProperty("timestamp").GetInt64());
+            Assert.AreEqual(wine.GetProperty("timestamp").GetInt64(), saved.GetProperty("timestamp").GetInt64());
+
+            Wine stored = this.Load<Wine>(identifier);
+            Assert.AreEqual("ploud-v2", stored.DeviceIdentifier);
+            Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeSeconds(), stored.TimeCreated.GetSecondsSince1970());
+            Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeSeconds(), stored.TimeLastModified.GetSecondsSince1970());
+        }
+
+        [TestMethod]
+        public async Task EveryWineFieldIsWritable()
+        {
+            const string Fields = """
+                {
+                  "id": "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11", "name": "L'été ; \"test\"", "cuvee": "Cuvée", "vintage": 2019,
+                  "country": "2584", "region": "2686", "appellation": "2719", "color": "8020", "owner": "owner",
+                  "grapes": "60% Merlot, Syrah", "inventoryMode": "blind", "isFavorite": true, "note": 88, "estimatePrice": 25.5, "degree": 13.5,
+                  "drinkPeriod": { "from": 2025, "to": 2035 }, "apogee": { "from": 2028, "to": null }, "service": { "from": 14.5, "to": 16 },
+                  "meals": ["cheese"], "comments": "Ligne 1\nLigne 2", "tags": "a,b", "reference": "R-1", "language": "fr",
+                  "location": { "latitude": 45.1, "longitude": -0.5 }
+                }
+                """;
+            string mode = CellarEnums.InventoryMode(1);
+            string meal = CellarEnums.MealsOf(Meals.Cheese).Single();
+            JsonElement body = JsonElement.Parse(Fields.Replace("\"blind\"", $"\"{mode}\"").Replace("\"cheese\"", $"\"{meal}\""));
+            await this.WriteAsync(HttpMethod.Post, "wines", body, HttpStatusCode.Created);
+            JsonElement wine = await this.GetAsync(string.Concat("wines/", NewIdentifier));
+
+            foreach (JsonProperty expected in body.EnumerateObject())
+            {
+                JsonElement actual = wine.GetProperty(expected.Name);
+                string text = expected.Name is "country" or "region" or "appellation" or "color" or "owner" ? actual.GetProperty("id").GetRawText() : actual.GetRawText();
+                Assert.AreEqual(JsonSerializer.Serialize(expected.Value), JsonSerializer.Serialize(JsonElement.Parse(text)), expected.Name);
+            }
+        }
+
+        [TestMethod]
+        public async Task UpdateOnlyChangesSentFields()
+        {
+            Dictionary<string, object> before = this.Row("wine", "w1");
+            this.time.Advance(TimeSpan.FromSeconds(5));
+            await this.UpdateAsync("wines", "w1", "\"cuvee\": null, \"note\": 90, \"comments\": \"Bu avec Anne\"");
+            Dictionary<string, object> after = this.Row("wine", "w1");
+
+            CollectionAssert.AreEquivalent(new[] { "cuvee", "note", "comments", "tp", "tm", "sid" }, before.Keys.Where(name => !Equals(before[name], after[name])).ToArray());
+            Assert.IsNull(this.Load<Wine>("w1").Cuvee);
+            Assert.AreEqual("Bu avec Anne", this.Load<Wine>("w1").Comments);
+            Assert.AreNotEqual("Bu avec Anne", after["comments"]);
+        }
+
+        [TestMethod]
+        public async Task NullClearsOptionalFields()
+        {
+            await this.UpdateAsync("wines", "w1", "\"country\": null, \"region\": null, \"appellation\": null, \"color\": null, \"owner\": null, \"vintage\": null, \"grapes\": null, \"note\": null, \"degree\": null, \"drinkPeriod\": null, \"meals\": null, \"inventoryMode\": null, \"location\": null, \"service\": null");
+            JsonElement wine = await this.GetAsync("wines/w1");
+
+            foreach (string name in new[] { "country", "region", "appellation", "color", "owner", "vintage", "grapes", "note", "degree", "drinkPeriod", "location", "service" })
+            {
+                Assert.AreEqual(JsonValueKind.Null, wine.GetProperty(name).ValueKind, name);
+            }
+
+            Assert.AreEqual(0, wine.GetProperty("meals").GetArrayLength());
+        }
+
+        [TestMethod]
+        public async Task RenamingKeepsAnUnexplainedStock()
+        {
+            this.Save<Wine>("legacy", "Ancien", wine => wine.Bottles = 9);
+            await this.UpdateAsync("wines", "legacy", "\"name\": \"Nouveau\"");
+
+            Assert.AreEqual(9, this.Load<Wine>("legacy").Bottles);
+        }
+
+        [TestMethod]
+        [DataRow("w1", "\"country\": \"2584\"", "2584", "2686", "2719")]
+        [DataRow("w1", "\"country\": \"other\"", "other", null, null)]
+        [DataRow("w1", "\"country\": null", null, null, null)]
+        [DataRow("w1", "\"region\": null", "2584", null, null)]
+        [DataRow("w1", "\"region\": \"other-region\"", "other", "other-region", null)]
+        [DataRow("w1", "\"appellation\": null", "2584", "2686", null)]
+        [DataRow("w1", "\"appellation\": \"other-appellation\"", "other", "other-region", "other-appellation")]
+        [DataRow("w1", "\"appellation\": \"free-appellation\"", "2584", "2686", "free-appellation")]
+        [DataRow("w2", "\"name\": \"x\"", "2584", "gone", null)]
+        [DataRow("free", "\"country\": \"2584\"", "2584", null, "free-appellation")]
+        public async Task PlacesStayConsistent(string identifier, string fields, string country, string region, string appellation)
+        {
+            this.SavePlaces();
+            await this.UpdateAsync("wines", identifier, fields);
+            Wine wine = this.Load<Wine>(identifier);
+
+            Assert.AreEqual(country, wine.Country);
+            Assert.AreEqual(region, wine.Region);
+            Assert.AreEqual(appellation, wine.Appellation);
+        }
+
+        [TestMethod]
+        [DataRow("\"country\": \"other\", \"region\": \"2686\"", "country")]
+        [DataRow("\"country\": null, \"region\": \"2686\"", "country")]
+        [DataRow("\"region\": \"other-region\", \"appellation\": \"2719\"", "region")]
+        [DataRow("\"country\": \"other\", \"appellation\": \"2719\"", "country")]
+        public async Task InconsistentPlacesAreRejected(string fields, string parameter)
+        {
+            this.SavePlaces();
+
+            await this.AssertUpdateFailsAsync("wines", "w1", fields, HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+        }
+
+        [TestMethod]
+        [DataRow("\"bottles\": 3", "unknown_parameter", "bottles")]
+        [DataRow("\"timeCreated\": \"2024-01-01T00:00:00Z\"", "unknown_parameter", "timeCreated")]
+        [DataRow("\"id\": \"x\"", "unknown_parameter", "id")]
+        [DataRow("\"productUrl\": \"https://example.com\"", "unknown_parameter", "productUrl")]
+        [DataRow("\"Name\": \"x\"", "unknown_parameter", "Name")]
+        [DataRow("\"name\": null", "invalid_parameter", "name")]
+        [DataRow("\"name\": \"  \"", "invalid_parameter", "name")]
+        [DataRow("\"name\": 3", "invalid_parameter", "name")]
+        [DataRow("\"name\": \"a\\u0000b\"", "invalid_parameter", "name")]
+        [DataRow("\"name\": \"\\ud800\"", "invalid_parameter", "name")]
+        [DataRow("\"country\": \"unknown\"", "invalid_parameter", "country")]
+        [DataRow("\"country\": { \"id\": \"2584\" }", "invalid_parameter", "country")]
+        [DataRow("\"owner\": \"vendor\"", "invalid_parameter", "owner")]
+        [DataRow("\"vintage\": \"2018\"", "invalid_parameter", "vintage")]
+        [DataRow("\"vintage\": 2018.5", "invalid_parameter", "vintage")]
+        [DataRow("\"vintage\": 10000", "invalid_parameter", "vintage")]
+        [DataRow("\"note\": 101", "invalid_parameter", "note")]
+        [DataRow("\"note\": -1", "invalid_parameter", "note")]
+        [DataRow("\"degree\": 101", "invalid_parameter", "degree")]
+        [DataRow("\"degree\": \"x\"", "invalid_parameter", "degree")]
+        [DataRow("\"estimatePrice\": 1e400", "invalid_parameter", "estimatePrice")]
+        [DataRow("\"isFavorite\": null", "invalid_parameter", "isFavorite")]
+        [DataRow("\"inventoryMode\": \"unknown\"", "invalid_parameter", "inventoryMode")]
+        [DataRow("\"meals\": \"cheese\"", "invalid_parameter", "meals")]
+        [DataRow("\"meals\": [\"unknown\"]", "invalid_parameter", "meals")]
+        [DataRow("\"meals\": [null]", "invalid_parameter", "meals")]
+        [DataRow("\"apogee\": { \"from\": 2030, \"to\": 2020 }", "invalid_parameter", "apogee")]
+        [DataRow("\"apogee\": 2030", "invalid_parameter", "apogee")]
+        [DataRow("\"apogee\": { \"from\": \"x\" }", "invalid_parameter", "apogee.from")]
+        [DataRow("\"apogee\": { \"min\": 2030 }", "unknown_parameter", "apogee.min")]
+        [DataRow("\"service\": { \"from\": 18, \"to\": 16 }", "invalid_parameter", "service")]
+        [DataRow("\"location\": { \"latitude\": 45 }", "invalid_parameter", "location.longitude")]
+        [DataRow("\"location\": { \"longitude\": 45 }", "invalid_parameter", "location.latitude")]
+        [DataRow("\"location\": { \"latitude\": 91, \"longitude\": 0 }", "invalid_parameter", "location.latitude")]
+        public async Task InvalidWineFieldsAreRejected(string fields, string error, string parameter)
+        {
+            await this.AssertUpdateFailsAsync("wines", "w1", fields, HttpStatusCode.BadRequest, error, parameter);
+        }
+
+        [TestMethod]
+        [DataRow("name", 255)]
+        [DataRow("comments", 10000)]
+        public async Task TextLengthIsLimited(string name, int maxLength)
+        {
+            await this.AssertUpdateFailsAsync("wines", "w1", $"\"{name}\": \"{new string('a', maxLength + 1)}\"", HttpStatusCode.BadRequest, "invalid_parameter", name);
+            await this.UpdateAsync("wines", "w1", $"\"{name}\": \"{new string('a', maxLength)}\"");
+        }
+
+        [TestMethod]
+        [DataRow("\"wine\": \"w2\"", "invalid_parameter", "wine")]
+        [DataRow("\"wine\": null", "invalid_parameter", "wine")]
+        [DataRow("\"vendor\": \"unknown\"", "invalid_parameter", "vendor")]
+        [DataRow("\"purchases\": 0", "invalid_parameter", "purchases")]
+        [DataRow("\"purchases\": -1", "invalid_parameter", "purchases")]
+        [DataRow("\"consumptions\": 100001", "invalid_parameter", "consumptions")]
+        [DataRow("\"unitPrice\": -0.01", "invalid_parameter", "unitPrice")]
+        [DataRow("\"currency\": \"eur\"", "invalid_parameter", "currency")]
+        [DataRow("\"currency\": \"€\"", "invalid_parameter", "currency")]
+        [DataRow("\"occasion\": \"unknown\"", "invalid_parameter", "occasion")]
+        [DataRow("\"date\": \"2024-01-01\"", "invalid_parameter", "date")]
+        [DataRow("\"date\": \"2024-01-01T00:00:00\"", "invalid_parameter", "date")]
+        [DataRow("\"date\": null", "invalid_parameter", "date")]
+        [DataRow("\"date\": \"1960-01-01T00:00:00Z\"", "invalid_parameter", "date")]
+        [DataRow("\"amount\": 12", "unknown_parameter", "amount")]
+        public async Task InvalidOrderFieldsAreRejected(string fields, string error, string parameter)
+        {
+            await this.AssertUpdateFailsAsync("orders", "o1", fields, HttpStatusCode.BadRequest, error, parameter);
+        }
+
+        [TestMethod]
+        [DataRow("{}", "name")]
+        [DataRow("{ \"name\": \"x\", \"id\": \"1\" }", "id")]
+        [DataRow("{ \"name\": \"x\", \"id\": \"{0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11}\" }", "id")]
+        [DataRow("{ \"name\": \"x\", \"id\": 1 }", "id")]
+        public async Task InvalidCreationIsRejected(string body, string parameter)
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, "wines", body, HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+        }
+
+        [TestMethod]
+        [DataRow("{ \"purchases\": 1 }", "wine")]
+        [DataRow("{ \"wine\": \"w1\" }", "purchases")]
+        public async Task OrderNeedsAWineAndAQuantity(string body, string parameter)
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, "orders", body, HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+        }
+
+        [TestMethod]
+        public async Task OrdersUpdateTheStock()
+        {
+            JsonElement created = await this.WriteAsync(HttpMethod.Post, "orders", new { id = NewIdentifier, wine = "w1", purchases = 12, unitPrice = 9.9, currency = "EUR", vendor = "vendor", date = "2024-06-01T10:00:00+02:00", comments = "Promo" }, HttpStatusCode.Created);
+            JsonElement order = Saved(created, "order");
+
+            Assert.AreEqual(17, Saved(created, "wine").GetProperty("bottles").GetInt32());
+            Assert.AreEqual(9.9f, order.GetProperty("unitPrice").GetSingle());
+            Assert.AreEqual("vendor", order.GetProperty("vendor").GetProperty("id").GetString());
+            Assert.AreEqual(new DateTime(2024, 6, 1, 8, 0, 0, DateTimeKind.Utc), order.GetProperty("date").GetDateTime().ToUniversalTime());
+
+            JsonElement updated = await this.UpdateAsync("orders", NewIdentifier, "\"purchases\": 6");
+            Assert.AreEqual(11, Saved(updated, "wine").GetProperty("bottles").GetInt32());
+
+            JsonElement deleted = await this.DeleteAsync("orders", NewIdentifier);
+            Assert.AreEqual(5, Saved(deleted, "wine").GetProperty("bottles").GetInt32());
+            Assert.AreEqual("[{\"type\":\"order\",\"id\":\"" + NewIdentifier + "\"}]", deleted.GetProperty("deleted").GetRawText());
+
+            JsonElement last = await this.DeleteAsync("orders", "o1");
+            Assert.AreEqual(2, Saved(last, "wine").GetProperty("bottles").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task OrderIsDatedNowByDefault()
+        {
+            JsonElement created = await this.WriteAsync(HttpMethod.Post, "orders", new { wine = "w1", consumptions = 1 }, HttpStatusCode.Created);
+
+            Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeSeconds(), new DateTimeOffset(Saved(created, "order").GetProperty("date").GetDateTime().ToUniversalTime()).ToUnixTimeSeconds());
+        }
+
+        [TestMethod]
+        public async Task OfferedPriceIsKeptWhenNotSent()
+        {
+            this.Save<Order>("offered", null, order =>
+            {
+                order.Wine = "w1";
+                order.Purchases = 1;
+                order.UnitPrice = -0.01f;
+            });
+            await this.UpdateAsync("orders", "offered", "\"comments\": \"Cadeau\"");
+
+            Assert.AreEqual(-0.01f, this.Load<Order>("offered").UnitPrice);
+        }
+
+        [TestMethod]
+        public async Task DeletedWineTakesItsContentAway()
+        {
+            JsonElement deleted = await this.DeleteAsync("wines", "w1");
+
+            CollectionAssert.AreEquivalent(
+                new[] { "wine/w1", "order/o1", "order/o2", "tastingNote/t1", "document/png", "document/svg", "document/html", "document/empty" },
+                deleted.GetProperty("deleted").EnumerateArray().Select(item => string.Concat(item.GetProperty("type").GetString(), "/", item.GetProperty("id").GetString())).ToArray());
+            CollectionAssert.AreEquivalent(
+                new[] { "ri1", "ri2" },
+                deleted.GetProperty("saved").EnumerateArray().Select(item => item.GetProperty("data").GetProperty("id").GetString()).ToArray());
+            Assert.IsNull(this.Load<Wine>("w1"));
+            Assert.IsNull(this.Load<Order>("o1"));
+            Assert.IsNull(this.Load<Document>("svg"));
+            Assert.IsNull(this.Load<RackItem>("ri1").Wine);
+            Assert.IsNotNull(this.Load<Order>("o3"));
+            Assert.AreEqual(8, new Cellar(this.path).GetAll<DeletedObject>().Count(deletedObject => deletedObject.DeviceIdentifier == "ploud-v2"));
+        }
+
+        [TestMethod]
+        public async Task UsedIdentifiersAreRejected()
+        {
+            object body = new { id = NewIdentifier, name = "x" };
+            await this.WriteAsync(HttpMethod.Post, "wines", body, HttpStatusCode.Created);
+            await this.AssertFailsAsync(HttpMethod.Post, "wines", JsonSerializer.Serialize(body), HttpStatusCode.Conflict, "identifier_used", null);
+
+            await this.DeleteAsync("wines", NewIdentifier);
+            await this.AssertFailsAsync(HttpMethod.Post, "wines", JsonSerializer.Serialize(body), HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        public async Task StaleTimestampIsAConflict()
+        {
+            long timestamp = await this.GetTimestampAsync("wines/w1");
+            await this.UpdateAsync("wines", "w1", "\"note\": 80");
+
+            await this.AssertFailsAsync(HttpMethod.Patch, "wines/w1", $"{{ \"timestamp\": {timestamp}, \"note\": 70 }}", HttpStatusCode.Conflict, "object_changed", null);
+            await this.AssertFailsAsync(HttpMethod.Delete, $"wines/w1?timestamp={timestamp}", null, HttpStatusCode.Conflict, "object_changed", null);
+            Assert.AreEqual(80, this.Load<Wine>("w1").Note);
+        }
+
+        [TestMethod]
+        public async Task TimestampAlwaysIncreases()
+        {
+            long future = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
+            Execute(this.path, $"update wine set tp = {future} where id = 'w1'");
+            await this.UpdateAsync("wines", "w1", "\"note\": 80");
+
+            Assert.AreEqual(future + 1, await this.GetTimestampAsync("wines/w1"));
+        }
+
+        [TestMethod]
+        public async Task SimultaneousUpdatesHaveOneWinner()
+        {
+            long timestamp = await this.GetTimestampAsync("wines/w1");
+            HttpResponseMessage[] responses = await Task.WhenAll(Enumerable.Range(1, 8)
+                .Select(note => this.SendAsync(HttpMethod.Patch, "wines/w1", $"{{ \"timestamp\": {timestamp}, \"note\": {note} }}")));
+
+            Assert.AreEqual(1, responses.Count(response => response.StatusCode == HttpStatusCode.OK));
+            Assert.AreEqual(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        }
+
+        [TestMethod]
+        [DataRow("PATCH", "wines/w1", "{ \"note\": 1 }", HttpStatusCode.BadRequest, "invalid_parameter", "timestamp")]
+        [DataRow("PATCH", "wines/w1", "{ \"timestamp\": \"1\" }", HttpStatusCode.BadRequest, "invalid_parameter", "timestamp")]
+        [DataRow("DELETE", "wines/w1", null, HttpStatusCode.BadRequest, "invalid_parameter", "timestamp")]
+        [DataRow("DELETE", "wines/w1?timestamp=x", null, HttpStatusCode.BadRequest, "invalid_parameter", "timestamp")]
+        [DataRow("DELETE", "wines/w1?force=1", null, HttpStatusCode.BadRequest, "unknown_parameter", "force")]
+        [DataRow("PATCH", "wines/none", "{ \"timestamp\": 1 }", HttpStatusCode.NotFound, "object_not_found", null)]
+        [DataRow("DELETE", "wines/none?timestamp=1", null, HttpStatusCode.NotFound, "object_not_found", null)]
+        [DataRow("POST", "unknown", "{}", HttpStatusCode.NotFound, "unknown_type", null)]
+        [DataRow("POST", "racks", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("DELETE", "countries/2584?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("POST", "wines", "{", HttpStatusCode.BadRequest, "invalid_body", null)]
+        [DataRow("POST", "wines", "", HttpStatusCode.BadRequest, "invalid_body", null)]
+        [DataRow("POST", "wines", "[]", HttpStatusCode.BadRequest, "invalid_body", null)]
+        [DataRow("POST", "wines", "{ \"name\": \"a\", \"name\": \"b\" }", HttpStatusCode.BadRequest, "invalid_body", null)]
+        [DataRow("POST", "wines?name=x", "{ \"name\": \"a\" }", HttpStatusCode.BadRequest, "unknown_parameter", "name")]
+        public async Task InvalidRequestsAreRejected(string method, string query, string body, HttpStatusCode statusCode, string error, string parameter)
+        {
+            await this.AssertFailsAsync(new HttpMethod(method), query, body, statusCode, error, parameter);
+        }
+
+        [TestMethod]
+        public async Task BodyFormatAndSizeAreChecked()
+        {
+            HttpResponseMessage text = await this.server.SendAsync(HttpMethod.Post, "v2/cellar/wines", Account, PloudAccess.Write, content: new StringContent("{}"));
+            Assert.AreEqual(HttpStatusCode.UnsupportedMediaType, text.StatusCode);
+
+            await this.AssertFailsAsync(HttpMethod.Post, "wines", string.Concat("{ \"name\": \"", new string('a', CellarBody.MaxLength), "\" }"), HttpStatusCode.RequestEntityTooLarge, "body_too_large", null);
+        }
+
+        [TestMethod]
+        [DataRow("POST", "wines")]
+        [DataRow("PATCH", "wines/w1")]
+        [DataRow("DELETE", "wines/w1")]
+        [DataRow("POST", "batch")]
+        public async Task WriteTokenIsRequired(string method, string query)
+        {
+            Assert.AreEqual(HttpStatusCode.Forbidden, (await this.SendAsync(new HttpMethod(method), query, "{}", PloudAccess.Read)).StatusCode);
+            Assert.AreEqual(HttpStatusCode.Unauthorized, (await this.server.SendAsync(new HttpMethod(method), string.Concat("v2/cellar/", query), null)).StatusCode);
+        }
+
+        [TestMethod]
+        public async Task BatchAppliesEveryOperation()
+        {
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "create", type = "wine", id = NewIdentifier, data = new { name = "Lot" } },
+                    new { action = "create", type = "order", data = new { wine = NewIdentifier, purchases = 6 } },
+                    new { action = "create", type = "order", data = new { wine = NewIdentifier, consumptions = 2 } },
+                    new { action = "update", type = "order", id = "o1", timestamp = await this.GetTimestampAsync("orders/o1"), data = new { purchases = 7 } },
+                    new { action = "update", type = "wine", id = "w1", timestamp = await this.GetTimestampAsync("wines/w1"), data = new { note = 60 } },
+                    new { action = "delete", type = "wine", id = "w2", timestamp = await this.GetTimestampAsync("wines/w2") }
+                }
+            });
+
+            Assert.AreEqual(4, this.Load<Wine>(NewIdentifier).Bottles);
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+            Assert.AreEqual(60, this.Load<Wine>("w1").Note);
+            Assert.IsNull(this.Load<Wine>("w2"));
+            Assert.AreEqual(5, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual(3, changes.GetProperty("deleted").GetArrayLength());
+        }
+
+        [TestMethod]
+        [DataRow("{ \"action\": \"delete\", \"type\": \"order\", \"id\": \"o2\", \"timestamp\": 1 }", HttpStatusCode.Conflict, "object_changed", null)]
+        [DataRow("{ \"action\": \"delete\", \"type\": \"order\", \"id\": \"none\", \"timestamp\": 1 }", HttpStatusCode.NotFound, "object_not_found", null)]
+        [DataRow("{ \"action\": \"create\", \"type\": \"order\", \"data\": { \"wine\": \"none\", \"purchases\": 1 } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.wine")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"wine\", \"id\": \"0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11\", \"data\": { \"name\": \"b\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "id")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"wines\", \"data\": {} }", HttpStatusCode.NotFound, "unknown_type", null)]
+        [DataRow("{ \"action\": \"create\", \"type\": \"rack\", \"data\": {} }", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("{ \"action\": \"create\", \"data\": {} }", HttpStatusCode.BadRequest, "invalid_parameter", "type")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"wine\" }", HttpStatusCode.BadRequest, "invalid_parameter", "data")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"wine\", \"data\": 1 }", HttpStatusCode.BadRequest, "invalid_parameter", "data")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"wine\", \"timestamp\": 1, \"data\": {} }", HttpStatusCode.BadRequest, "unknown_parameter", "timestamp")]
+        [DataRow("{ \"action\": \"update\", \"type\": \"wine\", \"timestamp\": 1, \"data\": {} }", HttpStatusCode.BadRequest, "invalid_parameter", "id")]
+        [DataRow("{ \"action\": \"replace\", \"type\": \"wine\" }", HttpStatusCode.BadRequest, "invalid_parameter", "action")]
+        [DataRow("1", HttpStatusCode.BadRequest, "invalid_body", null)]
+        public async Task FailedBatchChangesNothing(string operation, HttpStatusCode statusCode, string error, string parameter)
+        {
+            string first = $"{{ \"action\": \"create\", \"type\": \"wine\", \"id\": \"{NewIdentifier}\", \"data\": {{ \"name\": \"a\" }} }}";
+            string second = $"{{ \"action\": \"delete\", \"type\": \"wine\", \"id\": \"w2\", \"timestamp\": {await this.GetTimestampAsync("wines/w2")} }}";
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", $"{{ \"operations\": [{first}, {second}, {operation}] }}", statusCode, error, parameter);
+
+            Assert.AreEqual(2, response.GetProperty("operation").GetInt32());
+        }
+
+        [TestMethod]
+        [DataRow("{}", "operations")]
+        [DataRow("{ \"operations\": [] }", "operations")]
+        [DataRow("{ \"operations\": {} }", "operations")]
+        public async Task BatchNeedsOperations(string body, string parameter)
+        {
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", body, HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+
+            Assert.IsFalse(response.TryGetProperty("operation", out _));
+        }
+
+        [TestMethod]
+        public async Task BatchSizeIsLimited()
+        {
+            string Batch(int count) => $"{{ \"operations\": [{string.Join(",", Enumerable.Range(0, count).Select(index => $"{{ \"action\": \"create\", \"type\": \"wine\", \"data\": {{ \"name\": \"{index}\" }} }}"))}] }}";
+
+            await this.AssertFailsAsync(HttpMethod.Post, "batch", Batch(201), HttpStatusCode.BadRequest, "invalid_parameter", "operations");
+            Assert.AreEqual(HttpStatusCode.OK, (await this.SendAsync(HttpMethod.Post, "batch", Batch(200))).StatusCode);
+            Assert.AreEqual(203, (await this.GetAsync("wines?pageSize=1")).GetProperty("totalItems").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task PhonesReceiveWritesThroughV1()
+        {
+            SyncService service = new SyncService(NullLogger<ISyncService>.Instance);
+            SyncSettings settings = new SyncSettings(Path.GetDirectoryName(this.path), this.path);
+            long lastSyncTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            this.time.Advance(TimeSpan.FromMinutes(1));
+            await this.WriteAsync(HttpMethod.Post, "orders", new { id = NewIdentifier, wine = "w'3", purchases = 3 }, HttpStatusCode.Created);
+            await this.DeleteAsync("wines", "w1");
+
+            foreach (string device in new[] { "device", "other" })
+            {
+                SyncResponse response = await service.SynchronizeAsync(new SyncRequest { Device = device, LastSyncTime = lastSyncTime, Objects = new SyncObjects() }, settings);
+
+                CollectionAssert.AreEqual(new[] { NewIdentifier }, response.Objects.Orders.Select(order => order.Identifier).ToArray());
+                CollectionAssert.AreEqual(new[] { 3 }, response.Objects.Wines.Select(wine => wine.Bottles).ToArray());
+                CollectionAssert.AreEquivalent(new[] { "ri1", "ri2" }, response.Objects.RackItems.Select(rackItem => rackItem.Identifier).ToArray());
+                CollectionAssert.IsSubsetOf(new[] { "w1", "o1", "o2", "t1", "png", "svg", "html", "empty" }, response.Objects.DeletedObjects.Select(deletedObject => deletedObject.Identifier).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task ShortLockOnlyDelaysTheWrite()
+        {
+            SqliteLockFile lockFile = new SqliteLockFile(string.Concat(this.path, Library.Config.SqliteLockFileExtension));
+            Assert.IsTrue(await lockFile.LockAsync(TimeSpan.FromSeconds(1)));
+            Task<JsonElement> update = this.UpdateAsync("wines", "w1", "\"note\": 80");
+            await Task.Delay(500);
+            Assert.IsFalse(update.IsCompleted);
+            lockFile.Unlock();
+            await update;
+
+            Assert.AreEqual(80, this.Load<Wine>("w1").Note);
+        }
+
+        [TestMethod]
+        public async Task LongLockIsUnavailable()
+        {
+            using IDisposable ploudLock = await PloudLocks.AcquireAsync(this.path, TimeSpan.FromSeconds(1));
+
+            await this.AssertUpdateFailsAsync("wines", "w1", "\"note\": 80", HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+        }
+
+        [TestMethod]
+        public async Task LongSyncFromAnotherProcessIsUnavailable()
+        {
+            SqliteLockFile lockFile = new SqliteLockFile(string.Concat(this.path, Library.Config.SqliteLockFileExtension));
+            Assert.IsTrue(await lockFile.LockAsync(TimeSpan.FromSeconds(1)));
+
+            try
+            {
+                await this.AssertUpdateFailsAsync("wines", "w1", "\"note\": 80", HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+            }
+            finally
+            {
+                lockFile.Unlock();
+            }
+        }
+
+        [TestMethod]
+        public async Task MissingCellarIsNotCreated()
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Post, "v2/cellar/wines", "nobody", PloudAccess.Write, content: JsonContent.Create(new { name = "x" }));
+
+            Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.IsFalse(Directory.Exists(this.server.GetCellarDirectory("nobody")));
+        }
+
+        [TestMethod]
+        public async Task FailedCascadeIsRolledBack()
+        {
+            Execute(this.path, "create trigger refuse before delete on wine begin select raise(abort, 'refused'); end");
+
+            await this.AssertFailsAsync(HttpMethod.Delete, $"wines/w1?timestamp={await this.GetTimestampAsync("wines/w1")}", null, HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+        }
+
+        [TestMethod]
+        public async Task OldSchemaIsStillWritable()
+        {
+            Execute(this.path, "alter table wine drop column producturl");
+            await this.WriteAsync(HttpMethod.Post, "wines", new { id = NewIdentifier, name = "Nouveau" }, HttpStatusCode.Created);
+            await this.UpdateAsync("wines", NewIdentifier, "\"note\": 80");
+
+            Assert.AreEqual(80, (await this.GetAsync(string.Concat("wines/", NewIdentifier))).GetProperty("note").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task PlocIsNotifiedOnceAfterTheLastWrite()
+        {
+            await this.UpdateAsync("wines", "w1", "\"note\": 80");
+            this.time.Advance(TimeSpan.FromSeconds(3));
+            await this.UpdateAsync("wines", "w1", "\"note\": 81");
+            this.time.Advance(TimeSpan.FromSeconds(3));
+            Assert.AreEqual(0, this.server.Ploc.Count(NotificationPath));
+
+            this.time.Advance(TimeSpan.FromSeconds(2));
+            await this.server.StopAsync();
+            await WaitAsync(() => this.server.Ploc.Count(NotificationPath) > 0);
+            JsonElement body = JsonElement.Parse(this.server.Ploc.LastBody(NotificationPath));
+
+            Assert.AreEqual(1, this.server.Ploc.Count(NotificationPath));
+            Assert.AreEqual("fake-account-write", body.GetProperty("Token").GetString());
+            Assert.IsTrue(Guid.TryParse(body.GetProperty("PublicKey").GetString(), out _));
+        }
+
+        [TestMethod]
+        public async Task StoppingTheServerNotifiesPloc()
+        {
+            await this.UpdateAsync("wines", "w1", "\"note\": 80");
+            await this.server.StopAsync();
+
+            Assert.AreEqual(1, this.server.Ploc.Count(NotificationPath));
+        }
+
+        [TestMethod]
+        public async Task FailedWriteIsNotNotified()
+        {
+            await this.AssertUpdateFailsAsync("wines", "w1", "\"note\": 101", HttpStatusCode.BadRequest, "invalid_parameter", "note");
+            await this.server.StopAsync();
+
+            Assert.AreEqual(0, this.server.Ploc.Count(NotificationPath));
+        }
+
+        [TestMethod]
+        public async Task TokenAndContentAreNotLogged()
+        {
+            this.server.Ploc.Respond(NotificationPath, 503);
+            await this.UpdateAsync("wines", "w1", "\"name\": \"Confidentiel\", \"comments\": \"Confidentiel\"");
+            await this.AssertUpdateFailsAsync("wines", "w1", "\"country\": \"Confidentiel\"", HttpStatusCode.BadRequest, "invalid_parameter", "country");
+            Execute(this.path, "create trigger refuse before update on wine begin select raise(abort, 'refused'); end");
+            await this.AssertUpdateFailsAsync("wines", "w1", "\"name\": \"Confidentiel 2\"", HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+            await this.server.StopAsync();
+
+            Assert.IsTrue(this.server.Messages.Any(message => message.Contains("CellarChange.Send()")));
+            Assert.IsFalse(this.server.Messages.Any(message => message.Contains("Confidentiel") || message.Contains("fake-") || message.Contains("w1")), string.Join("\n", this.server.Messages));
+        }
+
+        private static JsonElement Saved(JsonElement changes, string type)
+        {
+            return changes.GetProperty("saved").EnumerateArray().Single(item => item.GetProperty("type").GetString() == type).GetProperty("data");
+        }
+
+        private static async Task WaitAsync(Func<bool> condition)
+        {
+            for (int i = 0; i < 100 && !condition(); i++)
+            {
+                await Task.Delay(50);
+            }
+        }
+
+        private static void Execute(string path, string sql)
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", path));
+            connection.Open();
+            using SQLiteCommand command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+
+        private Dictionary<string, object> Row(string table, string identifier)
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", this.path));
+            connection.Open();
+            using SQLiteCommand command = connection.CreateCommand();
+            command.CommandText = $"select * from {table} where id = @id";
+            command.Parameters.AddWithValue("@id", identifier);
+            using SQLiteDataReader reader = command.ExecuteReader();
+            reader.Read();
+
+            return Enumerable.Range(0, reader.FieldCount).ToDictionary(reader.GetName, reader.GetValue);
+        }
+
+        private string Dump()
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", this.path));
+            connection.Open();
+            StringBuilder dump = new StringBuilder();
+
+            foreach (string table in new[] { "wine", "io", "rackitem", "ploud" })
+            {
+                using SQLiteCommand command = connection.CreateCommand();
+                command.CommandText = $"select * from {table} order by id";
+                using SQLiteDataReader reader = command.ExecuteReader();
+
+                while (reader.Read())
+                {
+                    dump.AppendLine(string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(reader.GetValue)));
+                }
+            }
+
+            return dump.ToString();
+        }
+
+        private void SavePlaces()
+        {
+            this.Save<Country>("other", "Autre");
+            this.Save<Region>("other-region", "Autre", region => region.Country = "other");
+            this.Save<Appellation>("other-appellation", "Autre", appellation => appellation.Region = "other-region");
+            this.Save<Appellation>("free-appellation", "Libre");
+            this.Save<Wine>("free", "Libre", wine =>
+            {
+                wine.Country = CellarFixture.France;
+                wine.Appellation = "free-appellation";
+            });
+        }
+
+        private T Load<T>(string identifier) where T : PloudObject
+        {
+            return new Cellar(this.path).Get<T>(identifier);
+        }
+
+        private void Save<T>(string identifier, string name, Action<T> initialize = null) where T : PloudObject
+        {
+            CellarFixture.Save(new Cellar(this.path), identifier, name, initialize);
+        }
+
+        private Task<HttpResponseMessage> SendAsync(HttpMethod method, string query, string body, string access = PloudAccess.Write)
+        {
+            StringContent content = body == null ? null : new StringContent(body, Encoding.UTF8, "application/json");
+
+            return this.server.SendAsync(method, string.Concat("v2/cellar/", query), Account, access, content: content);
+        }
+
+        private async Task<JsonElement> WriteAsync(HttpMethod method, string query, object body, HttpStatusCode statusCode = HttpStatusCode.OK)
+        {
+            HttpResponseMessage response = await this.SendAsync(method, query, body == null ? null : JsonSerializer.Serialize(body));
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(statusCode, response.StatusCode, content);
+
+            return JsonElement.Parse(content);
+        }
+
+        private async Task<JsonElement> UpdateAsync(string type, string identifier, string fields)
+        {
+            string query = string.Concat(type, "/", Uri.EscapeDataString(identifier));
+
+            return await this.WriteAsync(HttpMethod.Patch, query, JsonElement.Parse($"{{ \"timestamp\": {await this.GetTimestampAsync(query)}, {fields} }}"));
+        }
+
+        private async Task<JsonElement> DeleteAsync(string type, string identifier)
+        {
+            string query = string.Concat(type, "/", identifier);
+
+            return await this.WriteAsync(HttpMethod.Delete, $"{query}?timestamp={await this.GetTimestampAsync(query)}", null);
+        }
+
+        private async Task AssertUpdateFailsAsync(string type, string identifier, string fields, HttpStatusCode statusCode, string error, string parameter)
+        {
+            string query = string.Concat(type, "/", identifier);
+
+            await this.AssertFailsAsync(HttpMethod.Patch, query, $"{{ \"timestamp\": {await this.GetTimestampAsync(query)}, {fields} }}", statusCode, error, parameter);
+        }
+
+        private async Task<JsonElement> AssertFailsAsync(HttpMethod method, string query, string body, HttpStatusCode statusCode, string error, string parameter)
+        {
+            string before = this.Dump();
+            HttpResponseMessage response = await this.SendAsync(method, query, body);
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(statusCode, response.StatusCode, content);
+            JsonElement result = JsonElement.Parse(content);
+
+            Assert.AreEqual(error, result.GetProperty("error").GetString());
+            Assert.AreEqual(parameter, result.TryGetProperty("parameter", out JsonElement value) ? value.GetString() : null);
+            Assert.AreEqual(before, this.Dump());
+
+            return result;
+        }
+
+        private async Task<JsonElement> GetAsync(string query)
+        {
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Get, query, null, PloudAccess.Read);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, query);
+
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        private async Task<long> GetTimestampAsync(string query)
+        {
+            return (await this.GetAsync(query)).GetProperty("timestamp").GetInt64();
+        }
+    }
+}
