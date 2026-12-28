@@ -14,16 +14,16 @@ namespace Ploc.Ploud.Api
             [(int)PloudObjectType.Country] = ("country", (reader, identifiers) => reader.GetNamesAsync<Country>(identifiers)),
             [(int)PloudObjectType.Region] = ("region", (reader, identifiers) => reader.GetNamesAsync<Region>(identifiers)),
             [(int)PloudObjectType.Appellation] = ("appellation", (reader, identifiers) => reader.GetNamesAsync<Appellation>(identifiers)),
-            [(int)PloudObjectType.BottleFormat] = ("bottle-format", (reader, identifiers) => reader.GetNamesAsync<BottleFormat>(identifiers)),
+            [(int)PloudObjectType.BottleFormat] = ("bottleFormat", (reader, identifiers) => reader.GetNamesAsync<BottleFormat>(identifiers)),
             [(int)PloudObjectType.Owner] = ("owner", (reader, identifiers) => reader.GetNamesAsync<Owner>(identifiers)),
             [(int)PloudObjectType.Vendor] = ("vendor", (reader, identifiers) => reader.GetNamesAsync<Vendor>(identifiers)),
             [(int)PloudObjectType.Classification] = ("classification", (reader, identifiers) => reader.GetNamesAsync<Classification>(identifiers)),
             [(int)PloudObjectType.Color] = ("color", (reader, identifiers) => reader.GetNamesAsync<Color>(identifiers)),
             [(int)PloudObjectType.Grapes] = ("grape", (reader, identifiers) => reader.GetNamesAsync<Grapes>(identifiers)),
             [(int)PloudObjectType.Rack] = ("rack", (reader, identifiers) => reader.GetNamesAsync<Rack>(identifiers)),
-            [(int)PloudObjectType.RackItem] = ("rack-item", (reader, identifiers) => reader.GetNamesAsync<RackItem>(identifiers)),
+            [(int)PloudObjectType.RackItem] = ("rackItem", (reader, identifiers) => reader.GetNamesAsync<RackItem>(identifiers)),
             [(int)PloudObjectType.Order] = ("order", (reader, identifiers) => reader.GetNamesAsync<Order>(identifiers)),
-            [(int)PloudObjectType.TastingNotes] = ("tasting-note", (reader, identifiers) => reader.GetNamesAsync<TastingNotes>(identifiers)),
+            [(int)PloudObjectType.TastingNotes] = ("tastingNote", (reader, identifiers) => reader.GetNamesAsync<TastingNotes>(identifiers)),
             [(int)PloudObjectType.Document] = ("document", (reader, identifiers) => reader.GetNamesAsync<Document>(identifiers))
         };
 

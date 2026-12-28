@@ -351,7 +351,7 @@ Android enregistre ces valeurs dans la langue du téléphone. L'API les converti
 
 `parent`, `type`, `contentType`, `size` en octets, `width`, `height`, `order`, `keywords`, `tags`.
 
-- `parent` : `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Ici, `type` est au singulier : `wine`, `rack`, `rack-item`, `tasting-note`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottle-format`, `owner`, `vendor`.
+- `parent` : `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Ici, `type` est au singulier : `wine`, `rack`, `rackItem`, `tastingNote`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottleFormat`, `owner`, `vendor`.
 - `type` : `word`, `excel`, `pdf`, `powerPoint`, `image`, `rtf`, `movie`, `html`, `text`, `sound`, `zip`, `folder`.
 
 Le contenu n'est jamais dans la liste ni dans le détail. Pour l'obtenir :

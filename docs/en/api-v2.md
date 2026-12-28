@@ -351,7 +351,7 @@ Android stores these values in the language of the phone. The API converts them.
 
 `parent`, `type`, `contentType`, `size` in bytes, `width`, `height`, `order`, `keywords`, `tags`.
 
-- `parent`: `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Here, `type` is singular: `wine`, `rack`, `rack-item`, `tasting-note`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottle-format`, `owner`, `vendor`.
+- `parent`: `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Here, `type` is singular: `wine`, `rack`, `rackItem`, `tastingNote`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottleFormat`, `owner`, `vendor`.
 - `type`: `word`, `excel`, `pdf`, `powerPoint`, `image`, `rtf`, `movie`, `html`, `text`, `sound`, `zip`, `folder`.
 
 The content is never part of a list or of a single object. To get it:

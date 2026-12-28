@@ -408,7 +408,7 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(0.75, (await this.GetAsync("bottle-formats/7585")).GetProperty("volume").GetDouble());
 
             JsonElement document = await this.GetAsync("documents/svg");
-            Assert.AreEqual("{\"type\":\"tasting-note\",\"id\":\"t1\",\"name\":\"Première note\"}", document.GetProperty("parent").GetRawText());
+            Assert.AreEqual("{\"type\":\"tastingNote\",\"id\":\"t1\",\"name\":\"Première note\"}", document.GetProperty("parent").GetRawText());
             Assert.AreEqual("image", document.GetProperty("type").GetString());
             Assert.AreEqual("{\"type\":null,\"id\":\"w1\",\"name\":null}", (await this.GetAsync("documents/empty")).GetProperty("parent").GetRawText());
         }
@@ -849,16 +849,16 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow(PloudObjectType.Country, "2584", "country", "France")]
         [DataRow(PloudObjectType.Region, "2686", "region", "Bordeaux")]
         [DataRow(PloudObjectType.Appellation, "2719", "appellation", "Margaux")]
-        [DataRow(PloudObjectType.BottleFormat, "extra", "bottle-format", "Extra")]
+        [DataRow(PloudObjectType.BottleFormat, "extra", "bottleFormat", "Extra")]
         [DataRow(PloudObjectType.Owner, "owner", "owner", "Domaine")]
         [DataRow(PloudObjectType.Vendor, "vendor", "vendor", "Caviste")]
         [DataRow(PloudObjectType.Classification, "extra", "classification", "Extra")]
         [DataRow(PloudObjectType.Color, "extra", "color", "Extra")]
         [DataRow(PloudObjectType.Grapes, "extra", "grape", "Extra")]
         [DataRow(PloudObjectType.Rack, "rack-a", "rack", "Mur")]
-        [DataRow(PloudObjectType.RackItem, "ri1", "rack-item", null)]
+        [DataRow(PloudObjectType.RackItem, "ri1", "rackItem", null)]
         [DataRow(PloudObjectType.Order, "o1", "order", null)]
-        [DataRow(PloudObjectType.TastingNotes, "t1", "tasting-note", "Première note")]
+        [DataRow(PloudObjectType.TastingNotes, "t1", "tastingNote", "Première note")]
         [DataRow(PloudObjectType.Document, "png", "document", "Étiquette.png")]
         public async Task DocumentParentIsDescribed(PloudObjectType parentType, string parent, string type, string name)
         {
