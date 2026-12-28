@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using System;
 using System.IO;
@@ -82,11 +83,34 @@ namespace Ploc.Ploud.Api
 
         public static void UsePloudV2Errors(this IApplicationBuilder app)
         {
-            app.UseWhen(context => context.Request.Path.StartsWithSegments(string.Concat("/", RoutePrefix)), v2 =>
+            app.UseWhen(IsV2, v2 =>
             {
                 v2.UseExceptionHandler(errors => errors.Run(WriteErrorAsync));
                 v2.UseStatusCodePages(context => WriteErrorAsync(context.HttpContext));
             });
+        }
+
+        public static void UsePloudFeatures(this IApplicationBuilder app)
+        {
+            PloudFeatures features = app.ApplicationServices.GetRequiredService<PloudSettings>().Features;
+
+            if (features.IsApiEnabled)
+            {
+                return;
+            }
+
+            if (features.IsWebEnabled)
+            {
+                app.ApplicationServices.GetRequiredService<ILogger<PloudFeatures>>()
+                    .LogWarning("The web front end is disabled because it requires Ploud:Features:Api.");
+            }
+
+            app.MapWhen(IsV2, v2 => v2.Run(context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+                return Task.CompletedTask;
+            }));
         }
 
         public static void SecurePloudV2(this IEndpointConventionBuilder endpoints)
@@ -112,6 +136,11 @@ namespace Ploc.Ploud.Api
             context.Response.Headers.CacheControl = "no-store";
 
             return context.Response.WriteAsJsonAsync(new { Status = Config.Error });
+        }
+
+        private static bool IsV2(HttpContext context)
+        {
+            return context.Request.Path.StartsWithSegments(string.Concat("/", RoutePrefix));
         }
 
         private static bool IsV2(string pattern)

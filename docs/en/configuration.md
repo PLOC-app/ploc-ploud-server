@@ -8,9 +8,25 @@
 | `Ploud:PrivateKey` | `PLOUD_PRIVATE_KEY` | Protects the export and import of the encryption key |
 | `Ploud:HmacKey` | `PLOUD_HMAC_KEY` | Signs the link that connects PLOC to your server |
 | `Ploud:VerifySignature` | Not exposed | Checks the signature of each request. Leave it set to `true`. |
+| `Ploud:Features:Api` | `PLOUD_FEATURE_API` | Enables [API v2](api-v2.md). `true` by default. |
+| `Ploud:Features:Web` | `PLOUD_FEATURE_WEB` | Enables the web front end, which needs API v2. `true` by default. |
 
 - **IIS:** put your values in `appsettings.Production.json`, next to `appsettings.json`, then recycle the application pool.
 - **Docker:** put your values in `.env`, then run `docker compose up -d`.
+
+Disabling API v2 also disables the web front end, but does not affect syncing with PLOC. The `/version` address of your server shows what is active under `features`.
+
+Both settings accept `true` or `false`. For example, to disable API v2 in `appsettings.Production.json`:
+
+```json
+{
+  "Ploud": {
+    "Features": {
+      "Api": false
+    }
+  }
+}
+```
 
 The data folder is always `data`, inside the application folder. It cannot be changed in the settings.
 
