@@ -11,7 +11,7 @@ TOKEN="token-fictif"
 
 ## Authentification
 
-Envoyez votre token PLOUD dans l'en-tête `Authorization` de chaque requête. Il n'est accepté nulle part ailleurs, ni dans l'adresse ni dans un cookie.
+Envoyez votre token PLOUD dans l'en-tête `Authorization` de chaque requête, sauf pour les [traductions](#traductions). Il n'est accepté nulle part ailleurs, ni dans l'adresse ni dans un cookie.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
@@ -375,6 +375,37 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 | `bottle-formats` | `volume` en litres |
 | `countries`, `classifications`, `grapes` | Aucun |
 
+## Traductions
+
+Les réponses de la cave contiennent des noms stables, comme `beurk` ou `redMeat`, quelle que soit la langue. Cette route donne les textes à afficher. Elle ne demande pas de token.
+
+```bash
+curl "$PLOUD/v2/translations?language=fr"
+```
+
+```json
+{
+  "language": "fr",
+  "translations": {
+    "order.occasion.beurk": "Beurk",
+    "wine.meals.redMeat": "viandes rouges",
+    "tastingNotes.visual.limpidity.clear": "Limpide",
+    "tslimpidity": "Limpidité"
+  }
+}
+```
+
+- `language` : `fr`, `en`, `es`, `de`, `it` ou `pt`. Sans ce paramètre, la langue vient de l'en-tête `Accept-Language`, puis l'anglais est utilisé.
+
+| Clé | Texte |
+|---|---|
+| `order.occasion.{valeur}` | Valeurs de `occasion` d'une commande |
+| `wine.meals.{valeur}` | Valeurs de `meals` d'un vin |
+| `tastingNotes.{champ}.{valeur}` | Valeurs de la fiche de dégustation, par exemple `tastingNotes.mouth.sugar.dry` |
+| Autres clés | Clés de PLOC, inchangées, par exemple `tslimpidity` pour le titre « Limpidité » |
+
+Les textes sont intégrés aux versions publiées de PLOUD. Si vous compilez PLOUD vous-même, ils sont absents et la route répond `translations_not_found`.
+
 ## Erreurs
 
 ```json
@@ -394,6 +425,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 | 404 | `object_not_found` | Objet introuvable |
 | 404 | `content_not_found` | Document sans contenu |
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
+| 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
 | 405 | | Méthode non acceptée |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |

@@ -11,7 +11,7 @@ TOKEN="fake-token"
 
 ## Authentication
 
-Send your PLOUD token in the `Authorization` header of every request. It is not accepted anywhere else, neither in the address nor in a cookie.
+Send your PLOUD token in the `Authorization` header of every request, except for [translations](#translations). It is not accepted anywhere else, neither in the address nor in a cookie.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
@@ -375,6 +375,37 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 | `bottle-formats` | `volume` in liters |
 | `countries`, `classifications`, `grapes` | None |
 
+## Translations
+
+Cellar responses contain stable names, such as `beurk` or `redMeat`, whatever the language. This route gives the texts to display. It does not need a token.
+
+```bash
+curl "$PLOUD/v2/translations?language=en"
+```
+
+```json
+{
+  "language": "en",
+  "translations": {
+    "order.occasion.beurk": "Yuck",
+    "wine.meals.redMeat": "red meats",
+    "tastingNotes.visual.limpidity.clear": "Clear",
+    "tslimpidity": "Limpidity"
+  }
+}
+```
+
+- `language`: `fr`, `en`, `es`, `de`, `it` or `pt`. Without this parameter, the language comes from the `Accept-Language` header, then English is used.
+
+| Key | Text |
+|---|---|
+| `order.occasion.{value}` | Values of `occasion` in an order |
+| `wine.meals.{value}` | Values of `meals` in a wine |
+| `tastingNotes.{field}.{value}` | Values of the tasting sheet, for example `tastingNotes.mouth.sugar.dry` |
+| Other keys | PLOC keys, unchanged, for example `tslimpidity` for the "Limpidity" title |
+
+The texts are built into the published versions of PLOUD. If you build PLOUD yourself, they are missing and the route answers `translations_not_found`.
+
 ## Errors
 
 ```json
@@ -394,6 +425,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 | 404 | `object_not_found` | Object not found |
 | 404 | `content_not_found` | Document without content |
 | 404 | `cellar_not_found` | No cellar on this server for this account |
+| 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 405 | | Method not accepted |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |

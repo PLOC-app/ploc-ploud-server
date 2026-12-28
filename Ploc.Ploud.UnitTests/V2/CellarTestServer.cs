@@ -32,7 +32,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
         }
 
-        public async Task StartAsync(string configuredDirectory = null)
+        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null)
         {
             System.IO.Directory.CreateDirectory(this.Directory);
             await this.ploc.StartAsync();
@@ -52,7 +52,14 @@ namespace Ploc.Ploud.UnitTests.V2
                     logging.AddProvider(this);
                 })
                 .ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
-                    services.AddHttpClient(PloudAccessService.HttpClientName, http => http.BaseAddress = this.ploc.BaseAddress)))
+                {
+                    services.AddHttpClient(PloudAccessService.HttpClientName, http => http.BaseAddress = this.ploc.BaseAddress);
+
+                    if (translations != null)
+                    {
+                        services.AddSingleton(translations);
+                    }
+                }))
                 .Build();
 
             await this.host.StartAsync();
@@ -73,7 +80,7 @@ namespace Ploc.Ploud.UnitTests.V2
             return Path.Combine(directory, "cellar.co");
         }
 
-        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read)
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null)
         {
             using HttpRequestMessage request = new HttpRequestMessage(method, path);
 
@@ -81,6 +88,11 @@ namespace Ploc.Ploud.UnitTests.V2
             {
                 this.ploc.Accept(access, DateTimeOffset.UtcNow.AddHours(1), account);
                 request.Headers.TryAddWithoutValidation("Authorization", string.Concat("Bearer fake-", account, "-", access));
+            }
+
+            if (acceptLanguage != null)
+            {
+                request.Headers.TryAddWithoutValidation("Accept-Language", acceptLanguage);
             }
 
             return await this.client.SendAsync(request);

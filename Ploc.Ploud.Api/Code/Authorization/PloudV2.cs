@@ -39,6 +39,7 @@ namespace Ploc.Ploud.Api
             services.AddSingleton<PloudAccessCache>();
             services.AddSingleton<IPloudAccessService, PloudAccessService>();
             services.AddSingleton<ICellarService, CellarService>();
+            services.AddSingleton<ITranslationService>(new TranslationService());
             services.AddSingleton<ITelemetryInitializer, PloudV2TelemetryInitializer>();
             services.AddOptions<PloudSettings>().PostConfigure<IWebHostEnvironment>((ploudSettings, webHostEnvironment) =>
             {
@@ -99,7 +100,7 @@ namespace Ploc.Ploud.Api
 
                 endpoint.Metadata.Add(new EnableCorsAttribute(CorsPolicy));
 
-                if (!endpoint.Metadata.Any(metadata => metadata is PloudReadAttribute || metadata is PloudWriteAttribute))
+                if (!endpoint.Metadata.Any(metadata => metadata is PloudReadAttribute or PloudWriteAttribute or IAllowAnonymous))
                 {
                     endpoint.Metadata.Add(new AuthorizeAttribute(DenyPolicy));
                 }

@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using System.IO;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 
 namespace Ploc.Ploud.Api.Controllers.V2
 {
@@ -10,6 +13,11 @@ namespace Ploc.Ploud.Api.Controllers.V2
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public abstract class V2ControllerBase : ApiControllerBase
     {
+        private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
+        };
+
         private SyncSettings cellar;
 
         protected PloudAccess Access
@@ -36,6 +44,11 @@ namespace Ploc.Ploud.Api.Controllers.V2
 
                 return this.cellar;
             }
+        }
+
+        protected static IActionResult Json(object value)
+        {
+            return new JsonResult(value, JsonOptions);
         }
 
         protected IActionResult Error(int statusCode, string error, string parameter = null)

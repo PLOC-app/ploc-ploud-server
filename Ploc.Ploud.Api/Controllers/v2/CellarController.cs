@@ -4,9 +4,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using Ploc.Ploud.Library;
 using System;
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.Unicode;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api.Controllers.V2
@@ -15,11 +12,6 @@ namespace Ploc.Ploud.Api.Controllers.V2
     [PloudRead]
     public class CellarController : V2ControllerBase
     {
-        private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        {
-            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
-        };
-
         private readonly ICellarService cellarService;
         private readonly ILogger logger;
 
@@ -79,11 +71,6 @@ namespace Ploc.Ploud.Api.Controllers.V2
 
                 return this.Error(StatusCodes.Status503ServiceUnavailable, CellarErrors.CellarUnavailable);
             }
-        }
-
-        private static IActionResult Json(object value)
-        {
-            return new JsonResult(value, JsonOptions);
         }
     }
 }
