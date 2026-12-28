@@ -22,6 +22,11 @@ namespace Ploc.Ploud.Library
             return await OpenAsync(() => new SqliteCellarWriter(sqlitePath), DefaultOpenTimeout);
         }
 
+        public async Task<bool> HasChangesAsync<T>(T ploudObject) where T : IPloudObject, new()
+        {
+            return (await this.GetChangedColumnsAsync(ploudObject)).Count > 0;
+        }
+
         public async Task InsertAsync<T>(T ploudObject) where T : IPloudObject, new()
         {
             T defaultObject = new T();
@@ -37,19 +42,16 @@ namespace Ploc.Ploud.Library
 
         public async Task UpdateAsync<T>(T ploudObject) where T : IPloudObject, new()
         {
-            T storedObject = await this.GetAsync<T>(ploudObject.Identifier) ?? throw new ArgumentException("Unknown object.", nameof(ploudObject));
             Column key = GetColumns(typeof(T)).First(column => column.Attribute.IsPrimaryKey);
-            Column[] changedColumns = GetColumns(typeof(T))
-                .Where(column => !Equals(column.Property.GetValue(storedObject), column.Property.GetValue(ploudObject)))
-                .ToArray();
+            IReadOnlyList<Column> changedColumns = await this.GetChangedColumnsAsync(ploudObject);
 
-            if (changedColumns.Length == 0)
+            if (changedColumns.Count == 0)
             {
                 return;
             }
 
             string assignments = string.Join(", ", changedColumns.Select((column, index) => $"{Quote(column.Attribute.Name)} = {GetPlaceholder(index)}"));
-            string sql = $"update {GetTable(typeof(T))} set {assignments} where {Quote(key.Attribute.Name)} = {GetPlaceholder(changedColumns.Length)}";
+            string sql = $"update {GetTable(typeof(T))} set {assignments} where {Quote(key.Attribute.Name)} = {GetPlaceholder(changedColumns.Count)}";
 
             await this.ExecuteAsync(sql, ploudObject, changedColumns.Append(key).ToArray());
         }
@@ -72,6 +74,15 @@ namespace Ploc.Ploud.Library
             {
                 throw ToUnavailable(exception);
             }
+        }
+
+        private async Task<IReadOnlyList<Column>> GetChangedColumnsAsync<T>(T ploudObject) where T : IPloudObject, new()
+        {
+            T storedObject = await this.GetAsync<T>(ploudObject.Identifier) ?? throw new ArgumentException("Unknown object.", nameof(ploudObject));
+
+            return GetColumns(typeof(T))
+                .Where(column => !Equals(column.Property.GetValue(storedObject), column.Property.GetValue(ploudObject)))
+                .ToArray();
         }
 
         private Task ExecuteAsync(string sql, IPloudObject ploudObject, IReadOnlyList<Column> columns)

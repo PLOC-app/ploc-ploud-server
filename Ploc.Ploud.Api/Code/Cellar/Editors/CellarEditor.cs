@@ -80,8 +80,11 @@ namespace Ploc.Ploud.Api
             T ploudObject = await GetCurrentAsync(changes, operation);
             await this.ReadAsync(changes, operation.Fields, ploudObject, false);
             operation.Fields.RejectOthers();
-            await changes.UpdateAsync(ploudObject);
-            this.OnSaved(changes, ploudObject);
+
+            if (await changes.UpdateAsync(ploudObject))
+            {
+                this.OnSaved(changes, ploudObject);
+            }
         }
 
         private async Task DeleteAsync(CellarChanges changes, CellarWriteOperation operation)

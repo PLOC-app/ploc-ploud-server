@@ -100,7 +100,11 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.HandleAsync(async () =>
             {
                 CellarChangesModel changes = await write();
-                this.cellarChangeNotifier.Notify(this.Cellar, BearerToken.Read(this.Request));
+
+                if (!changes.IsEmpty)
+                {
+                    this.cellarChangeNotifier.Notify(this.Cellar, BearerToken.Read(this.Request));
+                }
 
                 return Json(changes, statusCode);
             });

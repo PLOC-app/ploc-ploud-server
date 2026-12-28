@@ -52,7 +52,7 @@ namespace Ploc.Ploud.Api
                     return document.RootElement.Clone();
                 }
             }
-            catch (JsonException)
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException)
             {
                 throw new CellarRequestException(CellarErrors.InvalidBody, null);
             }

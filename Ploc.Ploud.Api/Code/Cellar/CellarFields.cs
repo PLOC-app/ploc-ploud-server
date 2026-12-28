@@ -119,6 +119,16 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public void RequiredNumber(string name, double minValue, double maxValue, Action<double> set)
+        {
+            if (!this.values.TryGetValue(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
+            {
+                throw this.Invalid(name);
+            }
+
+            this.Number(name, minValue, maxValue, set);
+        }
+
         public void Boolean(string name, Action<bool> set)
         {
             if (this.TryTake(name, out JsonElement value))
@@ -172,24 +182,24 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        public void Range(string name, int minValue, int maxValue, Action<int, int> set)
+        public void Range(string name, int minValue, int maxValue, int currentFrom, int currentTo, Action<int, int> set)
         {
             this.Object(name, () => set(0, 0), range =>
             {
-                int from = 0;
-                int to = 0;
+                int from = currentFrom;
+                int to = currentTo;
                 range.Integer("from", minValue, maxValue, value => from = value);
                 range.Integer("to", minValue, maxValue, value => to = value);
                 set(from, from == 0 || to == 0 || from <= to ? to : throw this.Invalid(name));
             });
         }
 
-        public void Range(string name, double minValue, double maxValue, Action<double, double> set)
+        public void Range(string name, double minValue, double maxValue, double currentFrom, double currentTo, Action<double, double> set)
         {
             this.Object(name, () => set(0, 0), range =>
             {
-                double from = 0;
-                double to = 0;
+                double from = currentFrom;
+                double to = currentTo;
                 range.Number("from", minValue, maxValue, value => from = value);
                 range.Number("to", minValue, maxValue, value => to = value);
                 set(from, from == 0 || to == 0 || from <= to ? to : throw this.Invalid(name));

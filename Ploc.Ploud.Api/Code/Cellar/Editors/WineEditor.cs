@@ -31,10 +31,6 @@ namespace Ploc.Ploud.Api
 
         private const string AppellationField = "appellation";
 
-        private const string LatitudeField = "latitude";
-
-        private const string LongitudeField = "longitude";
-
         private const string WineColumn = "wine";
 
         private const string ParentColumn = "parent";
@@ -61,9 +57,9 @@ namespace Ploc.Ploud.Api
             fields.Integer("note", 1, MaxNote, value => wine.Note = value);
             fields.Number("estimatePrice", 0, MaxPrice, value => wine.EstimatePrice = (float)value);
             fields.Number("degree", 0, MaxDegree, value => wine.Degree = (float)value);
-            fields.Range("drinkPeriod", 1, MaxYear, (from, to) => (wine.DrinkPeriodFrom, wine.DrinkPeriodTo) = (from, to));
-            fields.Range("apogee", 1, MaxYear, (from, to) => (wine.ApogeePeriodFrom, wine.ApogeePeriodTo) = (from, to));
-            fields.Range("service", 0d, MaxTemperature, (from, to) => (wine.TemperatureFrom, wine.TemperatureTo) = ((float)from, (float)to));
+            fields.Range("drinkPeriod", 1, MaxYear, wine.DrinkPeriodFrom, wine.DrinkPeriodTo, (from, to) => (wine.DrinkPeriodFrom, wine.DrinkPeriodTo) = (from, to));
+            fields.Range("apogee", 1, MaxYear, wine.ApogeePeriodFrom, wine.ApogeePeriodTo, (from, to) => (wine.ApogeePeriodFrom, wine.ApogeePeriodTo) = (from, to));
+            fields.Range("service", 0d, MaxTemperature, wine.TemperatureFrom, wine.TemperatureTo, (from, to) => (wine.TemperatureFrom, wine.TemperatureTo) = ((float)from, (float)to));
             fields.Choices<Meals>("meals", CellarEnums.ParseMeal, values => wine.Meals = values.Aggregate(Meals.None, (meals, meal) => meals | meal));
             fields.Text("comments", MaxTextLength, value => wine.Comments = value);
             fields.Text("tags", MaxTextLength, value => wine.Tags = value);
@@ -145,18 +141,8 @@ namespace Ploc.Ploud.Api
 
         private static void ReadLocation(CellarFields fields, Wine wine)
         {
-            if (!fields.Contains(LatitudeField))
-            {
-                throw fields.Invalid(LatitudeField);
-            }
-
-            if (!fields.Contains(LongitudeField))
-            {
-                throw fields.Invalid(LongitudeField);
-            }
-
-            fields.Number(LatitudeField, -MaxLatitude, MaxLatitude, value => wine.Latitude = value);
-            fields.Number(LongitudeField, -MaxLongitude, MaxLongitude, value => wine.Longitude = value);
+            fields.RequiredNumber("latitude", -MaxLatitude, MaxLatitude, value => wine.Latitude = value);
+            fields.RequiredNumber("longitude", -MaxLongitude, MaxLongitude, value => wine.Longitude = value);
         }
     }
 }

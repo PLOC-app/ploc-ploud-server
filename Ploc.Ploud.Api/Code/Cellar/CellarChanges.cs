@@ -38,10 +38,11 @@ namespace Ploc.Ploud.Api
 
         public async Task<bool> IsIdentifierUsedAsync<T>(string identifier) where T : IPloudObject, new()
         {
-            IReadOnlyList<DeletedObject> deletedObjects = await this.writer.GetAllAsync<DeletedObject>(CellarWriteOperation.IdentifierField, new[] { identifier }, Array.Empty<CellarOrder>());
+            string[] identifiers = { identifier, identifier.ToLowerInvariant(), identifier.ToUpperInvariant() };
+            IReadOnlyList<DeletedObject> deletedObjects = await this.writer.GetAllAsync<DeletedObject>(CellarWriteOperation.IdentifierField, identifiers, Array.Empty<CellarOrder>());
 
             return deletedObjects.Any(deletedObject => deletedObject.Type == ObjectTypes[typeof(T)])
-                || await this.writer.GetAsync<T>(identifier) != null;
+                || (await this.writer.GetAllAsync<T>(identifiers)).Count > 0;
         }
 
         public long GetTimestamp<T>(T ploudObject) where T : IPloudObject
@@ -57,11 +58,17 @@ namespace Ploc.Ploud.Api
             return this.writer.InsertAsync(ploudObject);
         }
 
-        public Task UpdateAsync<T>(T ploudObject) where T : IPloudObject, new()
+        public async Task<bool> UpdateAsync<T>(T ploudObject) where T : IPloudObject, new()
         {
-            this.Sign(ploudObject);
+            if (!await this.writer.HasChangesAsync(ploudObject))
+            {
+                return false;
+            }
 
-            return this.writer.UpdateAsync(ploudObject);
+            this.Sign(ploudObject);
+            await this.writer.UpdateAsync(ploudObject);
+
+            return true;
         }
 
         public async Task DeleteAsync<T>(T ploudObject) where T : IPloudObject

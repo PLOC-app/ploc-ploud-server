@@ -410,7 +410,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `timestamp` is required: send back the one you read. If the object has changed since, the API answers `object_changed` and changes nothing. Read the object again before retrying.
-- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date` and `wine`.
+- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date` and `wine`. This also applies to `from` and `to` in `drinkPeriod`, `apogee` and `service`. `location` always needs both `latitude` and `longitude`.
 
 ### Delete
 
@@ -422,7 +422,7 @@ Deleting a wine is permanent. It also deletes its orders, its tasting notes and 
 
 ### Response
 
-The response holds every object changed or deleted, including the wine whose stock changed. `data` has the same format as when reading; it is shortened here. A creation answers with code 201.
+The response holds every object changed or deleted, including the wine whose stock changed. `data` has the same format as when reading; it is shortened here. A creation answers with code 201. If your values are already those of the object, nothing is saved: `saved` is empty and the `timestamp` does not change.
 
 ```json
 {
@@ -464,6 +464,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 ```
 
 - `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine` or `order`.
+- For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once.
 - An operation can use an object created earlier in the batch, if you chose its `id`.
 - At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:

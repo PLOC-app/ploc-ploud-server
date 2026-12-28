@@ -410,7 +410,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `timestamp` est obligatoire : renvoyez celui que vous avez lu. Si l'objet a changé depuis, l'API répond `object_changed` et ne modifie rien. Relisez alors l'objet avant de recommencer.
-- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date` et `wine`.
+- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date` et `wine`. C'est aussi vrai pour `from` et `to` dans `drinkPeriod`, `apogee` et `service`. `location` demande toujours `latitude` et `longitude`.
 
 ### Supprimer
 
@@ -422,7 +422,7 @@ La suppression d'un vin est définitive. Elle supprime aussi ses entrées et sor
 
 ### Réponse
 
-La réponse contient tous les objets modifiés ou supprimés, y compris le vin dont le stock a changé. `data` a le même format qu'en lecture ; il est abrégé ici. Une création répond avec le code 201.
+La réponse contient tous les objets modifiés ou supprimés, y compris le vin dont le stock a changé. `data` a le même format qu'en lecture ; il est abrégé ici. Une création répond avec le code 201. Si vos valeurs sont déjà celles de l'objet, rien n'est enregistré : `saved` est vide et le `timestamp` ne change pas.
 
 ```json
 {
@@ -464,6 +464,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 ```
 
 - `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine` ou `order`.
+- Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois.
 - Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`.
 - À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
