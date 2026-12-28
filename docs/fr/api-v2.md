@@ -1,6 +1,6 @@
 # API v2
 
-L'API v2 permet de lire une cave depuis un client web, un script ou un assistant. Elle est en **lecture seule** et renvoie du JSON.
+L'API v2 permet de lire et de modifier une cave depuis un client web, un script ou un assistant. Elle renvoie du JSON.
 
 Les exemples utilisent un serveur et un token fictifs :
 
@@ -18,7 +18,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 ```
 
 - Un token donne accès à une seule cave, celle de son compte.
-- Un token `read` ou `write` permet de lire.
+- Un token `read` ou `write` permet de lire. Il faut un token `write` pour [écrire](#écrire-dans-la-cave).
 
 | Route | Rôle |
 |---|---|
@@ -35,7 +35,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/{type}/{id}` | Un objet |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
-Les types s'écrivent toujours au pluriel et en minuscules :
+Dans l'adresse, les types s'écrivent toujours au pluriel et en minuscules :
 
 | Type | Contenu | Filtres | `q` | Ordre |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ curl -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=chateau margaux" "
 - **Référence :** `{ "id": "2584", "name": "France" }`. `name` vaut `null` si l'objet a été supprimé.
 - **Texte prédéfini :** une valeur inconnue du serveur donne `null`.
 
-Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
+Tous les objets ont `id`, `name`, `timeCreated`, `timeLastModified` et `timestamp`. `timestamp` est la version de l'objet : il change à chaque modification et sert à [écrire](#modifier).
 
 ### Vin
 
@@ -226,7 +226,8 @@ Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
       "currency": "EUR",
       "occasion": null,
       "vendor": { "id": "v1", "name": "Caviste" },
-      "comments": null
+      "comments": null,
+      "timestamp": 1714566600000
     }
   ],
   "tastingNotes": [
@@ -245,7 +246,8 @@ Tous les objets ont `id`, `name`, `timeCreated` et `timeLastModified`.
     { "id": "d1", "type": "image", "size": 48213, "width": 800, "height": 600, "timeCreated": "2024-05-01T12:30:00Z" }
   ],
   "timeCreated": "2024-05-01T12:30:00Z",
-  "timeLastModified": "2024-06-01T18:00:00Z"
+  "timeLastModified": "2024-06-01T18:00:00Z",
+  "timestamp": 1717264800000
 }
 ```
 
@@ -375,6 +377,107 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 | `bottle-formats` | `volume` en litres |
 | `countries`, `classifications`, `grapes` | Aucun |
 
+## Écrire dans la cave
+
+Il faut un token `write`. Pour l'instant, seuls les vins (`wines`) et les entrées et sorties de bouteilles (`orders`) peuvent être modifiés.
+
+| Route | Rôle |
+|---|---|
+| `POST /v2/cellar/{type}` | Crée un objet |
+| `PATCH /v2/cellar/{type}/{id}` | Modifie les champs envoyés |
+| `DELETE /v2/cellar/{type}/{id}` | Supprime un objet |
+| `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
+
+Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo.
+
+### Créer
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "name": "Château Exemple", "vintage": 2018, "appellation": "2719" }' \
+  "$PLOUD/v2/cellar/wines"
+```
+
+- `id` est facultatif : c'est un UUID, créé par le serveur si vous ne l'envoyez pas. Envoyez-le si vous voulez pouvoir réessayer sans risque : une seconde création avec le même `id` répond `identifier_used`.
+- L'identifiant d'un objet supprimé n'est pas réutilisable.
+
+### Modifier
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "timestamp": 1717264800000, "note": 92, "comments": null }' \
+  "$PLOUD/v2/cellar/wines/w1"
+```
+
+- `timestamp` est obligatoire : renvoyez celui que vous avez lu. Si l'objet a changé depuis, l'API répond `object_changed` et ne modifie rien. Relisez alors l'objet avant de recommencer.
+- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date` et `wine`.
+
+### Supprimer
+
+```bash
+curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?timestamp=1714566600000"
+```
+
+La suppression d'un vin est définitive. Elle supprime aussi ses entrées et sorties, ses notes de dégustation et ses documents. Ses emplacements restent dans les casiers, mais vides.
+
+### Réponse
+
+La réponse contient tous les objets modifiés ou supprimés, y compris le vin dont le stock a changé. `data` a le même format qu'en lecture ; il est abrégé ici. Une création répond avec le code 201.
+
+```json
+{
+  "saved": [
+    { "type": "order", "data": { "id": "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11", "consumptions": 1, "timestamp": 1717351200000 } },
+    { "type": "wine", "data": { "id": "w1", "bottles": 5, "timestamp": 1717351200000 } }
+  ],
+  "deleted": []
+}
+```
+
+### Champs
+
+Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit avec son seul identifiant : `"country": "2584"`.
+
+| Type | Champs modifiables |
+|---|---|
+| `wines` | `name` (obligatoire), `cuvee`, `vintage`, `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `grapes`, `inventoryMode`, `isFavorite`, `note`, `estimatePrice`, `degree`, `drinkPeriod`, `apogee`, `service`, `meals`, `comments`, `tags`, `reference`, `language`, `location` |
+| `orders` | `wine` (obligatoire, non modifiable ensuite), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
+
+- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes` ; 10 pour `language`.
+- **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
+- **Stock :** `bottles` ne s'écrit pas. Pour ajouter ou retirer des bouteilles, créez une entrée (`purchases`) ou une sortie (`consumptions`). Le serveur recalcule le stock : entrées moins sorties, sans descendre sous le nombre de bouteilles rangées dans les casiers.
+- **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée ou une sortie est datée du moment de sa création.
+- **Devise :** code ISO à 3 lettres majuscules.
+
+### Écrire en lot
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{
+    "operations": [
+      { "action": "update", "type": "wine", "id": "w1", "timestamp": 1717264800000, "data": { "note": 92 } },
+      { "action": "create", "type": "order", "data": { "wine": "w1", "consumptions": 1, "occasion": "enjoy" } },
+      { "action": "delete", "type": "order", "id": "o1", "timestamp": 1714566600000 }
+    ]
+  }' \
+  "$PLOUD/v2/cellar/batch"
+```
+
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine` ou `order`.
+- Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois.
+- Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`.
+- À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
+
+```json
+{ "status": "error", "error": "invalid_parameter", "parameter": "data.wine", "operation": 1 }
+```
+
+### Synchronisation
+
+PLOUD prévient PLOC 5 secondes après la dernière écriture, et au plus tard 30 secondes après la première. Les appareils se synchronisent alors. Si PLOC ne répond pas, l'écriture reste enregistrée et les appareils la reçoivent à leur prochaine synchronisation.
+
+Si un appareil a modifié le même objet hors connexion, sa version remplace celle de l'API lors de sa synchronisation.
+
 ## Traductions
 
 Les réponses de la cave contiennent des noms stables, comme `beurk` ou `redMeat`, quelle que soit la langue. Cette route donne les textes à afficher. Elle ne demande pas de token.
@@ -413,12 +516,14 @@ Les textes sont intégrés aux versions publiées de PLOUD. Si vous compilez PLO
 ```
 
 - `error` n'est présent que si le serveur peut préciser la cause.
-- `parameter` n'est présent que pour les erreurs 400. Il donne le nom du paramètre en cause.
+- `parameter` n'est présent que pour les erreurs 400. Il donne le nom du paramètre ou du champ en cause.
+- `operation` n'est présent que pour une erreur dans un [lot](#écrire-en-lot).
 
 | Code | `error` | Cause |
 |---|---|---|
 | 400 | `unknown_parameter` | Paramètre inconnu, ou non accepté par ce type |
-| 400 | `invalid_parameter` | Valeur refusée ou paramètre répété |
+| 400 | `invalid_parameter` | Valeur refusée, champ obligatoire absent ou paramètre répété |
+| 400 | `invalid_body` | Corps absent ou JSON incorrect |
 | 401 | | Token absent, expiré ou refusé |
 | 403 | | Droit insuffisant |
 | 404 | `unknown_type` | Type inconnu |
@@ -427,7 +532,12 @@ Les textes sont intégrés aux versions publiées de PLOUD. Si vous compilez PLO
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
 | 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
+| 405 | `type_not_writable` | Type en lecture seule |
 | 405 | | Méthode non acceptée |
+| 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
+| 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
+| 413 | `body_too_large` | Corps de plus de 1 Mo |
+| 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |
 
