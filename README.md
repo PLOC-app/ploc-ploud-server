@@ -15,6 +15,7 @@ Then read:
 
 - [Configuration](docs/en/configuration.md): keys, network and connecting PLOC
 - [Maintenance](docs/en/maintenance.md): backups, updates and troubleshooting
+- [API v2](docs/en/api-v2.md): read a cellar from a web client or a script
 
 ## Before you start
 

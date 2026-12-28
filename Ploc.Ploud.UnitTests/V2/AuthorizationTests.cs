@@ -45,11 +45,12 @@ namespace Ploc.Ploud.UnitTests.V2
             this.ploc = new FakePlocServer();
             await this.ploc.StartAsync();
 
+            Directory.CreateDirectory(this.directory);
             this.host = Program.CreateHostBuilder(Array.Empty<string>())
+                .UseContentRoot(this.directory)
                 .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string>
                 {
                     ["Ploud:PublicKey"] = PublicKey.ToString(),
-                    ["Ploud:Directory"] = this.directory,
                     ["Ploud:VerifySignature"] = "false"
                 }))
                 .ConfigureLogging(logging =>
@@ -190,14 +191,27 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task TranslationsNeverCheckTheToken()
+        {
+            this.ploc.Respond(FakePlocServer.AccessPath, 401);
+
+            HttpResponseMessage expected = await this.SendAsync(HttpMethod.Get, "v2/translations", null);
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Get, "v2/translations");
+
+            Assert.AreNotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.AreEqual(expected.StatusCode, response.StatusCode);
+            Assert.AreEqual(0, this.ploc.Count(FakePlocServer.AccessPath));
+        }
+
+        [TestMethod]
         public async Task ControllerReceivesAuthorizedCellar()
         {
             this.AcceptFor(PloudAccess.Read, TimeSpan.FromHours(1));
 
             JsonElement body = await this.ReadJsonAsync(await this.SendAsync(HttpMethod.Get, "v2/probe/read"));
 
-            Assert.AreEqual(Path.Combine(this.directory, "folder"), body.GetProperty("directory").GetString());
-            Assert.AreEqual(Path.Combine(this.directory, "folder", "cellar.co"), body.GetProperty("file").GetString());
+            Assert.AreEqual(Path.Combine(this.directory, "data", "folder"), body.GetProperty("directory").GetString());
+            Assert.AreEqual(Path.Combine(this.directory, "data", "folder", "cellar.co"), body.GetProperty("file").GetString());
         }
 
         [TestMethod]

@@ -1,14 +1,19 @@
+using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Net.Http.Headers;
 using System;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
 {
@@ -33,6 +38,13 @@ namespace Ploc.Ploud.Api
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<PloudAccessCache>();
             services.AddSingleton<IPloudAccessService, PloudAccessService>();
+            services.AddSingleton<ICellarService, CellarService>();
+            services.AddSingleton<ITranslationService>(new TranslationService());
+            services.AddSingleton<ITelemetryInitializer, PloudV2TelemetryInitializer>();
+            services.AddOptions<PloudSettings>().PostConfigure<IWebHostEnvironment>((ploudSettings, webHostEnvironment) =>
+            {
+                ploudSettings.Directory = Path.Combine(webHostEnvironment.ContentRootPath, Config.Folders.Data);
+            });
             services.AddHttpClient(PloudAccessService.HttpClientName, client =>
             {
                 client.BaseAddress = new Uri(Config.ApiUrl);
@@ -68,6 +80,15 @@ namespace Ploc.Ploud.Api
             return services;
         }
 
+        public static void UsePloudV2Errors(this IApplicationBuilder app)
+        {
+            app.UseWhen(context => context.Request.Path.StartsWithSegments(string.Concat("/", RoutePrefix)), v2 =>
+            {
+                v2.UseExceptionHandler(errors => errors.Run(WriteErrorAsync));
+                v2.UseStatusCodePages(context => WriteErrorAsync(context.HttpContext));
+            });
+        }
+
         public static void SecurePloudV2(this IEndpointConventionBuilder endpoints)
         {
             endpoints.Add(endpoint =>
@@ -79,11 +100,18 @@ namespace Ploc.Ploud.Api
 
                 endpoint.Metadata.Add(new EnableCorsAttribute(CorsPolicy));
 
-                if (!endpoint.Metadata.Any(metadata => metadata is PloudReadAttribute || metadata is PloudWriteAttribute))
+                if (!endpoint.Metadata.Any(metadata => metadata is PloudReadAttribute or PloudWriteAttribute or IAllowAnonymous))
                 {
                     endpoint.Metadata.Add(new AuthorizeAttribute(DenyPolicy));
                 }
             });
+        }
+
+        private static Task WriteErrorAsync(HttpContext context)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+
+            return context.Response.WriteAsJsonAsync(new { Status = Config.Error });
         }
 
         private static bool IsV2(string pattern)
