@@ -103,7 +103,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonElement summary = await this.GetAsync(string.Empty);
 
-            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "latestWines", "latestTastingNotes" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "latest" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual(
                 "{\"wines\":3,\"bottles\":7,\"tastingNotes\":2,\"racks\":2,\"rackItems\":4,\"orders\":3,\"documents\":4,\"vendors\":1,\"owners\":1,\"countries\":50,\"regions\":387,\"appellations\":2605,\"classifications\":24,\"colors\":8,\"grapes\":711,\"bottleFormats\":17}",
                 summary.GetProperty("counts").GetRawText());
@@ -712,6 +712,28 @@ namespace Ploc.Ploud.UnitTests.V2
                 {
                     wine.Vintage = i == 1 ? 0 : 2015 + i;
                     wine.TimeCreated = CellarFixture.Date.AddDays(i);
+
+                    if (i == 5)
+                    {
+                        wine.Country = CellarFixture.France;
+                        wine.Region = CellarFixture.Bordeaux;
+                        wine.Appellation = CellarFixture.Margaux;
+                        wine.Classification = "gone";
+                        wine.BottleFormat = "7585";
+                        wine.Color = "8019";
+                        wine.Grapes = "Merlot";
+                        wine.Bottles = 6;
+                    }
+                });
+                this.Save<Order>($"order{i}", null, order =>
+                {
+                    order.Wine = i == 5 ? "w1" : "gone";
+                    order.Purchases = i;
+                    order.UnitPrice = 14.5f;
+                    order.Currency = "EUR";
+                    order.Occasion = OccasionType.EphemeralCovid;
+                    order.Comments = "Cadeau";
+                    order.When = CellarFixture.Date.AddDays(10 + i);
                 });
                 this.Save<TastingNotes>($"note{i}", $"Note {i}", notes =>
                 {
@@ -719,19 +741,25 @@ namespace Ploc.Ploud.UnitTests.V2
                     notes.Vintage = 2010 + i;
                     notes.Note = 80 + i;
                     notes.When = CellarFixture.Date.AddDays(10 - i);
+                    notes.Mood = MoodType.SuperStar;
+                    notes.Red = 128;
+                    notes.Fields = CellarFixture.Fields;
                 });
             }
 
             this.Save<TastingNotes>("undated", "Sans date");
-            JsonElement summary = await this.GetAsync(string.Empty);
+            JsonElement latest = (await this.GetAsync(string.Empty)).GetProperty("latest");
 
-            CollectionAssert.AreEqual(new[] { "new5", "new4", "new3", "new2", "new1" }, Identifiers(summary, "latestWines"));
-            Assert.AreEqual("{\"id\":\"new5\",\"name\":\"Nouveau 5\",\"vintage\":2020,\"timeCreated\":\"2024-05-06T12:30:00Z\"}", summary.GetProperty("latestWines")[0].GetRawText());
-            Assert.AreEqual(JsonValueKind.Null, summary.GetProperty("latestWines")[4].GetProperty("vintage").ValueKind);
-            CollectionAssert.AreEqual(new[] { "note1", "note2", "note3", "note4", "note5" }, Identifiers(summary, "latestTastingNotes"));
-            Assert.AreEqual(
-                "{\"id\":\"note5\",\"name\":\"Note 5\",\"vintage\":2015,\"date\":\"2024-05-06T12:30:00Z\",\"note\":85,\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\"}}",
-                summary.GetProperty("latestTastingNotes")[4].GetRawText());
+            CollectionAssert.AreEqual(new[] { "wines", "orders", "tastingNotes" }, latest.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "new5", "new4", "new3", "new2", "new1" }, Identifiers(latest, "wines"));
+            CollectionAssert.AreEqual(new[] { "order5", "order4", "order3", "order2", "order1" }, Identifiers(latest, "orders"));
+            CollectionAssert.AreEqual(new[] { "note1", "note2", "note3", "note4", "note5" }, Identifiers(latest, "tastingNotes"));
+            Assert.AreEqual("{\"id\":\"new5\",\"name\":\"Nouveau 5\",\"vintage\":2020,\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":\"#997355\",\"ocValue\":\"misc\"},\"country\":{\"id\":\"2584\",\"name\":\"France\"},\"region\":{\"id\":\"2686\",\"name\":\"Bordeaux\"},\"appellation\":{\"id\":\"2719\",\"name\":\"Margaux\"},\"classification\":{\"id\":\"gone\",\"name\":null},\"bottleFormat\":{\"id\":\"7585\",\"name\":\"Bottle\"},\"grapes\":\"Merlot\",\"bottles\":6,\"timeCreated\":\"2024-05-06T12:30:00Z\"}", latest.GetProperty("wines")[0].GetRawText());
+            Assert.AreEqual(JsonValueKind.Null, latest.GetProperty("wines")[4].GetProperty("vintage").ValueKind);
+            Assert.AreEqual(JsonValueKind.Null, latest.GetProperty("wines")[4].GetProperty("color").ValueKind);
+            Assert.AreEqual("{\"id\":\"order5\",\"date\":\"2024-05-16T12:30:00Z\",\"purchases\":5,\"consumptions\":0,\"unitPrice\":14.5,\"amount\":72.5,\"currency\":\"EUR\",\"occasion\":\"ephemeralCovid\",\"comments\":\"Cadeau\",\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\",\"vintage\":2018,\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":\"#997355\",\"ocValue\":\"misc\"}}}", latest.GetProperty("orders")[0].GetRawText());
+            Assert.AreEqual("{\"id\":\"gone\",\"name\":null,\"vintage\":null,\"color\":null}", latest.GetProperty("orders")[1].GetProperty("wine").GetRawText());
+            Assert.AreEqual("{\"id\":\"note5\",\"name\":\"Note 5\",\"vintage\":2015,\"date\":\"2024-05-06T12:30:00Z\",\"note\":85,\"mood\":\"love\",\"color\":{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\",\"ocValue\":\"red\"},\"comments\":\"Très « élégant »\",\"place\":\"Chez Paul\",\"people\":\"Anne, Marc\",\"meals\":\"Agneau, Gratin\",\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\",\"vintage\":2018,\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":\"#997355\",\"ocValue\":\"misc\"}}}", latest.GetProperty("tastingNotes")[4].GetRawText());
         }
 
         [TestMethod]
@@ -739,13 +767,15 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             Execute(this.path, "delete from wine");
             Execute(this.path, "delete from tastingnotes");
+            Execute(this.path, "delete from io");
             JsonElement summary = await this.GetAsync(string.Empty);
             JsonElement counts = summary.GetProperty("counts");
 
             Assert.AreEqual(0, counts.GetProperty("wines").GetInt32());
             Assert.AreEqual(0, counts.GetProperty("bottles").GetInt32());
-            Assert.AreEqual(0, summary.GetProperty("latestWines").GetArrayLength());
-            Assert.AreEqual(0, summary.GetProperty("latestTastingNotes").GetArrayLength());
+            Assert.AreEqual(0, summary.GetProperty("latest").GetProperty("wines").GetArrayLength());
+            Assert.AreEqual(0, summary.GetProperty("latest").GetProperty("orders").GetArrayLength());
+            Assert.AreEqual(0, summary.GetProperty("latest").GetProperty("tastingNotes").GetArrayLength());
         }
 
         [TestMethod]

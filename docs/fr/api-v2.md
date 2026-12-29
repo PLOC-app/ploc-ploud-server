@@ -30,7 +30,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 
 | Route | Réponse |
 |---|---|
-| `GET /v2/cellar` | Résumé : nombre d'objets de chaque type, derniers vins et dernières dégustations |
+| `GET /v2/cellar` | Résumé : nombre d'objets de chaque type, derniers vins, dernières entrées et sorties de bouteilles, dernières dégustations |
 | `GET /v2/cellar/{type}` | Une page d'objets |
 | `GET /v2/cellar/{type}/{id}` | Un objet |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
@@ -84,19 +84,64 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "grapes": 711,
     "bottleFormats": 17
   },
-  "latestWines": [
-    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "timeCreated": "2024-05-01T12:30:00Z" }
-  ],
-  "latestTastingNotes": [
-    {
-      "id": "t1",
-      "name": "Première note",
-      "vintage": 2018,
-      "date": "2024-06-01T18:00:00Z",
-      "note": 92,
-      "wine": { "id": "w1", "name": "Château Exemple" }
-    }
-  ]
+  "latest": {
+    "wines": [
+      {
+        "id": "w1",
+        "name": "Château Exemple",
+        "vintage": 2018,
+        "color": { "id": "8024", "name": "Rouge", "hex": "#c9193a", "ocValue": "red" },
+        "country": { "id": "2584", "name": "France" },
+        "region": { "id": "2686", "name": "Bordeaux" },
+        "appellation": { "id": "2719", "name": "Margaux" },
+        "classification": null,
+        "bottleFormat": { "id": "7585", "name": "Bouteille" },
+        "grapes": "87% Cabernet sauvignon, 13% Merlot",
+        "bottles": 6,
+        "timeCreated": "2024-05-01T12:30:00Z"
+      }
+    ],
+    "orders": [
+      {
+        "id": "o1",
+        "date": "2024-05-01T12:30:00Z",
+        "purchases": 6,
+        "consumptions": 0,
+        "unitPrice": 14.5,
+        "amount": 87,
+        "currency": "EUR",
+        "occasion": null,
+        "comments": null,
+        "wine": {
+          "id": "w1",
+          "name": "Château Exemple",
+          "vintage": 2018,
+          "color": { "id": "8024", "name": "Rouge", "hex": "#c9193a", "ocValue": "red" }
+        }
+      }
+    ],
+    "tastingNotes": [
+      {
+        "id": "t1",
+        "name": "Première note",
+        "vintage": 2018,
+        "date": "2024-06-01T18:00:00Z",
+        "note": 92,
+        "mood": "happy",
+        "color": { "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" },
+        "comments": "Très élégant",
+        "place": "Chez Paul",
+        "people": "Anne, Marc",
+        "meals": "Agneau, Gratin",
+        "wine": {
+          "id": "w1",
+          "name": "Château Exemple",
+          "vintage": 2018,
+          "color": { "id": "8024", "name": "Rouge", "hex": "#c9193a", "ocValue": "red" }
+        }
+      }
+    ]
+  }
 }
 ```
 
@@ -104,8 +149,12 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 - `timeLastModified` : dernière modification de la cave sur le serveur. Si cette date n'a pas changé, inutile de tout relire.
 - `size` : taille du fichier de la cave sur le serveur, en octets.
 - `counts` : `wines` compte les fiches de vin, `bottles` additionne leurs bouteilles.
-- `latestWines` : les 5 dernières fiches de vin créées.
-- `latestTastingNotes` : les 5 dégustations les plus récentes, selon leur date. `vintage` est le millésime dégusté.
+- `latest` : les 5 derniers objets de chaque type, le plus récent d'abord. Pour tout lire, utilisez les routes de la cave.
+  - `wines` : les dernières fiches de vin créées.
+  - `orders` : les dernières entrées et sorties de bouteilles, selon leur date.
+  - `tastingNotes` : les dernières dégustations, selon leur date. `vintage` est le millésime dégusté et `color` la couleur observée. `people` est un champ privé : évitez de l'afficher publiquement.
+  - Le `wine` d'une commande ou d'une dégustation donne aussi le millésime et la couleur de la fiche. Si le vin a été supprimé, seul `id` est renseigné.
+  - Dans `latest`, la couleur d'un vin contient aussi `hex` et `ocValue`, la famille de couleur (`red`, `white`, `rose`, `champagne`, `misc` ou `sweet`).
 
 ## Pages
 

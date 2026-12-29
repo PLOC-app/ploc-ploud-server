@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Ploc.Ploud.Api
 {
@@ -8,6 +7,5 @@ namespace Ploc.Ploud.Api
         DateTime TimeLastModified,
         long Size,
         CellarCountsModel Counts,
-        IReadOnlyList<LatestWineModel> LatestWines,
-        IReadOnlyList<LatestTastingNotesModel> LatestTastingNotes);
+        LatestModel Latest);
 }

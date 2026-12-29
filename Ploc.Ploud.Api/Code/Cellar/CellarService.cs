@@ -10,8 +10,6 @@ namespace Ploc.Ploud.Api
 {
     public sealed class CellarService : ICellarService
     {
-        private const int LatestCount = 5;
-
         private const string CurrencyParameter = "ploc.currency";
 
         public Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query)
@@ -27,8 +25,7 @@ namespace Ploc.Ploud.Api
                     CellarValues.Seconds(file.LastWriteTimeUtc),
                     file.Length,
                     await GetCountsAsync(reader),
-                    await GetLatestWinesAsync(reader),
-                    await GetLatestTastingNotesAsync(reader));
+                    await CellarLatest.GetAsync(reader));
             });
         }
 
@@ -90,38 +87,6 @@ namespace Ploc.Ploud.Api
                 Grapes = await reader.CountAsync<Grapes>(),
                 BottleFormats = await reader.CountAsync<BottleFormat>()
             };
-        }
-
-        private static async Task<IReadOnlyList<LatestWineModel>> GetLatestWinesAsync(ICellarReader reader)
-        {
-            IReadOnlyList<Wine> wines = await GetLatestAsync<Wine>(reader, "tc");
-
-            return wines
-                .Select(wine => new LatestWineModel(wine.Identifier, CellarValues.Text(wine.Name), CellarValues.Number(wine.Vintage), CellarValues.Date(wine.TimeCreated)))
-                .ToList();
-        }
-
-        private static async Task<IReadOnlyList<LatestTastingNotesModel>> GetLatestTastingNotesAsync(ICellarReader reader)
-        {
-            IReadOnlyList<TastingNotes> tastingNotes = await GetLatestAsync<TastingNotes>(reader, "date");
-            IReadOnlyDictionary<string, string> wineNames = await reader.GetNamesAsync<Wine>(tastingNotes.Select(notes => notes.Wine));
-
-            return tastingNotes
-                .Select(notes => new LatestTastingNotesModel(
-                    notes.Identifier,
-                    CellarValues.Text(notes.Name),
-                    CellarValues.Number(notes.Vintage),
-                    CellarValues.Date(notes.When),
-                    CellarValues.Number(notes.Note),
-                    ReferenceModel.From(notes.Wine, wineNames)))
-                .ToList();
-        }
-
-        private static async Task<IReadOnlyList<T>> GetLatestAsync<T>(ICellarReader reader, string dateColumn) where T : IPloudObject, new()
-        {
-            IReadOnlyList<CellarEntry> entries = await reader.GetEntriesAsync<T>(Array.Empty<CellarCondition>(), new[] { new CellarOrder(dateColumn, true) }, Array.Empty<string>());
-
-            return await reader.GetAllAsync<T>(entries.Take(LatestCount).Select(entry => entry.Identifier));
         }
 
         private static async Task<T> ReadAsync<T>(SyncSettings cellar, Func<ICellarReader, Task<T>> read)
