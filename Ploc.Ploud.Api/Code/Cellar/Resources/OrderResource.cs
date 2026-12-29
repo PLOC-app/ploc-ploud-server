@@ -12,14 +12,16 @@ namespace Ploc.Ploud.Api
 
         public override string SingularName => "order";
 
-        public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
-        {
-            ["wine"] = CellarFilters.Identifier("wine")
-        };
+        public override StatsSource Stats => OrderStats.Source;
 
         public override IReadOnlyList<string> SearchColumns { get; } = Array.Empty<string>();
 
         protected override IReadOnlyList<CellarOrder> Orders { get; } = new[] { new CellarOrder("date", true) };
+
+        protected override async Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
+        {
+            return (await OrderStats.GetRowsAsync(reader, request)).Select(row => row.Order.Identifier).ToHashSet(StringComparer.Ordinal);
+        }
 
         protected override async Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<Order> orders, IReadOnlySet<string> includes)
         {

@@ -22,7 +22,7 @@ namespace Ploc.Ploud.Api
             this.words = words;
         }
 
-        public static IComparer<string> Comparer { get; } = StringComparer.Create(CultureInfo.InvariantCulture, Options);
+        public static StringComparer Comparer { get; } = StringComparer.Create(CultureInfo.InvariantCulture, Options);
 
         public static CellarSearch Parse(string value)
         {
@@ -40,7 +40,7 @@ namespace Ploc.Ploud.Api
             return this.words.All(word => CompareInfo.IndexOf(text, word, Options) >= 0);
         }
 
-        private static string Normalize(string value)
+        public static string Normalize(string value)
         {
             return value.Replace('\u2019', '\'');
         }

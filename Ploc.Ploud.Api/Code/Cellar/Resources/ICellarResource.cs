@@ -15,6 +15,8 @@ namespace Ploc.Ploud.Api
 
         IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; }
 
+        StatsSource Stats { get; }
+
         IReadOnlyList<string> SearchColumns { get; }
 
         IReadOnlySet<string> Includes { get; }

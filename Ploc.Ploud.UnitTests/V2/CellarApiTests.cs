@@ -103,7 +103,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonElement summary = await this.GetAsync(string.Empty);
 
-            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "latest" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "stats", "latest" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual(
                 "{\"wines\":3,\"bottles\":7,\"tastingNotes\":2,\"racks\":2,\"rackItems\":4,\"orders\":3,\"documents\":4,\"vendors\":1,\"owners\":1,\"countries\":50,\"regions\":387,\"appellations\":2605,\"classifications\":24,\"colors\":8,\"grapes\":711,\"bottleFormats\":17}",
                 summary.GetProperty("counts").GetRawText());

@@ -18,6 +18,8 @@ namespace Ploc.Ploud.Api
 
         public virtual IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>();
 
+        public virtual StatsSource Stats => null;
+
         public virtual IReadOnlyList<string> SearchColumns { get; } = new[] { NameColumn };
 
         public virtual IReadOnlySet<string> Includes { get; } = new HashSet<string>();
@@ -27,6 +29,12 @@ namespace Ploc.Ploud.Api
         public async Task<CellarPageModel> ListAsync(ICellarReader reader, CellarRequest request)
         {
             IReadOnlyList<CellarEntry> entries = await reader.GetEntriesAsync<T>(request.Conditions, this.Orders, this.SearchColumns);
+
+            if (request.Stats?.HasFilters == true)
+            {
+                IReadOnlySet<string> matches = await this.GetMatchesAsync(reader, request.Stats);
+                entries = entries.Where(entry => matches.Contains(entry.Identifier)).ToList();
+            }
 
             if (request.Search != null)
             {
@@ -65,6 +73,11 @@ namespace Ploc.Ploud.Api
         }
 
         protected abstract Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<T> ploudObjects, IReadOnlySet<string> includes);
+
+        protected virtual Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
+        {
+            throw new NotSupportedException();
+        }
 
         protected virtual async Task<object> MapDetailAsync(ICellarReader reader, T ploudObject)
         {

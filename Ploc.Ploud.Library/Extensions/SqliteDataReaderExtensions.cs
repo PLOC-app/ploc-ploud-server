@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Data.Common;
 using System.Data.SQLite;
 using System.Reflection;
@@ -42,88 +43,104 @@ namespace Ploc.Ploud.Library
                     continue;
                 }
                 
-                if (propertyInfo.PropertyType.IsEnum)
+                SetValue(obj, propertyInfo, dataStoreAttribute, rawValue, cryptoProvider);
+            }
+        }
+
+        public static void MapDataToObject(this DbDataReader dataReader, IPloudObject obj, ICryptoProvider cryptoProvider, IReadOnlyList<(PropertyInfo Property, DataStoreAttribute Attribute)> columns)
+        {
+            for (int i = 0; i < columns.Count; i++)
+            {
+                if (!dataReader.IsDBNull(i))
                 {
-                    propertyInfo.SetValue(obj, Convert.ToInt32(rawValue));
+                    SetValue(obj, columns[i].Property, columns[i].Attribute, dataReader.GetValue(i), cryptoProvider);
                 }
-                else if (propertyInfo.PropertyType == typeof(DateTime))
+            }
+        }
+
+        private static void SetValue(IPloudObject obj, PropertyInfo propertyInfo, DataStoreAttribute dataStoreAttribute, object rawValue, ICryptoProvider cryptoProvider)
+        {
+            if (propertyInfo.PropertyType.IsEnum)
+            {
+                propertyInfo.SetValue(obj, Convert.ToInt32(rawValue));
+            }
+            else if (propertyInfo.PropertyType == typeof(DateTime))
+            {
+                long longValue = Convert.ToInt64(rawValue);
+                propertyInfo.SetValue(obj, longValue.DateTimeValue());
+            }
+            else if (propertyInfo.PropertyType == typeof(Boolean))
+            {
+                int intValue = Convert.ToInt32(rawValue);
+                propertyInfo.SetValue(obj, intValue == 0 ? false : true);
+            }
+            else if (propertyInfo.PropertyType == typeof(Int16))
+            {
+                TryConvert(() =>
+                {
+                    Int16 shortValue = Convert.ToInt16(rawValue);
+                    propertyInfo.SetValue(obj, shortValue);
+
+                }, obj.GetType(), propertyInfo.Name, rawValue);
+            }
+            else if (propertyInfo.PropertyType == typeof(Int32))
+            {
+                TryConvert(() =>
                 {
                     long longValue = Convert.ToInt64(rawValue);
-                    propertyInfo.SetValue(obj, longValue.DateTimeValue());
-                }
-                else if (propertyInfo.PropertyType == typeof(Boolean))
-                {
-                    int intValue = Convert.ToInt32(rawValue);
-                    propertyInfo.SetValue(obj, intValue == 0 ? false : true);
-                }
-                else if (propertyInfo.PropertyType == typeof(Int16))
-                {
-                    TryConvert(() =>
+                    if (longValue >= Int32.MinValue && longValue <= Int32.MaxValue)
                     {
-                        Int16 shortValue = Convert.ToInt16(rawValue);
-                        propertyInfo.SetValue(obj, shortValue);
-
-                    }, typeOfT, propertyInfo.Name, rawValue);
-                }
-                else if (propertyInfo.PropertyType == typeof(Int32))
-                {
-                    TryConvert(() =>
-                    {
-                        long longValue = Convert.ToInt64(rawValue);
-                        if (longValue >= Int32.MinValue && longValue <= Int32.MaxValue)
-                        {
-                            Int32 intValue = (Int32)(longValue);
-                            propertyInfo.SetValue(obj, intValue);
-                        }
-                    }, typeOfT, propertyInfo.Name, rawValue);
-                }
-                else if (propertyInfo.PropertyType == typeof(Int64))
-                {
-                    TryConvert(() =>
-                    {
-                        Int64 longValue = Convert.ToInt64(rawValue);
-                        propertyInfo.SetValue(obj, longValue);
-
-                    }, typeOfT, propertyInfo.Name, rawValue);
-                }
-                else if (propertyInfo.PropertyType == typeof(Single))
-                {
-                    TryConvert(() =>
-                    {
-                        Single singleValue = Convert.ToSingle(rawValue);
-                        propertyInfo.SetValue(obj, singleValue);
-
-                    }, typeOfT, propertyInfo.Name, rawValue);
-                }
-                else if (propertyInfo.PropertyType == typeof(Double))
-                {
-                    TryConvert(() =>
-                    {
-                        double doubleValue = Convert.ToDouble(rawValue);
-                        propertyInfo.SetValue(obj, doubleValue);
-
-                    }, typeOfT, propertyInfo.Name, rawValue);
-                }
-                else if (propertyInfo.PropertyType == typeof(String))
-                {
-                    if (dataStoreAttribute.IsEncrypted)
-                    {
-                        propertyInfo.SetValue(obj, cryptoProvider.Decrypt(rawValue.ToString()));
+                        Int32 intValue = (Int32)(longValue);
+                        propertyInfo.SetValue(obj, intValue);
                     }
-                    else
-                    {
-                        propertyInfo.SetValue(obj, rawValue.ToString());
-                    }
-                }
-                else if (propertyInfo.PropertyType == typeof(byte[]))
+                }, obj.GetType(), propertyInfo.Name, rawValue);
+            }
+            else if (propertyInfo.PropertyType == typeof(Int64))
+            {
+                TryConvert(() =>
                 {
-                    propertyInfo.SetValue(obj, rawValue);
+                    Int64 longValue = Convert.ToInt64(rawValue);
+                    propertyInfo.SetValue(obj, longValue);
+
+                }, obj.GetType(), propertyInfo.Name, rawValue);
+            }
+            else if (propertyInfo.PropertyType == typeof(Single))
+            {
+                TryConvert(() =>
+                {
+                    Single singleValue = Convert.ToSingle(rawValue);
+                    propertyInfo.SetValue(obj, singleValue);
+
+                }, obj.GetType(), propertyInfo.Name, rawValue);
+            }
+            else if (propertyInfo.PropertyType == typeof(Double))
+            {
+                TryConvert(() =>
+                {
+                    double doubleValue = Convert.ToDouble(rawValue);
+                    propertyInfo.SetValue(obj, doubleValue);
+
+                }, obj.GetType(), propertyInfo.Name, rawValue);
+            }
+            else if (propertyInfo.PropertyType == typeof(String))
+            {
+                if (dataStoreAttribute.IsEncrypted)
+                {
+                    propertyInfo.SetValue(obj, cryptoProvider.Decrypt(rawValue.ToString()));
                 }
                 else
                 {
-                    Console.WriteLine("Not Implemented {0}", propertyInfo.PropertyType);
-                    throw new NotImplementedException();
+                    propertyInfo.SetValue(obj, rawValue.ToString());
                 }
+            }
+            else if (propertyInfo.PropertyType == typeof(byte[]))
+            {
+                propertyInfo.SetValue(obj, rawValue);
+            }
+            else
+            {
+                Console.WriteLine("Not Implemented {0}", propertyInfo.PropertyType);
+                throw new NotImplementedException();
             }
         }
 

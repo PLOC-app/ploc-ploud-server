@@ -23,9 +23,12 @@ namespace Ploc.Ploud.Api
 
         private readonly List<CellarCondition> conditions = new List<CellarCondition>();
 
-        private CellarRequest()
+        private CellarRequest(ICellarResource resource, TimeProvider timeProvider)
         {
+            this.Stats = resource.Stats == null ? null : new StatsRequest(resource.Stats, timeProvider);
         }
+
+        public StatsRequest Stats { get; }
 
         public int Page { get; private set; } = 1;
 
@@ -43,14 +46,16 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        public static CellarRequest Parse(ICellarResource resource, IQueryCollection query)
+        public static CellarRequest Parse(ICellarResource resource, IQueryCollection query, TimeProvider timeProvider)
         {
-            CellarRequest request = new CellarRequest();
+            CellarRequest request = new CellarRequest(resource, timeProvider);
 
             foreach (string name in query.Keys)
             {
                 request.Read(resource, name, query[name].Count == 1 ? query[name][0] : null);
             }
+
+            request.Stats?.Validate();
 
             return request;
         }
@@ -85,7 +90,7 @@ namespace Ploc.Ploud.Api
             {
                 this.conditions.Add((string.IsNullOrWhiteSpace(value) ? null : filter(value)) ?? throw Invalid(name));
             }
-            else
+            else if (this.Stats?.TryReadFilter(name, value) != true)
             {
                 throw new CellarRequestException(CellarErrors.UnknownParameter, name);
             }

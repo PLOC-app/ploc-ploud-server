@@ -33,17 +33,21 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar` | Résumé : nombre d'objets de chaque type, derniers vins, dernières entrées et sorties de bouteilles, dernières dégustations |
 | `GET /v2/cellar/{type}` | Une page d'objets |
 | `GET /v2/cellar/{type}/{id}` | Un objet |
+| `GET /v2/cellar/stats/wines` | [Statistiques](#statistiques) sur les vins et les bouteilles |
+| `GET /v2/cellar/stats/orders` | [Statistiques](#mouvements) sur les achats et les sorties |
+| `GET /v2/cellar/stats/racks` | [Statistiques](#casiers) sur le remplissage des casiers |
+| `GET /v2/cellar/stats/tasting-notes` | [Statistiques](#dégustations) sur les notes de dégustation |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
 Dans l'adresse, les types s'écrivent toujours au pluriel et en minuscules :
 
 | Type | Contenu | Filtres | `q` | Ordre |
 |---|---|---|---|---|
-| `wines` | Vins | `country`, `region`, `appellation`, `color`, `vintage`, `isFavorite`, `inStock` | Oui | Nom |
+| `wines` | Vins | `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `grape`, `meal`, `tag`, `inStock` | Oui | Nom |
 | `racks` | Casiers | | Oui | Nom |
-| `rack-items` | Emplacements des casiers | `rack`, `wine` | Non | Identifiant du casier, ligne, colonne |
-| `tasting-notes` | Notes de dégustation | `wine` | Oui | Date, la plus récente d'abord |
-| `orders` | Entrées et sorties de bouteilles | `wine` | Non | Date, la plus récente d'abord |
+| `rack-items` | Emplacements des casiers | Ceux des [casiers](#casiers) | Non | Identifiant du casier, ligne, colonne |
+| `tasting-notes` | Notes de dégustation | Ceux des [dégustations](#dégustations) | Oui | Date, la plus récente d'abord |
+| `orders` | Entrées et sorties de bouteilles | Ceux des [mouvements](#mouvements) | Non | Date, la plus récente d'abord |
 | `documents` | Photos et fichiers | `parent` | Oui | Nom |
 | `countries` | Pays | | Oui | Nom |
 | `regions` | Régions | `country` | Oui | Nom |
@@ -83,6 +87,78 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "colors": 8,
     "grapes": 711,
     "bottleFormats": 17
+  },
+  "stats": {
+    "timeZone": "UTC",
+    "wines": {
+      "count": 168,
+      "bottles": 763,
+      "unracked": 567,
+      "estimateValue": 19700,
+      "estimatedBottles": 610,
+      "phases": { "tooYoung": 210, "ready": 254, "apogee": 164, "past": 38, "none": 97 }
+    },
+    "racks": { "occupied": 196, "capacity": 240, "free": 44 },
+    "purchases": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "orders": 0, "bottles": 0, "spent": [] },
+      "lastMonth": {
+        "from": "2024-05-01",
+        "to": "2024-05-31",
+        "orders": 2,
+        "bottles": 12,
+        "spent": [{ "currency": "EUR", "amount": 240, "bottles": 12, "averageUnitPrice": 20 }]
+      },
+      "year": {
+        "from": "2024-01-01",
+        "to": "2024-06-15",
+        "orders": 9,
+        "bottles": 54,
+        "spent": [{ "currency": "EUR", "amount": 960, "bottles": 48, "averageUnitPrice": 20 }]
+      },
+      "last12Months": {
+        "from": "2023-06-16",
+        "to": "2024-06-15",
+        "orders": 26,
+        "bottles": 132,
+        "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averageUnitPrice": 20.67 }]
+      }
+    },
+    "consumptions": {
+      "month": {
+        "from": "2024-06-01",
+        "to": "2024-06-15",
+        "orders": 3,
+        "bottles": 4,
+        "occasions": [{ "occasion": "enjoy", "bottles": 3 }, { "occasion": null, "bottles": 1 }]
+      },
+      "lastMonth": {
+        "from": "2024-05-01",
+        "to": "2024-05-31",
+        "orders": 6,
+        "bottles": 9,
+        "occasions": [{ "occasion": "enjoy", "bottles": 5 }, { "occasion": "party", "bottles": 4 }]
+      },
+      "year": {
+        "from": "2024-01-01",
+        "to": "2024-06-15",
+        "orders": 31,
+        "bottles": 43,
+        "occasions": [{ "occasion": "enjoy", "bottles": 27 }, { "occasion": "gift", "bottles": 6 }, { "occasion": null, "bottles": 10 }]
+      },
+      "last12Months": {
+        "from": "2023-06-16",
+        "to": "2024-06-15",
+        "orders": 74,
+        "bottles": 105,
+        "occasions": [{ "occasion": "enjoy", "bottles": 71 }, { "occasion": "gift", "bottles": 12 }, { "occasion": null, "bottles": 22 }]
+      }
+    },
+    "tastingNotes": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "count": 1, "rated": 1, "averageNote": 92 },
+      "lastMonth": { "from": "2024-05-01", "to": "2024-05-31", "count": 3, "rated": 2, "averageNote": 85 },
+      "year": { "from": "2024-01-01", "to": "2024-06-15", "count": 14, "rated": 12, "averageNote": 87.25 },
+      "last12Months": { "from": "2023-06-16", "to": "2024-06-15", "count": 36, "rated": 31, "averageNote": 86.42 }
+    }
   },
   "latest": {
     "wines": [
@@ -149,6 +225,14 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 - `timeLastModified` : dernière modification de la cave sur le serveur. Si cette date n'a pas changé, inutile de tout relire.
 - `size` : taille du fichier de la cave sur le serveur, en octets.
 - `counts` : `wines` compte les fiches de vin, `bottles` additionne leurs bouteilles.
+- `stats` : les principaux chiffres de la cave. Pour les détailler, utilisez les routes de [statistiques](#statistiques).
+  - `wines` : seulement les vins qui ont au moins une bouteille. `count` compte ces vins, et `phases` leurs bouteilles par [phase de garde](#phase-de-garde). `none` : phase inconnue.
+  - `racks` : emplacements occupés, capacité et emplacements vides des [casiers](#casiers).
+  - `purchases` : entrées. `bottles` compte toutes les bouteilles entrées, y compris les corrections d'inventaire, et `spent` seulement celles dont le prix est renseigné, par devise.
+  - `consumptions` : sorties. `orders` compte les mouvements et `bottles` les bouteilles sorties, y compris les ventes (`sale`), les pertes (`beurk`) et les corrections d'inventaire (`inventory`) : `occasions` les répartit par [occasion](#commande). Un mouvement qui a des entrées et des sorties compte aussi dans `purchases`.
+  - `tastingNotes` : notes de dégustation de toutes les sources. `averageNote` est la moyenne des `rated` notes chiffrées, ou `null`.
+  - `month` et `year` : le mois et l'année en cours, jusqu'à aujourd'hui. `lastMonth` : le mois précédent, en entier. `last12Months` : les 12 derniers mois. `from` et `to` sont inclus, et peuvent être passés à `/v2/cellar/stats/orders` et `/v2/cellar/stats/tasting-notes`.
+  - Les jours suivent `UTC`. Pour un autre fuseau horaire, ajoutez par exemple `?timeZone=Europe/Paris`. C'est le seul paramètre accepté.
 - `latest` : les 5 derniers objets de chaque type, le plus récent d'abord. Pour tout lire, utilisez les routes de la cave.
   - `wines` : les dernières fiches de vin créées.
   - `orders` : les dernières entrées et sorties de bouteilles, selon leur date.
@@ -184,9 +268,12 @@ Les filtres se combinent entre eux et avec `q`. Tous doivent être respectés.
 
 | Filtre | Valeur |
 |---|---|
-| `country`, `region`, `appellation`, `color`, `rack`, `wine`, `parent` | Identifiant de l'objet |
+| `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `rack`, `wine`, `parent` | Identifiant de l'objet |
 | `vintage` | Année, de 1 à 9999 |
 | `isFavorite` | `true` ou `false` |
+| `phase` | [Phase de garde](#phase-de-garde) : `tooYoung`, `ready`, `apogee` ou `past` |
+| `grape`, `tag` | Nom du cépage ou du tag, sans tenir compte des accents ni des majuscules |
+| `meal` | Une valeur de [`meals`](#vin), par exemple `redMeat` |
 | `inStock` | `true` : au moins une bouteille ; `false` : aucune |
 
 Les vins rouges en stock d'une région, par exemple :
@@ -195,7 +282,20 @@ Les vins rouges en stock d'une région, par exemple :
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?region=2686&color=8024&inStock=true"
 ```
 
-Utilisez toujours l'identifiant, pas le nom. Pour le trouver, cherchez l'objet avec `q`. Un identifiant inconnu donne une liste vide.
+Pour la liste et les statistiques des vins, des emplacements, des dégustations et des mouvements :
+
+- Un filtre accepte plusieurs valeurs séparées par des virgules, sauf `inStock`, `direction`, `place` et `aroma` : `phase=ready,apogee` donne les vins qui sont dans l'une ou l'autre phase.
+- `none` donne les vins où le champ n'est pas renseigné, par exemple `region=none`. Il ne s'applique pas à `wine`, `isFavorite` et `inStock`. Un tag ou un nom qui s'écrit exactement `none` ne peut donc pas servir de filtre.
+- `phaseYear` calcule `phase` pour une autre année que l'année en cours. Il n'est accepté que pour les vins et les emplacements.
+- `timeZone` donne le fuseau horaire des dates et de l'année en cours, par exemple `Europe/Paris`. Valeur par défaut : `UTC`.
+
+Les routes de [statistiques](#statistiques) acceptent les mêmes filtres : pour afficher ce que compte un groupe, passez son `id` ou sa valeur à la liste. Les bouteilles sorties en mai 2026, par exemple :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders?direction=out&from=2026-05-01&to=2026-05-31&timeZone=Europe/Paris"
+```
+
+Pour les objets, utilisez toujours l'identifiant, pas le nom. Pour le trouver, cherchez l'objet avec `q`. Un identifiant inconnu donne une liste vide.
 
 ## Recherche
 
@@ -208,6 +308,263 @@ curl -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=chateau margaux" "
 - Les accents et les majuscules ne comptent pas.
 - Tous les mots doivent être présents, dans n'importe quel ordre.
 - Le texte doit contenir de 2 à 100 caractères.
+
+## Statistiques
+
+`GET /v2/cellar/stats/wines` compte les vins et les bouteilles, et peut les répartir en groupes.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=color&inStock=true&limit=1"
+```
+
+```json
+{
+  "groupBy": ["color"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "phaseYear": 2026,
+  "currency": "EUR",
+  "total": { "wines": 168, "bottles": 763, "unracked": 567, "estimateValue": 19700, "estimatedBottles": 610 },
+  "groupCount": 4,
+  "groups": [
+    {
+      "color": { "id": "8024", "name": "Rouge", "hex": "#c9193a", "ocValue": "red" },
+      "wines": 104,
+      "bottles": 512,
+      "unracked": 380,
+      "estimateValue": 14200,
+      "estimatedBottles": 430
+    }
+  ]
+}
+```
+
+| Mesure | Contenu |
+|---|---|
+| `wines` | Fiches de vin, y compris celles sans bouteille : ajoutez `inStock=true` pour les écarter |
+| `bottles` | Bouteilles en cave |
+| `unracked` | Bouteilles qui ne sont rangées dans aucun casier |
+| `estimateValue` | `estimatePrice` multiplié par les bouteilles, dans la devise `currency`. `null` si aucun prix n'est renseigné |
+| `estimatedBottles` | Bouteilles prises en compte dans `estimateValue` |
+
+| Paramètre | Effet |
+|---|---|
+| `groupBy` | Un ou deux axes séparés par une virgule, dont un seul parmi `grape`, `meal` et `tag`. Sans lui, seul `total` est rempli |
+| `sort` | Classe les groupes selon une mesure, de la plus grande à la plus petite |
+| `limit` | Nombre maximal de groupes. `groupCount` donne le nombre total |
+| `inStock`, `timeZone`, `phaseYear` | Comme les [filtres](#filtres) des vins |
+
+Axes : `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `grape`, `meal` et `tag`. Chaque axe est aussi un filtre, avec les mêmes valeurs que pour la liste des vins. Pour afficher les vins d'un groupe, passez donc son `id` ou sa valeur à `/v2/cellar/wines`.
+
+- Un axe à `null` regroupe les vins où il n'est pas renseigné. Si l'objet a été supprimé, seul `id` est renseigné.
+- La somme des groupes est égale à `total`, sauf si `overlapping` vaut `true`. Les groupes vides ne sont pas renvoyés.
+- `overlapping` vaut `true` avec `grape`, `meal` et `tag` : un vin qui a plusieurs cépages compte dans chacun d'eux, mais une seule fois dans `total`.
+- Si un axe est aussi utilisé comme filtre, seuls les groupes demandés sont renvoyés : `groupBy=tag&tag=garde` ne donne que `garde`.
+- `grape` et `tag` sont lus dans les textes `grapes` et `tags` du vin, séparés par des virgules. Les pourcentages des cépages sont ignorés. Si un nom est écrit de plusieurs façons, le groupe porte la plus fréquente.
+- Sans `sort`, les millésimes sont croissants, les phases vont de `tooYoung` à `past` et les autres axes sont classés par nombre de bouteilles. `null` est toujours en dernier.
+- `page`, `pageSize`, `q` et `include` ne sont pas acceptés.
+
+### Phase de garde
+
+`phase` compare les périodes du vin à l'année en cours, ou à `phaseYear`. Les limites viennent de `drinkPeriod` ou, à défaut, de `apogee`.
+
+| Phase | Année |
+|---|---|
+| `apogee` | Dans l'apogée, si son début et sa fin sont renseignés |
+| `tooYoung` | Avant la période |
+| `past` | Après la période |
+| `ready` | Dans la période, hors apogée |
+| `null` | Aucune période, ou périodes incohérentes |
+
+Les bouteilles qui seront à leur apogée en 2028, par région :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=region&phase=apogee&phaseYear=2028&inStock=true"
+```
+
+Les accords des vins à boire maintenant :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=meal&phase=ready,apogee&inStock=true"
+```
+
+### Mouvements
+
+`GET /v2/cellar/stats/orders` compte les achats, les sorties et les dépenses. `groupBy`, `sort` et `limit` fonctionnent comme pour les vins, et les filtres sont ceux de la liste `/v2/cellar/orders`.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=month&direction=in&from=2026-01-01&to=2026-12-31&timeZone=Europe/Paris"
+```
+
+```json
+{
+  "groupBy": ["month"],
+  "overlapping": false,
+  "timeZone": "Europe/Paris",
+  "total": {
+    "orders": 14,
+    "purchases": 66,
+    "consumptions": 0,
+    "spent": [{ "currency": "EUR", "amount": 1215.5, "bottles": 60, "averageUnitPrice": 20.26 }],
+    "lastDate": "2026-05-12T10:00:00Z"
+  },
+  "groupCount": 5,
+  "groups": [
+    {
+      "month": "2026-01",
+      "orders": 3,
+      "purchases": 18,
+      "consumptions": 0,
+      "spent": [{ "currency": "EUR", "amount": 342, "bottles": 18, "averageUnitPrice": 19 }],
+      "lastDate": "2026-01-24T09:30:00Z"
+    }
+  ]
+}
+```
+
+| Mesure | Contenu |
+|---|---|
+| `orders` | Mouvements enregistrés |
+| `purchases` | Bouteilles entrées |
+| `consumptions` | Bouteilles sorties |
+| `spent` | Montant des achats, une ligne par devise. `bottles` et `averageUnitPrice` ne tiennent compte que des achats dont le prix est renseigné |
+| `lastDate` | Date du dernier mouvement |
+
+| Paramètre | Effet |
+|---|---|
+| `from`, `to` | Premier et dernier jour inclus, au format `2026-01-31`. Si `from` est après `to`, `to` est refusé |
+| `direction` | `in` ne compte que les achats, `out` que les sorties |
+| `timeZone` | Fuseau horaire des jours, des mois et des années. `UTC` par défaut |
+
+Axes : ceux des vins, plus `year`, `month` (`2026-01`), `occasion` et `vendor`. Chaque axe est aussi un filtre.
+
+- Les montants de devises différentes ne sont jamais additionnés. `currency` vaut `null` si la devise n'est pas renseignée.
+- `spent` ne peut pas servir à `sort`.
+- Les mouvements sans date sont regroupés sous `null`. Avec `from` ou `to`, ils ne sont pas comptés.
+- `phase` est calculée pour l'année du mouvement : elle indique si le vin était prêt quand il a été bu. `phaseYear` n'est pas accepté.
+- Les axes du vin viennent de la fiche actuelle. Si elle a été supprimée, ils valent `null`, sauf `wine`.
+- Sans `sort`, les années et les mois sont croissants, et les autres axes sont classés par nombre de bouteilles entrées et sorties.
+
+Les sorties par occasion :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=occasion&direction=out"
+```
+
+### Casiers
+
+`GET /v2/cellar/stats/racks` compte les emplacements des casiers. `groupBy`, `sort` et `limit` fonctionnent comme pour les vins, et les filtres sont ceux de la liste `/v2/cellar/rack-items`.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack&sort=free&limit=1"
+```
+
+```json
+{
+  "groupBy": ["rack"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "phaseYear": 2026,
+  "total": { "wines": 92, "occupied": 196, "capacity": 240, "free": 44 },
+  "groupCount": 4,
+  "groups": [
+    { "rack": { "id": "r1", "name": "Mur" }, "wines": 31, "occupied": 52, "capacity": 72, "free": 20 }
+  ]
+}
+```
+
+| Mesure | Contenu |
+|---|---|
+| `wines` | Vins différents. Un vin rangé dans deux casiers compte dans chacun, mais une seule fois dans `total` |
+| `occupied` | Emplacements qui contiennent un vin |
+| `capacity` | Lignes multipliées par colonnes |
+| `free` | Emplacements vides |
+
+Axes : ceux des vins, plus `rack` et `rackItemTag`, les tags des emplacements. Chaque axe est aussi un filtre. `timeZone` et `phaseYear` sont acceptés, comme pour les vins.
+
+- `rackItemTag` lit les `tags` de l'emplacement, et `tag` ceux du vin. `rackItemTag` compte parmi les axes à plusieurs valeurs : il met `overlapping` à `true` et ne se croise pas avec `grape`, `meal` ou `tag`.
+- Avec `rackItemTag`, `capacity` et `free` ne comptent que les emplacements qui portent ce tag.
+- Un emplacement vide n'a pas de vin. Dès qu'un axe du vin est utilisé, comme axe ou comme filtre, seuls les emplacements occupés sont comptés, et `capacity` et `free` valent `null`.
+- Sans `sort`, les groupes sont classés par `occupied`. `sort=capacity` et `sort=free` sont refusés avec un axe du vin.
+- Un emplacement dont le vin a été supprimé est compté dans `occupied`.
+- Un emplacement compte pour une bouteille.
+- `occupied` plus `free` peut dépasser `capacity` si des emplacements sont hors du casier, par exemple après avoir réduit sa taille.
+
+Les tags des vins rangés dans un casier :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=tag&rack=r1"
+```
+
+Les tags d'emplacement de deux casiers :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,rackItemTag&rack=r1,r2"
+```
+
+### Dégustations
+
+`GET /v2/cellar/stats/tasting-notes` compte les notes de dégustation et calcule leur moyenne. `groupBy`, `sort` et `limit` fonctionnent comme pour les vins, `from`, `to` et `timeZone` comme pour les [mouvements](#mouvements). Les filtres sont ceux de la liste `/v2/cellar/tasting-notes`.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=region&source=me&sort=averageNote&limit=1"
+```
+
+```json
+{
+  "groupBy": ["region"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "total": { "tastingNotes": 58, "rated": 51, "averageNote": 86.27, "minNote": 62, "maxNote": 97, "lastDate": "2026-05-12T19:00:00Z" },
+  "groupCount": 9,
+  "groups": [
+    {
+      "region": { "id": "2686", "name": "Bordeaux" },
+      "tastingNotes": 14,
+      "rated": 12,
+      "averageNote": 90.5,
+      "minNote": 81,
+      "maxNote": 97,
+      "lastDate": "2026-04-02T19:30:00Z"
+    }
+  ]
+}
+```
+
+| Mesure | Contenu |
+|---|---|
+| `tastingNotes` | Notes de dégustation |
+| `rated` | Celles qui ont une note chiffrée |
+| `averageNote`, `minNote`, `maxNote` | Note moyenne, la plus basse et la plus haute. `null` si aucune n'est chiffrée |
+| `lastDate` | Date de la dernière dégustation |
+
+Axes : ceux des vins, plus `year`, `month`, `mood`, `source`, `template` et :
+
+| Axe | Contenu |
+|---|---|
+| `tastingNoteVintage` | Millésime dégusté. `vintage` est celui de la fiche du vin |
+| `place` | Lieu. Comme il peut contenir une virgule, son filtre n'accepte qu'une valeur |
+| `person` | Personnes présentes |
+| `tastingNoteMeal` | Plats, lus dans `meals`. `meal` est l'accord conseillé sur la fiche du vin |
+| `aroma` | Arômes de la fiche de dégustation. Son filtre n'accepte qu'une valeur |
+
+Chaque axe est aussi un filtre.
+
+- `person`, `tastingNoteMeal` et `aroma` ont plusieurs valeurs : ils mettent `overlapping` à `true` et ne se croisent ni entre eux, ni avec `grape`, `meal` ou `tag`.
+- `place`, `person`, `tastingNoteMeal` et `aroma` sont du texte libre. Les accents et les majuscules ne comptent pas.
+- `phase` est calculée pour l'année de la dégustation. `phaseYear` n'est pas accepté.
+- Les notes sans date sont regroupées sous `null`. Avec `from` ou `to`, elles ne sont pas comptées.
+- `template` vaut `null` pour les modèles personnalisés.
+- Sans `sort`, les années, les mois et `tastingNoteVintage` sont croissants, et les autres axes sont classés par nombre de notes.
+- `averageNote` mélange toutes les sources. Pour vos propres notes, ajoutez `source=me`.
+
+> `person` donne des noms de personnes, que PLOC considère comme privés : évitez de les afficher publiquement. Un filtre comme `person=Anne` ou `place=Chez Paul` fait partie de l'adresse, qui peut être enregistrée dans les journaux de votre serveur ou de votre proxy.
+
+Avec qui vous dégustez le plus :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=person&source=me"
+```
 
 ## Format des réponses
 

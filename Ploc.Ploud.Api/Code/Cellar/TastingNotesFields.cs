@@ -83,7 +83,7 @@ namespace Ploc.Ploud.Api
 
         private static string GetText(JsonElement field)
         {
-            return CellarValues.Text(string.Join(", ", GetItems(field, ValuesProperty).Select(GetValue).Where(value => !string.IsNullOrWhiteSpace(value))));
+            return CellarValues.Text(string.Join(CellarValues.ListSeparator + " ", GetItems(field, ValuesProperty).Select(GetValue).Where(value => !string.IsNullOrWhiteSpace(value))));
         }
 
         private static TastingNotesSheetModel GetSheet(IReadOnlyList<JsonElement> fields)
