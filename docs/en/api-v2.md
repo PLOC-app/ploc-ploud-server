@@ -557,7 +557,19 @@ curl "$PLOUD/v2/translations?language=en"
 | `tastingNotes.{field}.{value}` | Values of the tasting sheet, for example `tastingNotes.mouth.sugar.dry` |
 | Other keys | PLOC keys, unchanged, for example `tslimpidity` for the "Limpidity" title |
 
-The texts are built into the published versions of PLOUD. If you build PLOUD yourself, they are missing and the route answers `translations_not_found`.
+The texts are built into the published versions of PLOUD. If you build PLOUD yourself, download them before each build, from the project folder. Without them, the route answers `translations_not_found`.
+
+```bash
+dotnet run scripts/sync-translations.cs
+```
+
+With Docker, without the .NET SDK:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet run scripts/sync-translations.cs
+```
+
+Then build PLOUD again. If the download fails or is incomplete, the texts already present are kept.
 
 ## Errors
 
