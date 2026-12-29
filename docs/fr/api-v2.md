@@ -557,7 +557,23 @@ curl "$PLOUD/v2/translations?language=fr"
 | `tastingNotes.{champ}.{valeur}` | Valeurs de la fiche de dégustation, par exemple `tastingNotes.mouth.sugar.dry` |
 | Autres clés | Clés de PLOC, inchangées, par exemple `tslimpidity` pour le titre « Limpidité » |
 
-Les textes sont intégrés aux versions publiées de PLOUD. Si vous compilez PLOUD vous-même, ils sont absents et la route répond `translations_not_found`.
+### Télécharger les textes
+
+Les textes sont intégrés aux versions publiées de PLOUD. Si vous compilez PLOUD vous-même, téléchargez-les avant chaque compilation, à la racine de ce dépôt. Sans eux, la route répond `translations_not_found`.
+
+```bash
+dotnet run scripts/sync-translations.cs
+```
+
+Avec Docker sous Linux ou sur un Mac, sans le SDK .NET :
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet run scripts/sync-translations.cs
+```
+
+Recompilez ensuite PLOUD. Si le téléchargement échoue ou est incomplet, les textes déjà présents sont conservés.
+
+Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docker`.
 
 ## Erreurs
 

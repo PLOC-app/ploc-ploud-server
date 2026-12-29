@@ -17,6 +17,8 @@ Run the commands for the server in **Windows PowerShell, as administrator**.
 
 On a computer with the .NET 10 SDK, from the root of this repository:
 
+First, [download the texts](api-v2.md#download-the-texts) if you use the API v2 translations.
+
 ```powershell
 dotnet publish Ploc.Ploud.Api/Ploc.Ploud.Api.csproj -c Release -r win-x64 --self-contained false -o publish
 ```

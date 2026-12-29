@@ -37,6 +37,8 @@ Laissez les clés telles quelles pour l'instant : vous les ajouterez à l'[étap
 
 ## 3. Démarrer PLOUD
 
+Au préalable, [téléchargez les textes](api-v2.md#télécharger-les-textes) si vous utilisez les traductions de l'API v2.
+
 ```bash
 docker compose up -d --build
 ```
@@ -108,7 +110,7 @@ Deux volumes Docker conservent vos données quand le conteneur est mis à jour o
 Container Manager n'est disponible que sur certains modèles. Vérifiez qu'il apparaît dans le **Centre de paquets** du vôtre.
 
 1. Installez **Container Manager**.
-2. Copiez ce dépôt sur le NAS, par exemple dans `/volume1/docker/ploud`, avec un fichier `.env` copié depuis `.env.example`. Dans File Station, les fichiers dont le nom commence par un point peuvent être masqués.
+2. Copiez ce dépôt sur le NAS, par exemple dans `/volume1/docker/ploud`, avec un fichier `.env` copié depuis `.env.example`. Dans File Station, les fichiers dont le nom commence par un point peuvent être masqués. Puis [téléchargez les textes](api-v2.md#télécharger-les-textes) si vous utilisez les traductions de l'API v2.
 3. Dans **Container Manager > Projet**, créez un projet nommé `ploud`, choisissez ce dossier et utilisez le fichier `docker-compose.yml` existant. Construisez-le et démarrez-le.
 4. Dans **Panneau de configuration > Portail de connexion > Avancé > Proxy inversé**, créez une règle :
 

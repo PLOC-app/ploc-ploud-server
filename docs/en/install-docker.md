@@ -37,6 +37,8 @@ Leave the keys as they are for now: you will add them in [step 6](#6-add-your-ke
 
 ## 3. Start PLOUD
 
+First, [download the texts](api-v2.md#download-the-texts) if you use the API v2 translations.
+
 ```bash
 docker compose up -d --build
 ```
@@ -108,7 +110,7 @@ Two Docker volumes keep your data when the container is updated or recreated:
 Container Manager is only available on some models. Check that it appears in **Package Center** on yours.
 
 1. Install **Container Manager**.
-2. Copy this repository to the NAS, for example to `/volume1/docker/ploud`, with a `.env` file copied from `.env.example`. In File Station, files starting with a dot may be hidden.
+2. Copy this repository to the NAS, for example to `/volume1/docker/ploud`, with a `.env` file copied from `.env.example`. In File Station, files starting with a dot may be hidden. Then [download the texts](api-v2.md#download-the-texts) if you use the API v2 translations.
 3. In **Container Manager > Project**, create a project named `ploud`, choose that folder and use the existing `docker-compose.yml`. Build and start it.
 4. In **Control Panel > Login Portal > Advanced > Reverse Proxy**, create a rule:
 

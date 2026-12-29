@@ -68,6 +68,8 @@ Sur un NAS Synology, lancez ces commandes en SSH, depuis le dossier du projet, a
 
 [Installez PLOUD](install-docker.md) jusqu'à l'étape 2 sur la nouvelle machine. Placez votre fichier `.env` et le dossier `backup` dans le dossier du dépôt. **Avant toute synchronisation**, lancez :
 
+Au préalable, [téléchargez les textes](api-v2.md#télécharger-les-textes) si vous utilisez les traductions de l'API v2.
+
 ```bash
 docker compose up -d --build --no-start
 ```
@@ -113,13 +115,15 @@ Start-WebAppPool ploud
 git pull
 ```
 
+Puis [téléchargez les textes](api-v2.md#télécharger-les-textes) si vous utilisez les traductions de l'API v2.
+
 ```bash
 docker compose build --pull && docker compose up -d
 ```
 
 **Synology**
 
-1. Téléchargez le nouveau ZIP depuis GitHub et remplacez les fichiers du projet. Gardez votre fichier `.env`.
+1. Téléchargez le nouveau ZIP depuis GitHub et remplacez les fichiers du projet. Gardez votre fichier `.env`. Puis [téléchargez les textes](api-v2.md#télécharger-les-textes) si vous utilisez les traductions de l'API v2.
 2. Dans **Container Manager > Projet**, arrêtez, construisez et démarrez le projet. N'utilisez ni **Nettoyer** ni **Supprimer**.
 
 Après la mise à jour, ouvrez `/v1/status`, puis synchronisez un appareil.
