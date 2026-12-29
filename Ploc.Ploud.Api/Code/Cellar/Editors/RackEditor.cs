@@ -102,7 +102,7 @@ namespace Ploc.Ploud.Api
         protected override async Task OnDeletingAsync(CellarChanges changes, Rack rack)
         {
             await RackItemEditor.DeleteAllAsync(changes, await RackItemEditor.GetAllAsync(changes, rack));
-            await DeleteDocumentsAsync(changes, new[] { rack.Identifier });
+            await DeleteDocumentsAsync<Rack>(changes, new[] { rack.Identifier });
         }
 
         protected override Task ReadAsync(CellarChanges changes, CellarFields fields, Rack rack, bool isNew)

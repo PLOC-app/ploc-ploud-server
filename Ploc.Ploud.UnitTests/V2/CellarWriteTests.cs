@@ -153,6 +153,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         [DataRow("wines/w1", "{}")]
         [DataRow("wines/w1", "{ \"note\": 95, \"degree\": 13.5, \"country\": \"2584\", \"meals\": [\"cheese\", \"redMeat\"] }")]
+        [DataRow("vendors/vendor", "{ \"name\": \"Caviste\", \"phone\": \"0102030405\", \"email\": null }")]
+        [DataRow("owners/owner", "{ \"country\": \"2584\", \"city\": \"Margaux\", \"location\": null }")]
         [DataRow("orders/o1", "{ \"purchases\": 6, \"unitPrice\": 14.5, \"date\": \"2024-05-01T12:30:00Z\" }")]
         public async Task UpdateWithoutChangeWritesNothing(string query, string data)
         {
@@ -453,6 +455,12 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "rack-items")]
         [DataRow("DELETE", "rack-items/ri4")]
         [DataRow("POST", "racks/rack-a/duplicate")]
+        [DataRow("POST", "vendors")]
+        [DataRow("PATCH", "vendors/vendor")]
+        [DataRow("DELETE", "vendors/vendor")]
+        [DataRow("POST", "owners")]
+        [DataRow("PATCH", "owners/owner")]
+        [DataRow("DELETE", "owners/owner")]
         [DataRow("POST", "batch")]
         [DataRow("POST", "optimize")]
         public async Task WriteTokenIsRequired(string method, string query)
@@ -1785,6 +1793,303 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("vendors", "vendor")]
+        [DataRow("owners", "owner")]
+        public async Task EveryContactFieldIsWritable(string type, string singular)
+        {
+            const string Fields = """
+                {
+                  "id": "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11", "name": "L'été ; \"test\"", "country": "2584", "website": "https://example.com",
+                  "contact": "Anne Exemple", "email": "anne@example.com", "phone": "0102030405", "mobilePhone": "0607080910", "fax": "0102030406",
+                  "address1": "1 rue Exemple", "address2": "Bâtiment B", "postalCode": "33000", "city": "Bordeaux",
+                  "location": { "latitude": 45.1, "longitude": -0.5 }, "comments": "Ligne 1\nLigne 2"
+                }
+                """;
+            JsonElement body = JsonElement.Parse(Fields);
+            JsonElement saved = Saved(await this.WriteAsync(HttpMethod.Post, type, body, HttpStatusCode.Created), singular);
+            JsonElement contact = await this.GetAsync(string.Concat(type, "/", NewIdentifier));
+
+            foreach (JsonProperty expected in body.EnumerateObject())
+            {
+                JsonElement actual = contact.GetProperty(expected.Name);
+                Assert.AreEqual(JsonSerializer.Serialize(expected.Value), JsonSerializer.Serialize(expected.Name == "country" ? actual.GetProperty("id") : actual), expected.Name);
+            }
+
+            Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeMilliseconds(), contact.GetProperty("timestamp").GetInt64());
+            Assert.AreEqual(contact.GetProperty("timestamp").GetInt64(), saved.GetProperty("timestamp").GetInt64());
+
+            Dictionary<string, object> row = this.Row(singular, NewIdentifier);
+            Assert.AreEqual("ploud-v2", row["sid"]);
+            Assert.AreEqual("0102030405", row["phone"]);
+
+            foreach (string column in new[] { "contact", "email", "city", "country", "comments" })
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(row[column] as string), column);
+                Assert.IsFalse(Fields.Contains((string)row[column]), column);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("vendors")]
+        [DataRow("owners")]
+        public async Task ContactOnlyNeedsAName(string type)
+        {
+            await this.WriteAsync(HttpMethod.Post, type, new { id = NewIdentifier, name = "Seul" }, HttpStatusCode.Created);
+            JsonElement contact = await this.GetAsync(string.Concat(type, "/", NewIdentifier));
+
+            Assert.AreEqual("Seul", contact.GetProperty("name").GetString());
+
+            foreach (string name in new[] { "country", "website", "contact", "email", "phone", "mobilePhone", "fax", "address1", "address2", "postalCode", "city", "location", "comments" })
+            {
+                Assert.AreEqual(JsonValueKind.Null, contact.GetProperty(name).ValueKind, name);
+            }
+
+            await this.AssertFailsAsync(HttpMethod.Post, type, "{ \"email\": \"a@example.com\" }", HttpStatusCode.BadRequest, "invalid_parameter", "name");
+            await this.AssertFailsAsync(HttpMethod.Post, type, "{ \"id\": \"x\", \"name\": \"a\" }", HttpStatusCode.BadRequest, "invalid_parameter", "id");
+        }
+
+        [TestMethod]
+        public async Task ContactUpdateOnlyChangesSentFields()
+        {
+            Dictionary<string, object> before = this.Row("owner", "owner");
+            this.time.Advance(TimeSpan.FromSeconds(5));
+            JsonElement changes = await this.UpdateAsync("owners", "owner", "\"name\": \"Nouveau\", \"email\": null, \"phone\": \"0102030405\"");
+            Dictionary<string, object> after = this.Row("owner", "owner");
+
+            CollectionAssert.AreEquivalent(new[] { "name", "email", "phone", "tp", "tm", "sid" }, before.Keys.Where(name => !Equals(before[name], after[name])).ToArray());
+            Assert.AreEqual("Nouveau", Saved(changes, "owner").GetProperty("name").GetString());
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.IsNull(this.Load<Owner>("owner").Email);
+            Assert.AreEqual("Jean Exemple", this.Load<Owner>("owner").ContactName);
+            Assert.AreEqual("Nouveau", (await this.GetAsync("wines/w1")).GetProperty("owner").GetProperty("name").GetString());
+        }
+
+        [TestMethod]
+        [DataRow("vendors", "vendor")]
+        [DataRow("owners", "owner")]
+        public async Task NullClearsOptionalContactFields(string type, string identifier)
+        {
+            string[] names = { "country", "website", "contact", "email", "phone", "mobilePhone", "fax", "address1", "address2", "postalCode", "city", "comments" };
+            await this.UpdateAsync(type, identifier, string.Concat(string.Join(", ", names.Select(name => $"\"{name}\": \"{(name == "country" ? CellarFixture.France : "x")}\"")), ", \"location\": { \"latitude\": 1, \"longitude\": 2 }"));
+            JsonElement filled = await this.GetAsync(string.Concat(type, "/", identifier));
+            await this.UpdateAsync(type, identifier, string.Join(", ", names.Append("location").Select(name => $"\"{name}\": null")));
+            JsonElement cleared = await this.GetAsync(string.Concat(type, "/", identifier));
+
+            foreach (string name in names.Append("location"))
+            {
+                Assert.AreNotEqual(JsonValueKind.Null, filled.GetProperty(name).ValueKind, name);
+                Assert.AreEqual(JsonValueKind.Null, cleared.GetProperty(name).ValueKind, name);
+            }
+        }
+
+        [TestMethod]
+        public async Task ContactKeepsAnUnknownCountry()
+        {
+            this.Save<Vendor>("legacy", "Ancien", vendor => vendor.Country = "gone");
+            await this.UpdateAsync("vendors", "legacy", "\"city\": \"Bordeaux\"");
+
+            Assert.AreEqual("gone", this.Load<Vendor>("legacy").Country);
+            Assert.AreEqual("Bordeaux", this.Load<Vendor>("legacy").City);
+        }
+
+        [TestMethod]
+        [DataRow("\"name\": null", "invalid_parameter", "name")]
+        [DataRow("\"name\": \"  \"", "invalid_parameter", "name")]
+        [DataRow("\"country\": \"unknown\"", "invalid_parameter", "country")]
+        [DataRow("\"country\": { \"id\": \"2584\" }", "invalid_parameter", "country")]
+        [DataRow("\"phone\": 102030405", "invalid_parameter", "phone")]
+        [DataRow("\"email\": \"a\\u0000b\"", "invalid_parameter", "email")]
+        [DataRow("\"location\": { \"latitude\": 45 }", "invalid_parameter", "location.longitude")]
+        [DataRow("\"location\": { \"latitude\": 91, \"longitude\": 0 }", "invalid_parameter", "location.latitude")]
+        [DataRow("\"location\": { \"latitude\": 0, \"longitude\": -181 }", "invalid_parameter", "location.longitude")]
+        [DataRow("\"location\": { \"latitude\": 1, \"longitude\": 1, \"altitude\": 1 }", "unknown_parameter", "location.altitude")]
+        [DataRow("\"mobile\": \"0607080910\"", "unknown_parameter", "mobile")]
+        [DataRow("\"id\": \"x\"", "unknown_parameter", "id")]
+        [DataRow("\"timeCreated\": \"2024-01-01T00:00:00Z\"", "unknown_parameter", "timeCreated")]
+        public async Task InvalidContactFieldsAreRejected(string fields, string error, string parameter)
+        {
+            await this.AssertUpdateFailsAsync("vendors", "vendor", fields, HttpStatusCode.BadRequest, error, parameter);
+            await this.AssertUpdateFailsAsync("owners", "owner", fields, HttpStatusCode.BadRequest, error, parameter);
+        }
+
+        [TestMethod]
+        [DataRow("name", 255)]
+        [DataRow("website", 255)]
+        [DataRow("contact", 255)]
+        [DataRow("email", 255)]
+        [DataRow("phone", 255)]
+        [DataRow("mobilePhone", 255)]
+        [DataRow("fax", 255)]
+        [DataRow("address1", 255)]
+        [DataRow("address2", 255)]
+        [DataRow("postalCode", 255)]
+        [DataRow("city", 255)]
+        [DataRow("comments", 10000)]
+        public async Task ContactTextLengthIsLimited(string name, int maxLength)
+        {
+            await this.AssertUpdateFailsAsync("vendors", "vendor", $"\"{name}\": \"{new string('a', maxLength + 1)}\"", HttpStatusCode.BadRequest, "invalid_parameter", name);
+            await this.UpdateAsync("vendors", "vendor", $"\"{name}\": \"{new string('a', maxLength)}\"");
+
+            Assert.AreEqual(maxLength, (await this.GetAsync("vendors/vendor")).GetProperty(name).GetString().Length);
+        }
+
+        [TestMethod]
+        public async Task DeletedVendorLeavesItsOrders()
+        {
+            this.Save<Document>("card", "Carte", document => document.Parent = "vendor");
+            this.Save<Vendor>("other-vendor", "Autre");
+            this.Save<Order>("o4", null, order => (order.Wine, order.Vendor) = ("w2", "other-vendor"));
+            JsonElement changes = await this.DeleteAsync("vendors", "vendor");
+
+            CollectionAssert.AreEquivalent(new[] { "vendor/vendor", "document/card" }, Deleted(changes));
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("o1", Saved(changes, "order").GetProperty("id").GetString());
+            Assert.AreEqual(JsonValueKind.Null, Saved(changes, "order").GetProperty("vendor").ValueKind);
+            Assert.IsNull(this.Load<Vendor>("vendor"));
+            Assert.IsNull(this.Load<Order>("o1").Vendor);
+            Assert.AreEqual(6, this.Load<Order>("o1").Purchases);
+            Assert.AreEqual("other-vendor", this.Load<Order>("o4").Vendor);
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task DeletedOwnerLeavesItsWines()
+        {
+            this.Save<Document>("card", "Carte", document => document.Parent = "owner");
+            this.Save<Owner>("other-owner", "Autre");
+            this.Save<Wine>("w4", "Autre", wine => wine.Owner = "other-owner");
+            JsonElement changes = await this.DeleteAsync("owners", "owner");
+
+            CollectionAssert.AreEquivalent(new[] { "owner/owner", "document/card" }, Deleted(changes));
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("w1", Saved(changes, "wine").GetProperty("id").GetString());
+            Assert.AreEqual(JsonValueKind.Null, Saved(changes, "wine").GetProperty("owner").ValueKind);
+            Assert.IsNull(this.Load<Owner>("owner"));
+            Assert.IsNull(this.Load<Wine>("w1").Owner);
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+            Assert.AreEqual("other-owner", this.Load<Wine>("w4").Owner);
+        }
+
+        [TestMethod]
+        [DataRow("vendors", "vendor")]
+        [DataRow("owners", "owner")]
+        public async Task FailedContactDeletionIsRolledBack(string type, string identifier)
+        {
+            this.Save<Document>("card", "Carte", document => document.Parent = identifier);
+            Execute(this.path, $"create trigger refuse before delete on {identifier} begin select raise(abort, 'refused'); end");
+            string query = string.Concat(type, "/", identifier);
+
+            await this.AssertFailsAsync(HttpMethod.Delete, $"{query}?timestamp={await this.GetTimestampAsync(query)}", null, HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+            Assert.IsNotNull(this.Load<Document>("card"));
+        }
+
+        [TestMethod]
+        public async Task DeletedContactKeepsTheDocumentsOfOtherTypes()
+        {
+            this.Save<Owner>("shared", "Domaine");
+            this.Save<Vendor>("shared", "Caviste");
+
+            foreach ((string identifier, int type) in new[] { ("owner-card", (int)PloudObjectType.Owner), ("vendor-card", (int)PloudObjectType.Vendor), ("unknown-card", 999) })
+            {
+                this.Save<Document>(identifier, identifier, document => (document.Parent, document.ParentType) = ("shared", type));
+            }
+
+            CollectionAssert.AreEquivalent(new[] { "vendor/shared", "document/vendor-card", "document/unknown-card" }, Deleted(await this.DeleteAsync("vendors", "shared")));
+            Assert.IsNotNull(this.Load<Document>("owner-card"));
+            Assert.IsNotNull(this.Load<Owner>("shared"));
+            CollectionAssert.AreEquivalent(new[] { "owner/shared", "document/owner-card" }, Deleted(await this.DeleteAsync("owners", "shared")));
+        }
+
+        [TestMethod]
+        [DataRow("vendors", "vendor")]
+        [DataRow("owners", "owner")]
+        public async Task StaleContactIsAConflict(string type, string identifier)
+        {
+            string query = string.Concat(type, "/", identifier);
+
+            await this.AssertFailsAsync(HttpMethod.Patch, query, "{ \"timestamp\": 1, \"name\": \"a\" }", HttpStatusCode.Conflict, "object_changed", null);
+            await this.AssertFailsAsync(HttpMethod.Delete, string.Concat(query, "?timestamp=1"), null, HttpStatusCode.Conflict, "object_changed", null);
+            await this.AssertFailsAsync(HttpMethod.Delete, query, null, HttpStatusCode.BadRequest, "invalid_parameter", "timestamp");
+            await this.AssertFailsAsync(HttpMethod.Delete, string.Concat(type, "/none?timestamp=1"), null, HttpStatusCode.NotFound, "object_not_found", null);
+        }
+
+        [TestMethod]
+        [DataRow("vendors")]
+        [DataRow("owners")]
+        public async Task DeletedContactIdentifierIsNotReusable(string type)
+        {
+            string body = $"{{ \"id\": \"{NewIdentifier}\", \"name\": \"a\" }}";
+            await this.WriteAsync(HttpMethod.Post, type, JsonElement.Parse(body), HttpStatusCode.Created);
+            await this.AssertFailsAsync(HttpMethod.Post, type, body, HttpStatusCode.Conflict, "identifier_used", null);
+            await this.DeleteAsync(type, NewIdentifier);
+            await this.AssertFailsAsync(HttpMethod.Post, type, body, HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        public async Task PhonesReceiveContactChanges()
+        {
+            SyncService service = new SyncService(NullLogger<ISyncService>.Instance);
+            SyncSettings settings = new SyncSettings(Path.GetDirectoryName(this.path), this.path);
+            long lastSyncTime = this.time.GetUtcNow().ToUnixTimeMilliseconds() - 1;
+            await this.WriteAsync(HttpMethod.Post, "owners", new { id = NewIdentifier, name = "Nouveau", city = "Margaux" }, HttpStatusCode.Created);
+            await this.DeleteAsync("vendors", "vendor");
+            Vendor vendor = new Vendor { Identifier = "vendor", Name = "Hors ligne", DeviceIdentifier = "device", Timestamp = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds() };
+            SyncObjects objects = new SyncObjects { Vendors = new PloudObjectCollection<Vendor> { vendor } };
+            SyncResponse response = await service.SynchronizeAsync(new SyncRequest { Device = "device", LastSyncTime = lastSyncTime, Objects = objects }, settings);
+
+            Assert.AreEqual("Margaux", response.Objects.Owners.Single(owner => owner.Identifier == NewIdentifier).City);
+            Assert.IsNull(response.Objects.Orders.Single(order => order.Identifier == "o1").Vendor);
+            Assert.AreEqual(PloudObjectType.Vendor, response.Objects.DeletedObjects.Single(deletedObject => deletedObject.Identifier == "vendor").Type);
+            Assert.IsNull(this.Load<Vendor>("vendor"));
+        }
+
+        [TestMethod]
+        public async Task BatchChangesContacts()
+        {
+            const string OtherIdentifier = "3f1b1f0e-2a53-4c55-8a0e-6b7f0a1d9c22";
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "create", type = "vendor", id = NewIdentifier, data = new { name = "Nouveau caviste" } },
+                    new { action = "create", type = "owner", id = OtherIdentifier, data = new { name = "Nouveau domaine" } },
+                    new { action = "create", type = "order", data = new { wine = "w2", purchases = 3, vendor = NewIdentifier } },
+                    new { action = "update", type = "vendor", id = "vendor", timestamp = await this.GetTimestampAsync("vendors/vendor"), data = new { city = "Bordeaux" } },
+                    new { action = "update", type = "wine", id = "w2", timestamp = await this.GetTimestampAsync("wines/w2"), data = new { owner = OtherIdentifier } },
+                    new { action = "delete", type = "owner", id = "owner", timestamp = await this.GetTimestampAsync("owners/owner") },
+                    new { action = "update", type = "wine", id = "w1", timestamp = await this.GetTimestampAsync("wines/w1"), data = new { note = 60 } }
+                }
+            });
+
+            Assert.AreEqual("Nouveau caviste", this.Load<Vendor>(NewIdentifier).Name);
+            Assert.AreEqual(NewIdentifier, new Cellar(this.path).GetAll<Order>().Single(order => order.Wine == "w2" && order.Purchases == 3).Vendor);
+            Assert.AreEqual("Bordeaux", this.Load<Vendor>("vendor").City);
+            Assert.AreEqual(OtherIdentifier, this.Load<Wine>("w2").Owner);
+            Assert.IsNull(this.Load<Owner>("owner"));
+            Assert.IsNull(this.Load<Wine>("w1").Owner);
+            Assert.AreEqual(60, this.Load<Wine>("w1").Note);
+            Assert.AreEqual(6, changes.GetProperty("saved").GetArrayLength());
+            CollectionAssert.AreEqual(new[] { "owner/owner" }, Deleted(changes));
+        }
+
+        [TestMethod]
+        [DataRow("{ \"action\": \"create\", \"type\": \"vendor\", \"data\": {} }", HttpStatusCode.BadRequest, "invalid_parameter", "data.name")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"owner\", \"data\": { \"name\": \"a\", \"country\": \"none\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.country")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"vendors\", \"data\": { \"name\": \"a\" } }", HttpStatusCode.NotFound, "unknown_type", null)]
+        [DataRow("{ \"action\": \"update\", \"type\": \"owner\", \"id\": \"owner\", \"timestamp\": 1, \"data\": { \"name\": \"a\" } }", HttpStatusCode.Conflict, "object_changed", null)]
+        [DataRow("{ \"action\": \"create\", \"type\": \"order\", \"data\": { \"wine\": \"w1\", \"purchases\": 1, \"vendor\": \"vendor\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.vendor")]
+        public async Task FailedBatchKeepsTheContacts(string operation, HttpStatusCode statusCode, string error, string parameter)
+        {
+            string first = $"{{ \"action\": \"create\", \"type\": \"owner\", \"id\": \"{NewIdentifier}\", \"data\": {{ \"name\": \"a\" }} }}";
+            string second = $"{{ \"action\": \"delete\", \"type\": \"vendor\", \"id\": \"vendor\", \"timestamp\": {await this.GetTimestampAsync("vendors/vendor")} }}";
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", $"{{ \"operations\": [{first}, {second}, {operation}] }}", statusCode, error, parameter);
+
+            Assert.AreEqual(2, response.GetProperty("operation").GetInt32());
+            Assert.IsNull(this.Load<Owner>(NewIdentifier));
+            Assert.AreEqual("vendor", this.Load<Order>("o1").Vendor);
+        }
+
+        [TestMethod]
         public async Task OptimizingShrinksTheFileAndKeepsTheCellar()
         {
             Execute(this.path, "update document set content = randomblob(5000)");
@@ -2001,7 +2306,7 @@ namespace Ploc.Ploud.UnitTests.V2
             connection.Open();
             StringBuilder dump = new StringBuilder();
 
-            foreach (string table in new[] { "wine", "io", "rack", "rackitem", "ploud" })
+            foreach (string table in new[] { "wine", "io", "rack", "rackitem", "owner", "vendor", "ploud" })
             {
                 using SQLiteCommand command = connection.CreateCommand();
                 command.CommandText = $"select * from {table} order by id";

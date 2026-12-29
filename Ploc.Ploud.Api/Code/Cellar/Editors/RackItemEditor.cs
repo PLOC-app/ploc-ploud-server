@@ -78,7 +78,7 @@ namespace Ploc.Ploud.Api
 
         public static async Task DeleteAllAsync(CellarChanges changes, IReadOnlyList<RackItem> rackItems)
         {
-            await DeleteDocumentsAsync(changes, rackItems.Select(rackItem => rackItem.Identifier));
+            await DeleteDocumentsAsync<RackItem>(changes, rackItems.Select(rackItem => rackItem.Identifier));
 
             foreach (RackItem rackItem in rackItems)
             {
@@ -91,7 +91,7 @@ namespace Ploc.Ploud.Api
         {
             RejectOccupied(rackItem);
 
-            return DeleteDocumentsAsync(changes, new[] { rackItem.Identifier });
+            return DeleteDocumentsAsync<RackItem>(changes, new[] { rackItem.Identifier });
         }
 
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, RackItem rackItem, bool isNew)

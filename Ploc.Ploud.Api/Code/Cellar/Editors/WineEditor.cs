@@ -19,10 +19,6 @@ namespace Ploc.Ploud.Api
 
         public const double MaxPrice = 10000000;
 
-        public const double MaxLatitude = 90;
-
-        public const double MaxLongitude = 180;
-
         private const string NameField = "name";
 
         private const string CountryField = "country";
@@ -63,7 +59,7 @@ namespace Ploc.Ploud.Api
             fields.Text("tags", MaxTextLength, value => wine.Tags = value);
             fields.Text("reference", MaxTitleLength, value => wine.Reference = value);
             fields.Text("language", MaxLanguageLength, value => wine.Language = value);
-            fields.Object("location", () => (wine.Latitude, wine.Longitude) = (0, 0), location => ReadLocation(location, wine));
+            ReadLocation(fields, (latitude, longitude) => (wine.Latitude, wine.Longitude) = (latitude, longitude));
         }
 
         protected override async Task OnDeletingAsync(CellarChanges changes, Wine wine)
@@ -83,11 +79,11 @@ namespace Ploc.Ploud.Api
 
             foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(WineColumn, identifiers, Array.Empty<CellarOrder>()))
             {
-                await DeleteDocumentsAsync(changes, new[] { tastingNotes.Identifier });
+                await DeleteDocumentsAsync<TastingNotes>(changes, new[] { tastingNotes.Identifier });
                 await changes.DeleteAsync(tastingNotes);
             }
 
-            await DeleteDocumentsAsync(changes, identifiers);
+            await DeleteDocumentsAsync<Wine>(changes, identifiers);
         }
 
         private static async Task ReadPlaceAsync(CellarChanges changes, CellarFields fields, Wine wine)
@@ -127,12 +123,6 @@ namespace Ploc.Ploud.Api
             wine.Country = country;
             wine.Region = region;
             wine.Appellation = hasAppellation || isUnchanged || (region != null && region == appellationRegion) ? appellation : null;
-        }
-
-        private static void ReadLocation(CellarFields fields, Wine wine)
-        {
-            fields.RequiredNumber("latitude", -MaxLatitude, MaxLatitude, value => wine.Latitude = value);
-            fields.RequiredNumber("longitude", -MaxLongitude, MaxLongitude, value => wine.Longitude = value);
         }
     }
 }

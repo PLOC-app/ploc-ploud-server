@@ -40,12 +40,17 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public static PloudObjectType GetObjectType<T>() where T : IPloudObject
+        {
+            return ObjectTypes[typeof(T)];
+        }
+
         public async Task<bool> IsIdentifierUsedAsync<T>(string identifier) where T : IPloudObject, new()
         {
             string[] identifiers = { identifier, identifier.ToLowerInvariant(), identifier.ToUpperInvariant() };
             IReadOnlyList<DeletedObject> deletedObjects = await this.writer.GetAllAsync<DeletedObject>(CellarWriteOperation.IdentifierField, identifiers, Array.Empty<CellarOrder>());
 
-            return deletedObjects.Any(deletedObject => deletedObject.Type == ObjectTypes[typeof(T)])
+            return deletedObjects.Any(deletedObject => deletedObject.Type == GetObjectType<T>())
                 || (await this.writer.GetAllAsync<T>(identifiers)).Count > 0;
         }
 
@@ -85,7 +90,7 @@ namespace Ploc.Ploud.Api
             await this.writer.InsertAsync(new DeletedObject
             {
                 Identifier = ploudObject.Identifier,
-                Type = ObjectTypes[typeof(T)],
+                Type = GetObjectType<T>(),
                 DeviceIdentifier = DeviceIdentifier,
                 Timestamp = this.GetNextTimestamp(ploudObject)
             });

@@ -11,6 +11,10 @@ namespace Ploc.Ploud.Api
 
         protected const int MaxTextLength = 10000;
 
+        public const double MaxLatitude = 90;
+
+        public const double MaxLongitude = 180;
+
         private const string ParentColumn = "parent";
 
         public Type ObjectType => typeof(T);
@@ -75,11 +79,30 @@ namespace Ploc.Ploud.Api
             return names.ContainsKey(identifier) ? identifier : throw fields.Invalid(name);
         }
 
-        protected static async Task DeleteDocumentsAsync(CellarChanges changes, IEnumerable<string> parents)
+        protected static void ReadLocation(CellarFields fields, Action<double, double> set)
         {
+            fields.Object("location", () => set(0, 0), location =>
+            {
+                double latitude = 0;
+                double longitude = 0;
+                location.RequiredNumber("latitude", -MaxLatitude, MaxLatitude, value => latitude = value);
+                location.RequiredNumber("longitude", -MaxLongitude, MaxLongitude, value => longitude = value);
+                set(latitude, longitude);
+            });
+        }
+
+        protected static async Task DeleteDocumentsAsync<TParent>(CellarChanges changes, IEnumerable<string> parents) where TParent : IPloudObject
+        {
+            PloudObjectType expectedType = CellarChanges.GetObjectType<TParent>();
+
             foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
             {
-                await changes.DeleteAsync(document);
+                PloudObjectType parentType = (PloudObjectType)document.ParentType;
+
+                if (parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType))
+                {
+                    await changes.DeleteAsync(document);
+                }
             }
         }
 
