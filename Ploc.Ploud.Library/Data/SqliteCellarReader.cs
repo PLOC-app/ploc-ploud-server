@@ -5,6 +5,7 @@ using System.Data.Common;
 using System.Data.SQLite;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Library
@@ -156,6 +157,24 @@ namespace Ploc.Ploud.Library
             string sql = $"select {select} from {GetTable(typeof(T))} where {filteredColumn} in ({GetPlaceholders(parameters.Length)}){GetOrderBy(typeof(T), orders)}";
 
             return await this.ReadAsync(sql, this.MapObject<T>, parameters);
+        }
+
+        public async Task<IReadOnlyList<T>> GetPartialAsync<T>(IReadOnlyList<string> columns) where T : IPloudObject, new()
+        {
+            IReadOnlySet<string> existingColumns = await this.GetStoredColumnsAsync<T>();
+            string[] names = columns.Select(column => GetAttribute(typeof(T), column).Name).Prepend(IdentifierColumn).Distinct().Where(existingColumns.Contains).ToArray();
+            (PropertyInfo Property, DataStoreAttribute Attribute)[] properties = names
+                .Select(name => typeof(T).GetProperties().Select(property => (Property: property, Attribute: property.GetAttribute<DataStoreAttribute>())).First(property => property.Attribute?.Name == name))
+                .ToArray();
+            string sql = $"select {string.Join(", ", names.Select(Quote))} from {GetTable(typeof(T))} order by {Quote(IdentifierColumn)}";
+
+            return await this.ReadAsync(sql, row =>
+            {
+                T ploudObject = new T();
+                row.MapDataToObject(ploudObject, this.cryptoProvider, properties);
+
+                return ploudObject;
+            });
         }
 
         public async Task<IReadOnlyDictionary<string, string>> GetNamesAsync<T>(IEnumerable<string> identifiers) where T : IPloudObject

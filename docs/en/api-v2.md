@@ -33,13 +33,14 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar` | Summary: number of objects of each type, latest wines, latest bottles in and out, latest tastings |
 | `GET /v2/cellar/{type}` | A page of objects |
 | `GET /v2/cellar/{type}/{id}` | One object |
+| `GET /v2/cellar/stats/wines` | [Statistics](#statistics) about wines and bottles |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
 In the address, types are always plural and lowercase:
 
 | Type | Content | Filters | `q` | Order |
 |---|---|---|---|---|
-| `wines` | Wines | `country`, `region`, `appellation`, `color`, `vintage`, `isFavorite`, `inStock` | Yes | Name |
+| `wines` | Wines | `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `inStock` | Yes | Name |
 | `racks` | Racks | | Yes | Name |
 | `rack-items` | Rack slots | `rack`, `wine` | No | Rack identifier, row, column |
 | `tasting-notes` | Tasting notes | `wine` | Yes | Date, most recent first |
@@ -184,9 +185,10 @@ Filters can be combined with each other and with `q`. All of them must match.
 
 | Filter | Value |
 |---|---|
-| `country`, `region`, `appellation`, `color`, `rack`, `wine`, `parent` | Identifier of the object |
+| `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `rack`, `wine`, `parent` | Identifier of the object |
 | `vintage` | Year, from 1 to 9999 |
 | `isFavorite` | `true` or `false` |
+| `phase` | [Drinking phase](#drinking-phase): `tooYoung`, `ready`, `peak` or `past` |
 | `inStock` | `true`: at least one bottle; `false`: none |
 
 For example, the red wines in stock from one region:
@@ -194,6 +196,13 @@ For example, the red wines in stock from one region:
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?region=2686&color=8024&inStock=true"
 ```
+
+For the list and the statistics of wines:
+
+- A filter accepts several values separated by commas, except `inStock`: `phase=ready,peak` returns the wines that are in either phase.
+- `none` returns the wines where the field is not filled in, for example `region=none`. It does not apply to `wine`, `isFavorite` and `inStock`.
+- `phaseYear` computes `phase` for a year other than the current one.
+- `timeZone` gives the time zone of the current year, for example `Europe/Paris`. Default: `UTC`.
 
 Always use the identifier, not the name. To find it, search for the object with `q`. An unknown identifier returns an empty list.
 
@@ -208,6 +217,75 @@ curl -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=chateau margaux" "
 - Accents and case are ignored.
 - Every word must be present, in any order.
 - The text must be 2 to 100 characters long.
+
+## Statistics
+
+`GET /v2/cellar/stats/wines` counts wines and bottles, and can split them into groups.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=color&inStock=true&limit=1"
+```
+
+```json
+{
+  "groupBy": ["color"],
+  "timeZone": "UTC",
+  "phaseYear": 2026,
+  "currency": "EUR",
+  "total": { "wines": 168, "bottles": 763, "unracked": 567, "value": 19700, "pricedBottles": 610 },
+  "groupCount": 4,
+  "groups": [
+    {
+      "color": { "id": "8024", "name": "Red", "hex": "#c9193a", "ocValue": "red" },
+      "wines": 104,
+      "bottles": 512,
+      "unracked": 380,
+      "value": 14200,
+      "pricedBottles": 430
+    }
+  ]
+}
+```
+
+| Measure | Content |
+|---|---|
+| `wines` | Wine records, including those without bottles: add `inStock=true` to leave them out |
+| `bottles` | Bottles in the cellar |
+| `unracked` | Bottles that are not stored in any rack |
+| `value` | `estimatePrice` multiplied by the bottles, in the `currency` currency. `null` if no price is filled in |
+| `pricedBottles` | Bottles counted in `value` |
+
+| Parameter | Effect |
+|---|---|
+| `groupBy` | One or two axes separated by a comma. Without it, only `total` is filled in |
+| `sort` | Orders the groups by a measure, from largest to smallest |
+| `limit` | Maximum number of groups. `groupCount` gives the total number |
+| `inStock`, `timeZone`, `phaseYear` | Same as the wine [filters](#filters) |
+
+Axes: `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite` and `phase`. Every axis is also a filter, with the same values as for the list of wines. To show the wines of a group, pass its `id` or value to `/v2/cellar/wines`.
+
+- An axis set to `null` groups the wines where it is not filled in. If the object was deleted, only `id` is filled in.
+- The groups add up to `total`. Empty groups are not returned.
+- Without `sort`, vintages are in ascending order, phases go from `tooYoung` to `past` and the other axes are ordered by number of bottles. `null` always comes last.
+- `page`, `pageSize`, `q` and `include` are not accepted.
+
+### Drinking phase
+
+`phase` compares the periods of the wine with the current year, or with `phaseYear`. The limits come from `drinkPeriod` or, failing that, from `apogee`.
+
+| Phase | Year |
+|---|---|
+| `peak` | Within the peak period, if its start and end are filled in |
+| `tooYoung` | Before the period |
+| `past` | After the period |
+| `ready` | Within the period, outside the peak |
+| `null` | No period, or inconsistent periods |
+
+The bottles that will be at their peak in 2028, by region:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=region&phase=peak&phaseYear=2028&inStock=true"
+```
 
 ## Response format
 

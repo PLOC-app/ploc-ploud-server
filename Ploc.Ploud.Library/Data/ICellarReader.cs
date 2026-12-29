@@ -18,6 +18,8 @@ namespace Ploc.Ploud.Library
 
         Task<IReadOnlyList<T>> GetAllAsync<T>(string column, IEnumerable<string> values, IReadOnlyList<CellarOrder> orders) where T : IPloudObject, new();
 
+        Task<IReadOnlyList<T>> GetPartialAsync<T>(IReadOnlyList<string> columns) where T : IPloudObject, new();
+
         Task<IReadOnlyDictionary<string, string>> GetNamesAsync<T>(IEnumerable<string> identifiers) where T : IPloudObject;
 
         Task<byte[]> GetDocumentContentAsync(string identifier);

@@ -22,10 +22,14 @@ namespace Ploc.Ploud.Api
         private const string IncludeParameter = "include";
 
         private readonly List<CellarCondition> conditions = new List<CellarCondition>();
+        private readonly List<StatsFilter> axisFilters = new List<StatsFilter>();
 
-        private CellarRequest()
+        private CellarRequest(TimeProvider timeProvider)
         {
+            this.Calendar = new StatsCalendar(timeProvider);
         }
+
+        public StatsCalendar Calendar { get; }
 
         public int Page { get; private set; } = 1;
 
@@ -43,9 +47,17 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        public static CellarRequest Parse(ICellarResource resource, IQueryCollection query)
+        public IReadOnlyList<StatsFilter> AxisFilters
         {
-            CellarRequest request = new CellarRequest();
+            get
+            {
+                return this.axisFilters;
+            }
+        }
+
+        public static CellarRequest Parse(ICellarResource resource, IQueryCollection query, TimeProvider timeProvider)
+        {
+            CellarRequest request = new CellarRequest(timeProvider);
 
             foreach (string name in query.Keys)
             {
@@ -85,9 +97,9 @@ namespace Ploc.Ploud.Api
             {
                 this.conditions.Add((string.IsNullOrWhiteSpace(value) ? null : filter(value)) ?? throw Invalid(name));
             }
-            else
+            else if (resource.Axes.Count == 0 || !this.Calendar.TryRead(name, value))
             {
-                throw new CellarRequestException(CellarErrors.UnknownParameter, name);
+                this.axisFilters.Add(StatsFilter.Read(resource.Axes, name, value) ?? throw new CellarRequestException(CellarErrors.UnknownParameter, name));
             }
         }
 

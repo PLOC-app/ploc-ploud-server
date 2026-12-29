@@ -24,18 +24,19 @@ namespace Ploc.Ploud.Api
 
         public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
         {
-            ["country"] = CellarFilters.Identifier("country"),
-            ["region"] = CellarFilters.Identifier("region"),
-            ["appellation"] = CellarFilters.Identifier("appellation"),
-            ["color"] = CellarFilters.Identifier("color"),
-            ["vintage"] = CellarFilters.Year("vintage"),
-            ["isFavorite"] = CellarFilters.Positive("favorite"),
             ["inStock"] = CellarFilters.Positive("bottles")
         };
+
+        public override IReadOnlyList<StatsAxis> Axes { get; } = WineAxes.All;
 
         public override IReadOnlyList<string> SearchColumns { get; } = new[] { NameColumn, "cuvee" };
 
         public override IReadOnlySet<string> Includes { get; } = new HashSet<string> { RackItemsInclude, OrdersInclude, TastingNotesInclude, DocumentsInclude };
+
+        protected override Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, CellarRequest request)
+        {
+            return WineStats.GetIdentifiersAsync(reader, request.AxisFilters, request.Calendar.PhaseYear);
+        }
 
         protected override async Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<Wine> wines, IReadOnlySet<string> includes)
         {
