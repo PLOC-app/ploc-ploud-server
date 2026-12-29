@@ -76,7 +76,7 @@ namespace Ploc.Ploud.Api
             HashSet<(int Row, int Column)> positions = new HashSet<(int Row, int Column)>();
             List<(string Wine, StatsSlot Slot)> slots = rackItems
                 .OrderByDescending(IsOccupied)
-                .Select(rackItem => CreateSlot(rackItem, IsInside(rack, rackItem) && positions.Add((rackItem.Row, rackItem.Column))))
+                .Select(rackItem => CreateSlot(rackItem, rack.Contains(rackItem) && positions.Add((rackItem.Row, rackItem.Column))))
                 .ToList();
             long others = (long)Math.Max(rack.Rows, 0) * Math.Max(rack.Columns, 0) - positions.Count;
 
@@ -109,11 +109,6 @@ namespace Ploc.Ploud.Api
         private static bool IsOccupied(RackItem rackItem)
         {
             return !string.IsNullOrEmpty(rackItem.Wine);
-        }
-
-        private static bool IsInside(Rack rack, RackItem rackItem)
-        {
-            return rackItem.Row >= 0 && rackItem.Row < rack.Rows && rackItem.Column >= 0 && rackItem.Column < rack.Columns;
         }
     }
 }

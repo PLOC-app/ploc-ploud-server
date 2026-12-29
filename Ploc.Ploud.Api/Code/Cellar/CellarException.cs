@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System;
 
 namespace Ploc.Ploud.Api
@@ -10,6 +11,11 @@ namespace Ploc.Ploud.Api
             this.StatusCode = statusCode;
             this.Error = error;
             this.Parameter = parameter;
+        }
+
+        public static CellarException NotWritable()
+        {
+            return new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
         }
 
         public int StatusCode { get; }

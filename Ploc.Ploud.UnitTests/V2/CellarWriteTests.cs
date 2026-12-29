@@ -418,6 +418,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("DELETE", "wines/none?timestamp=1", null, HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("POST", "unknown", "{}", HttpStatusCode.NotFound, "unknown_type", null)]
         [DataRow("POST", "racks", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("POST", "rack-items", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("DELETE", "countries/2584?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("POST", "wines", "{", HttpStatusCode.BadRequest, "invalid_body", null)]
         [DataRow("POST", "wines", "", HttpStatusCode.BadRequest, "invalid_body", null)]
@@ -481,6 +483,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("{ \"action\": \"create\", \"type\": \"wine\", \"id\": \"0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11\", \"data\": { \"name\": \"b\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "id")]
         [DataRow("{ \"action\": \"create\", \"type\": \"wines\", \"data\": {} }", HttpStatusCode.NotFound, "unknown_type", null)]
         [DataRow("{ \"action\": \"create\", \"type\": \"rack\", \"data\": {} }", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("{ \"action\": \"update\", \"type\": \"rackItem\", \"id\": \"ri2\", \"timestamp\": 1, \"data\": { \"wine\": null } }", HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("{ \"action\": \"create\", \"data\": {} }", HttpStatusCode.BadRequest, "invalid_parameter", "type")]
         [DataRow("{ \"action\": \"create\", \"type\": \"wine\" }", HttpStatusCode.BadRequest, "invalid_parameter", "data")]
         [DataRow("{ \"action\": \"create\", \"type\": \"wine\", \"data\": 1 }", HttpStatusCode.BadRequest, "invalid_parameter", "data")]
@@ -883,6 +886,222 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(80, this.Load<Wine>("w1").Note);
             Assert.AreEqual(1, this.server.Ploc.Count(NotificationPath));
             Assert.AreEqual("fake-account-write", JsonElement.Parse(this.server.Ploc.LastBody(NotificationPath)).GetProperty("Token").GetString());
+        }
+
+        [TestMethod]
+        public async Task PlacedBottleKeepsTheStock()
+        {
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri4", "\"wine\": \"w1\"");
+
+            Assert.AreEqual("w1", Saved(changes, "rackItem").GetProperty("wine").GetProperty("id").GetString());
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("w1", this.Load<RackItem>("ri4").Wine);
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task StockCoversPlacedBottles()
+        {
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri4", "\"wine\": \"w'3\"");
+
+            Assert.AreEqual(2, Saved(changes, "wine").GetProperty("bottles").GetInt32());
+        }
+
+        [TestMethod]
+        [DataRow("{}", 1, 6)]
+        [DataRow("{ \"purchases\": 6 }", 6, 11)]
+        public async Task PlacedBottleCanBePurchased(string order, int purchases, int bottles)
+        {
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri4", $"\"wine\": \"w1\", \"order\": {order}");
+            JsonElement saved = Saved(changes, "order");
+
+            Assert.AreEqual("w1", saved.GetProperty("wine").GetProperty("id").GetString());
+            Assert.AreEqual(purchases, saved.GetProperty("purchases").GetInt32());
+            Assert.AreEqual(0, saved.GetProperty("consumptions").GetInt32());
+            Assert.AreEqual(bottles, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task ConsumedBottleLeavesItsSlot()
+        {
+            const string Order = "{ \"date\": \"2024-06-01T10:00:00Z\", \"occasion\": \"party\", \"unitPrice\": 12.5, \"currency\": \"EUR\", \"vendor\": \"vendor\", \"comments\": \"Bu\" }";
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri2", $"\"wine\": null, \"order\": {Order}");
+            Order order = this.Load<Order>(Saved(changes, "order").GetProperty("id").GetString());
+
+            Assert.AreEqual(JsonValueKind.Null, Saved(changes, "rackItem").GetProperty("wine").ValueKind);
+            Assert.AreEqual(4, Saved(changes, "wine").GetProperty("bottles").GetInt32());
+            Assert.AreEqual("w1", order.Wine);
+            Assert.AreEqual(1, order.Consumptions);
+            Assert.AreEqual(0, order.Purchases);
+            Assert.AreEqual(OccasionType.Party, order.Occasion);
+            Assert.AreEqual("vendor", order.Vendor);
+            Assert.AreEqual("Bu", order.Comments);
+            Assert.AreEqual(12.5f, order.UnitPrice);
+            Assert.AreEqual(new DateTime(2024, 6, 1, 10, 0, 0, DateTimeKind.Utc), order.When.ToUniversalTime());
+        }
+
+        [TestMethod]
+        public async Task ConsumedBottleLowersAFullyPlacedStock()
+        {
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri3", "\"wine\": null, \"order\": {}");
+
+            Assert.AreEqual(0, Saved(changes, "wine").GetProperty("bottles").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task RemovedBottleStaysInTheStock()
+        {
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri2", "\"wine\": null");
+
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task BottleMovesToAnotherSlot()
+        {
+            JsonElement changes = await this.UpdateAsync("rack-items", "ri2", "\"moveTo\": \"ri4\"");
+
+            CollectionAssert.AreEquivalent(new[] { "ri2", "ri4" }, changes.GetProperty("saved").EnumerateArray().Select(item => item.GetProperty("data").GetProperty("id").GetString()).ToArray());
+            Assert.IsNull(this.Load<RackItem>("ri2").Wine);
+            Assert.AreEqual("w1", this.Load<RackItem>("ri4").Wine);
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        [DataRow("ri2", "\"wine\": \"w2\"", HttpStatusCode.Conflict, "slot_occupied", null)]
+        [DataRow("ri2", "\"moveTo\": \"ri3\"", HttpStatusCode.Conflict, "slot_occupied", null)]
+        [DataRow("ri2", "\"moveTo\": \"ri2\"", HttpStatusCode.BadRequest, "invalid_parameter", "moveTo")]
+        [DataRow("ri2", "\"moveTo\": \"none\"", HttpStatusCode.BadRequest, "invalid_parameter", "moveTo")]
+        [DataRow("ri2", "\"moveTo\": null", HttpStatusCode.BadRequest, "invalid_parameter", "moveTo")]
+        [DataRow("ri2", "\"moveTo\": \"outside\"", HttpStatusCode.BadRequest, "invalid_parameter", "moveTo")]
+        [DataRow("ri2", "\"moveTo\": \"lost\"", HttpStatusCode.BadRequest, "invalid_parameter", "moveTo")]
+        [DataRow("ri4", "\"moveTo\": \"ri2\"", HttpStatusCode.BadRequest, "invalid_parameter", "moveTo")]
+        [DataRow("ri2", "\"moveTo\": \"ri4\", \"wine\": null", HttpStatusCode.BadRequest, "invalid_parameter", "wine")]
+        [DataRow("ri2", "\"moveTo\": \"ri4\", \"order\": {}", HttpStatusCode.BadRequest, "invalid_parameter", "order")]
+        [DataRow("outside", "\"wine\": \"w1\"", HttpStatusCode.BadRequest, "invalid_parameter", "wine")]
+        [DataRow("lost", "\"wine\": \"w1\"", HttpStatusCode.BadRequest, "invalid_parameter", "wine")]
+        [DataRow("ri4", "\"wine\": \"none\"", HttpStatusCode.BadRequest, "invalid_parameter", "wine")]
+        [DataRow("ri4", "\"wine\": null, \"order\": {}", HttpStatusCode.BadRequest, "invalid_parameter", "order")]
+        [DataRow("ri4", "\"wine\": \"w1\", \"order\": null", HttpStatusCode.BadRequest, "invalid_parameter", "order")]
+        [DataRow("ri4", "\"wine\": \"w1\", \"order\": { \"consumptions\": 1 }", HttpStatusCode.BadRequest, "invalid_parameter", "order.consumptions")]
+        [DataRow("ri4", "\"wine\": \"w1\", \"order\": { \"purchases\": 0 }", HttpStatusCode.BadRequest, "invalid_parameter", "order.purchases")]
+        [DataRow("ri4", "\"wine\": \"w1\", \"order\": { \"vendor\": \"none\" }", HttpStatusCode.BadRequest, "invalid_parameter", "order.vendor")]
+        [DataRow("ri4", "\"wine\": \"w1\", \"order\": { \"wine\": \"w2\" }", HttpStatusCode.BadRequest, "unknown_parameter", "order.wine")]
+        [DataRow("ri2", "\"wine\": null, \"order\": { \"purchases\": 1 }", HttpStatusCode.BadRequest, "invalid_parameter", "order.purchases")]
+        [DataRow("ri2", "\"wine\": null, \"order\": { \"consumptions\": 0 }", HttpStatusCode.BadRequest, "invalid_parameter", "order.consumptions")]
+        [DataRow("orphan", "\"wine\": null, \"order\": {}", HttpStatusCode.BadRequest, "invalid_parameter", "order")]
+        [DataRow("ri4", "\"wine\": \"w1\", \"order\": {}, \"row\": 1", HttpStatusCode.BadRequest, "unknown_parameter", "row")]
+        public async Task InvalidSlotChangesAreRejected(string identifier, string fields, HttpStatusCode statusCode, string error, string parameter)
+        {
+            this.Save<RackItem>("outside", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 4, 0));
+            this.Save<RackItem>("lost", null, rackItem => rackItem.Rack = "none");
+            this.Save<RackItem>("orphan", null, rackItem => (rackItem.Rack, rackItem.Wine) = ("rack-a", "gone"));
+
+            await this.AssertUpdateFailsAsync("rack-items", identifier, fields, statusCode, error, parameter);
+        }
+
+        [TestMethod]
+        public async Task BatchHandlesBottles()
+        {
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "create", type = "wine", id = NewIdentifier, data = new { name = "Lot" } },
+                    new { action = "update", type = "rackItem", id = "ri2", timestamp = await this.GetTimestampAsync("rack-items/ri2"), data = new { wine = (string)null, order = new { occasion = "enjoy" } } },
+                    new { action = "update", type = "rackItem", id = "ri3", timestamp = await this.GetTimestampAsync("rack-items/ri3"), data = new { moveTo = "ri2" } },
+                    new { action = "update", type = "rackItem", id = "ri4", timestamp = await this.GetTimestampAsync("rack-items/ri4"), data = new { wine = NewIdentifier, order = new { purchases = 3 } } }
+                }
+            });
+
+            Assert.AreEqual("w'3", this.Load<RackItem>("ri2").Wine);
+            Assert.IsNull(this.Load<RackItem>("ri3").Wine);
+            Assert.AreEqual(NewIdentifier, this.Load<RackItem>("ri4").Wine);
+            Assert.AreEqual(4, this.Load<Wine>("w1").Bottles);
+            Assert.AreEqual(3, this.Load<Wine>(NewIdentifier).Bottles);
+            Assert.AreEqual(7, changes.GetProperty("saved").GetArrayLength());
+        }
+
+        [TestMethod]
+        public async Task BatchSwapsTwoBottles()
+        {
+            object Move(string identifier, string target, long timestamp) => new { action = "update", type = "rackItem", id = identifier, timestamp, data = new { moveTo = target } };
+
+            await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new[]
+                {
+                    Move("ri2", "ri4", await this.GetTimestampAsync("rack-items/ri2")),
+                    Move("ri3", "ri2", await this.GetTimestampAsync("rack-items/ri3")),
+                    Move("ri4", "ri3", await this.GetTimestampAsync("rack-items/ri4"))
+                }
+            });
+
+            Assert.AreEqual("w'3", this.Load<RackItem>("ri2").Wine);
+            Assert.AreEqual("w1", this.Load<RackItem>("ri3").Wine);
+            Assert.IsNull(this.Load<RackItem>("ri4").Wine);
+        }
+
+        [TestMethod]
+        public async Task FailedBatchKeepsTheBottle()
+        {
+            string consume = $"{{ \"action\": \"update\", \"type\": \"rackItem\", \"id\": \"ri2\", \"timestamp\": {await this.GetTimestampAsync("rack-items/ri2")}, \"data\": {{ \"wine\": null, \"order\": {{}} }} }}";
+            string move = $"{{ \"action\": \"update\", \"type\": \"rackItem\", \"id\": \"ri3\", \"timestamp\": {await this.GetTimestampAsync("rack-items/ri3")}, \"data\": {{ \"moveTo\": \"ri1\" }} }}";
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", $"{{ \"operations\": [{consume}, {move}] }}", HttpStatusCode.BadRequest, "invalid_parameter", "data.moveTo");
+
+            Assert.AreEqual(1, response.GetProperty("operation").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task UnplacedBottleWithoutPurchaseIsLostByTheNextOrder()
+        {
+            await this.UpdateAsync("rack-items", "ri4", "\"wine\": \"w'3\"");
+            await this.UpdateAsync("rack-items", "ri4", "\"wine\": null");
+            Assert.AreEqual(2, this.Load<Wine>("w'3").Bottles);
+
+            await this.UpdateAsync("rack-items", "ri3", "\"wine\": null, \"order\": {}");
+            Assert.AreEqual(0, this.Load<Wine>("w'3").Bottles);
+        }
+
+        [TestMethod]
+        public async Task BlankWineIsAnEmptySlot()
+        {
+            this.Save<RackItem>("blank", null, rackItem => (rackItem.Rack, rackItem.Wine) = ("rack-a", string.Empty));
+
+            Assert.AreEqual(0, (await this.UpdateAsync("rack-items", "blank", "\"wine\": null")).GetProperty("saved").GetArrayLength());
+            await this.UpdateAsync("rack-items", "ri2", "\"moveTo\": \"blank\"");
+            Assert.AreEqual("w1", this.Load<RackItem>("blank").Wine);
+        }
+
+        [TestMethod]
+        public async Task BatchDeletesTheWineItJustPlaced()
+        {
+            await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "update", type = "rackItem", id = "ri4", timestamp = await this.GetTimestampAsync("rack-items/ri4"), data = new { wine = "w1", order = new { } } },
+                    new { action = "delete", type = "wine", id = "w1", timestamp = await this.GetTimestampAsync("wines/w1") }
+                }
+            });
+
+            Assert.IsNull(this.Load<Wine>("w1"));
+            Assert.IsNull(this.Load<RackItem>("ri4").Wine);
+            Assert.IsFalse(new Cellar(this.path).GetAll<Order>().Any(order => order.Wine == "w1"));
+        }
+
+        [TestMethod]
+        public async Task PhonesReceiveMovedBottles()
+        {
+            long source = this.Load<RackItem>("ri2").Timestamp;
+            long target = this.Load<RackItem>("ri4").Timestamp;
+            await this.UpdateAsync("rack-items", "ri2", "\"moveTo\": \"ri4\"");
+
+            Assert.IsTrue(this.Load<RackItem>("ri2").Timestamp > source);
+            Assert.IsTrue(this.Load<RackItem>("ri4").Timestamp > target);
+            Assert.AreEqual("ploud-v2", this.Load<RackItem>("ri2").DeviceIdentifier);
+            Assert.AreEqual("ploud-v2", this.Load<RackItem>("ri4").DeviceIdentifier);
         }
 
         private static JsonElement Saved(JsonElement changes, string type)

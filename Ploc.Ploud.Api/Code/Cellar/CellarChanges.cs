@@ -19,6 +19,7 @@ namespace Ploc.Ploud.Api
         private readonly List<(Type Type, string Identifier)> saved = new List<(Type, string)>();
         private readonly List<(Type Type, string Identifier)> deleted = new List<(Type, string)>();
         private readonly HashSet<string> winesToCount = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> placedWines = new HashSet<string>(StringComparer.Ordinal);
 
         public CellarChanges(ICellarWriter writer, DateTimeOffset now)
         {
@@ -92,6 +93,11 @@ namespace Ploc.Ploud.Api
             this.winesToCount.Add(wine);
         }
 
+        public void IncludePlacedBottles(string wine)
+        {
+            this.placedWines.Add(wine);
+        }
+
         public async Task<CellarChangesModel> CompleteAsync()
         {
             await this.CountBottlesAsync();
@@ -115,13 +121,15 @@ namespace Ploc.Ploud.Api
 
         private async Task CountBottlesAsync()
         {
-            IReadOnlyList<Wine> wines = await this.writer.GetAllAsync<Wine>(this.winesToCount);
+            HashSet<string> changedWines = this.winesToCount.Union(this.placedWines).ToHashSet(StringComparer.Ordinal);
+            IReadOnlyList<Wine> wines = await this.writer.GetAllAsync<Wine>(changedWines);
             ILookup<string, Order> orders = (await this.writer.GetAllAsync<Order>("wine", this.winesToCount, Array.Empty<CellarOrder>())).ToLookup(order => order.Wine);
-            ILookup<string, RackItem> rackItems = (await this.writer.GetAllAsync<RackItem>("wine", this.winesToCount, Array.Empty<CellarOrder>())).ToLookup(rackItem => rackItem.Wine);
+            ILookup<string, RackItem> rackItems = (await this.writer.GetAllAsync<RackItem>("wine", changedWines, Array.Empty<CellarOrder>())).ToLookup(rackItem => rackItem.Wine);
 
             foreach (Wine wine in wines)
             {
-                int bottles = Math.Max(rackItems[wine.Identifier].Count(), orders[wine.Identifier].Sum(order => order.Purchases - order.Consumptions));
+                int stock = this.winesToCount.Contains(wine.Identifier) ? orders[wine.Identifier].Sum(order => order.Purchases - order.Consumptions) : wine.Bottles;
+                int bottles = Math.Max(rackItems[wine.Identifier].Count(), stock);
 
                 if (bottles != wine.Bottles)
                 {
