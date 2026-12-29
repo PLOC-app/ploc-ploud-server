@@ -33,8 +33,6 @@ namespace Ploc.Ploud.Api
 
         private const string WineColumn = "wine";
 
-        private const string ParentColumn = "parent";
-
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, Wine wine, bool isNew)
         {
             fields.RequiredText(NameField, MaxTitleLength, value => wine.Name = value);
@@ -85,19 +83,11 @@ namespace Ploc.Ploud.Api
 
             foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(WineColumn, identifiers, Array.Empty<CellarOrder>()))
             {
-                await DeleteDocumentsAsync(changes, tastingNotes.Identifier);
+                await DeleteDocumentsAsync(changes, new[] { tastingNotes.Identifier });
                 await changes.DeleteAsync(tastingNotes);
             }
 
-            await DeleteDocumentsAsync(changes, wine.Identifier);
-        }
-
-        private static async Task DeleteDocumentsAsync(CellarChanges changes, string parent)
-        {
-            foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, new[] { parent }, Array.Empty<CellarOrder>()))
-            {
-                await changes.DeleteAsync(document);
-            }
+            await DeleteDocumentsAsync(changes, identifiers);
         }
 
         private static async Task ReadPlaceAsync(CellarChanges changes, CellarFields fields, Wine wine)

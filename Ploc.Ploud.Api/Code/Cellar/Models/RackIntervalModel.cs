@@ -2,6 +2,7 @@ using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace Ploc.Ploud.Api
 {
@@ -24,6 +25,11 @@ namespace Ploc.Ploud.Api
             }
 
             return intervals;
+        }
+
+        public static string Format(IEnumerable<RackIntervalModel> intervals)
+        {
+            return CellarValues.Text(string.Concat(intervals.Select(interval => string.Create(CultureInfo.InvariantCulture, $"{interval.Value}-{(int)CellarEnums.ParseRackInterval(interval.Type).Value};"))));
         }
     }
 }

@@ -73,6 +73,18 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.WriteAsync(async () => await this.cellarWriteService.CreateAsync(this.Cellar, type, await this.ReadBodyAsync()), StatusCodes.Status201Created);
         }
 
+        [HttpPost("racks/{id}/duplicate")]
+        [PloudWrite]
+        public Task<IActionResult> DuplicateRack(string id)
+        {
+            return this.WriteAsync(() =>
+            {
+                CellarRequest.RejectParameters(this.Request.Query);
+
+                return this.cellarWriteService.DuplicateRackAsync(this.Cellar, id);
+            }, StatusCodes.Status201Created);
+        }
+
         [HttpPatch("{type}/{id}")]
         [PloudWrite]
         public Task<IActionResult> Update(string type, string id)
