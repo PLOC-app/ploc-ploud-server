@@ -445,6 +445,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "wines")]
         [DataRow("PATCH", "wines/w1")]
         [DataRow("DELETE", "wines/w1")]
+        [DataRow("PATCH", "rack-items/ri2")]
         [DataRow("POST", "batch")]
         public async Task WriteTokenIsRequired(string method, string query)
         {
@@ -1041,6 +1042,27 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual("w'3", this.Load<RackItem>("ri2").Wine);
             Assert.AreEqual("w1", this.Load<RackItem>("ri3").Wine);
             Assert.IsNull(this.Load<RackItem>("ri4").Wine);
+        }
+
+        [TestMethod]
+        [DataRow("POST", "rack-items")]
+        [DataRow("DELETE", "rack-items/ri4?timestamp=1")]
+        [DataRow("POST", "racks")]
+        public async Task SlotStructureIsReadOnlyWithoutACellar(string method, string query)
+        {
+            File.Delete(this.path);
+            HttpResponseMessage response = await this.SendAsync(new HttpMethod(method), query, method == "POST" ? "{}" : null);
+
+            Assert.AreEqual(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+            Assert.AreEqual("type_not_writable", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        }
+
+        [TestMethod]
+        [DataRow("ri2", "\"order\": {}")]
+        [DataRow("ri2", "\"wine\": \"w1\", \"order\": {}")]
+        public async Task OrderNeedsASlotChange(string identifier, string fields)
+        {
+            await this.AssertUpdateFailsAsync("rack-items", identifier, fields, HttpStatusCode.BadRequest, "invalid_parameter", "order");
         }
 
         [TestMethod]

@@ -879,6 +879,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `order` is optional. It accepts the fields of an order, except `wine`, which is the one of the slot. `purchases` (placing) or `consumptions` (taking out) is 1 by default: `"order": {}` is enough.
+- `order` requires placing or taking out a bottle in the same request. If `wine` is missing or does not change, the API answers `invalid_parameter`.
 - With `order`, the stock of the wine is worked out again. Without `order`, it does not change, unless it falls below the number of bottles placed in racks: it then takes that value. A bottle taken out without `order` and without a recorded purchase therefore leaves the stock the next time it is worked out.
 - The destination slot must be empty, otherwise the API answers `slot_occupied`. It must also be within the bounds of an existing rack.
 - `moveTo` is used alone, without `wine` or `order`. The `timestamp` is the one of the starting slot.

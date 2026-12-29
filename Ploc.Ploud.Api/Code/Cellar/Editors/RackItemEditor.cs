@@ -11,7 +11,7 @@ namespace Ploc.Ploud.Api
 
         private const string OrderField = "order";
 
-        protected override bool IsUpdateOnly => true;
+        public override bool IsUpdateOnly => true;
 
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, RackItem rackItem, bool isNew)
         {

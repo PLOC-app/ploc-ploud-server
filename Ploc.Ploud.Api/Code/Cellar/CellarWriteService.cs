@@ -127,7 +127,14 @@ namespace Ploc.Ploud.Api
 
         private static ICellarEditor GetEditor(CellarWriteOperation operation)
         {
-            return Editors.GetValueOrDefault(operation.Resource.ObjectType) ?? throw CellarException.NotWritable();
+            ICellarEditor editor = Editors.GetValueOrDefault(operation.Resource.ObjectType);
+
+            if (editor == null || (editor.IsUpdateOnly && operation.Action != CellarWriteAction.Update))
+            {
+                throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
+            }
+
+            return editor;
         }
 
         private static long? ParseTimestamp(IQueryCollection query)

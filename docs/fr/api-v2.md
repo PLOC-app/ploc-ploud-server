@@ -879,6 +879,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `order` est facultatif. Il accepte les champs d'une entrée ou d'une sortie, sauf `wine`, qui est celui de l'emplacement. `purchases` (rangement) ou `consumptions` (sortie) vaut 1 par défaut : `"order": {}` suffit.
+- `order` demande de ranger ou de retirer une bouteille dans la même requête. Si `wine` est absent ou ne change pas, l'API répond `invalid_parameter`.
 - Avec `order`, le stock du vin est recalculé. Sans `order`, il ne change pas, sauf s'il devient inférieur au nombre de bouteilles rangées : il prend alors cette valeur. Une bouteille retirée sans `order` et sans achat enregistré disparaît donc du stock au prochain recalcul.
 - L'emplacement d'arrivée doit être vide, sinon l'API répond `slot_occupied`. Il doit aussi se trouver dans les limites d'un casier existant.
 - `moveTo` s'utilise seul, sans `wine` ni `order`. Le `timestamp` est celui de l'emplacement de départ.
