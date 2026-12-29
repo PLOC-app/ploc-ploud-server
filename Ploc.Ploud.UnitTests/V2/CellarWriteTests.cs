@@ -5,6 +5,7 @@ using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -453,6 +454,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("DELETE", "rack-items/ri4")]
         [DataRow("POST", "racks/rack-a/duplicate")]
         [DataRow("POST", "batch")]
+        [DataRow("POST", "optimize")]
         public async Task WriteTokenIsRequired(string method, string query)
         {
             Assert.AreEqual(HttpStatusCode.Forbidden, (await this.SendAsync(new HttpMethod(method), query, "{}", PloudAccess.Read)).StatusCode);
@@ -1780,6 +1782,182 @@ namespace Ploc.Ploud.UnitTests.V2
         private RackItem[] RackItems(string rack)
         {
             return new Cellar(this.path).GetAll<RackItem>().Where(rackItem => rackItem.Rack == rack).ToArray();
+        }
+
+        [TestMethod]
+        public async Task OptimizingShrinksTheFileAndKeepsTheCellar()
+        {
+            Execute(this.path, "update document set content = randomblob(5000)");
+            this.AddFreeSpace();
+            File.SetLastWriteTimeUtc(this.path, CellarFixture.Date);
+            string before = this.DumpAll();
+            long size = new FileInfo(this.path).Length;
+            JsonElement result = (await this.WriteAsync(HttpMethod.Post, "optimize", null)).GetProperty("size");
+            long after = result.GetProperty("after").GetInt64();
+            JsonElement summary = await this.GetAsync(string.Empty);
+            await this.server.StopAsync();
+
+            Assert.AreEqual(size, result.GetProperty("before").GetInt64());
+            Assert.AreEqual(new FileInfo(this.path).Length, after);
+            Assert.IsTrue(after <= size - 1000000);
+            Assert.AreEqual(Math.Round((size - after) * 100.0 / size, 1), result.GetProperty("gain").GetDouble());
+            Assert.AreEqual(new CellarSizeModel(size, after).Text, result.GetProperty("text").GetString());
+            Assert.IsTrue(result.GetProperty("text").GetRawText().Contains(" -> "));
+            Assert.AreEqual(after, summary.GetProperty("size").GetInt64());
+            Assert.AreEqual(CellarFixture.Date, File.GetLastWriteTimeUtc(this.path));
+            Assert.AreEqual(before, this.DumpAll());
+            Assert.AreEqual(0, this.server.Ploc.Count(NotificationPath));
+        }
+
+        [TestMethod]
+        [DataRow(48234496L, 31457280L, "48.2 MB -> 31.5 MB (-34.8%)")]
+        [DataRow(48234496L, 48234496L, "48.2 MB (unchanged)")]
+        [DataRow(1500000L, 750000L, "1.5 MB -> 750.0 KB (-50.0%)")]
+        [DataRow(999999L, 4096L, "1.0 MB -> 4.1 KB (-99.6%)")]
+        [DataRow(2500000000L, 2000000000L, "2.5 GB -> 2.0 GB (-20.0%)")]
+        public void OptimizedSizeIsReadable(long before, long after, string expected)
+        {
+            CultureInfo culture = CultureInfo.CurrentCulture;
+
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("fr-FR");
+                Assert.AreEqual(expected, new CellarSizeModel(before, after).Text);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = culture;
+            }
+        }
+
+        [TestMethod]
+        public async Task OptimizingACompactCellarChangesNothing()
+        {
+            Execute(this.path, "vacuum");
+            byte[] before = File.ReadAllBytes(this.path);
+            JsonElement result = (await this.WriteAsync(HttpMethod.Post, "optimize", null)).GetProperty("size");
+
+            Assert.AreEqual(before.LongLength, result.GetProperty("before").GetInt64());
+            Assert.AreEqual(before.LongLength, result.GetProperty("after").GetInt64());
+            Assert.AreEqual(0, result.GetProperty("gain").GetDouble());
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(this.path));
+        }
+
+        [TestMethod]
+        public async Task OptimizingIgnoresASmallGain()
+        {
+            Execute(this.path, "vacuum");
+            Execute(this.path, $"create table filler (content blob); insert into filler values (zeroblob({new FileInfo(this.path).Length / 20})); drop table filler;");
+            byte[] before = File.ReadAllBytes(this.path);
+            JsonElement result = (await this.WriteAsync(HttpMethod.Post, "optimize", null)).GetProperty("size");
+
+            Assert.AreNotEqual(0, before[36] | before[37] | before[38] | before[39]);
+            Assert.IsTrue(result.GetProperty("text").GetString().EndsWith(" (unchanged)"));
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(this.path));
+        }
+
+        [TestMethod]
+        public async Task OptimizingAnEmptyFileIsUnavailable()
+        {
+            File.WriteAllBytes(this.path, Array.Empty<byte>());
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Post, "optimize", null);
+
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.AreEqual("cellar_unavailable", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task OptimizingACorruptedCellarChangesNothing(bool hasFreeSpace)
+        {
+            Execute(this.path, "vacuum");
+
+            if (hasFreeSpace)
+            {
+                this.AddFreeSpace();
+            }
+
+            using (FileStream file = File.Open(this.path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                file.Position = 39;
+                int value = file.ReadByte();
+                file.Position = 39;
+                file.WriteByte((byte)(value ^ 1));
+            }
+
+            byte[] before = File.ReadAllBytes(this.path);
+            JsonElement result = await this.AssertFailsAsync(HttpMethod.Post, "optimize", null, HttpStatusCode.InternalServerError, "cellar_corrupted", null);
+
+            Assert.AreEqual(1, result.GetProperty("count").GetInt32());
+            Assert.IsFalse(result.GetRawText().Contains("freelist", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(this.server.Messages.Any(message => message.Contains("Cellar.Corrupted()") && message.Contains("freelist", StringComparison.OrdinalIgnoreCase)));
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(this.path));
+        }
+
+        [TestMethod]
+        public async Task OptimizingALockedCellarIsUnavailable()
+        {
+            this.AddFreeSpace();
+            long size = new FileInfo(this.path).Length;
+            using IDisposable ploudLock = await PloudLocks.AcquireAsync(this.path, TimeSpan.FromSeconds(1));
+            await this.AssertFailsAsync(HttpMethod.Post, "optimize", null, HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+
+            Assert.AreEqual(size, new FileInfo(this.path).Length);
+        }
+
+        [TestMethod]
+        public async Task OptimizingRejectsParameters()
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, "optimize?force=true", null, HttpStatusCode.BadRequest, "unknown_parameter", "force");
+        }
+
+        [TestMethod]
+        public async Task OptimizingAMissingCellarIsNotFound()
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Post, "v2/cellar/optimize", "nobody", PloudAccess.Write);
+
+            Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.IsFalse(Directory.Exists(this.server.GetCellarDirectory("nobody")));
+        }
+
+        private string DumpAll()
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", this.path));
+            connection.Open();
+            StringBuilder dump = new StringBuilder();
+            List<string> tables = new List<string>();
+
+            using (SQLiteCommand command = connection.CreateCommand())
+            {
+                command.CommandText = "select name from sqlite_master where type = 'table' order by name";
+                using SQLiteDataReader reader = command.ExecuteReader();
+
+                while (reader.Read())
+                {
+                    tables.Add(reader.GetString(0));
+                }
+            }
+
+            foreach (string table in tables)
+            {
+                using SQLiteCommand command = connection.CreateCommand();
+                command.CommandText = $"select * from [{table}] order by 1";
+                using SQLiteDataReader reader = command.ExecuteReader();
+                dump.AppendLine(table);
+
+                while (reader.Read())
+                {
+                    dump.AppendLine(string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(i => reader.GetValue(i) is byte[] data ? Convert.ToHexString(data) : reader.GetValue(i))));
+                }
+            }
+
+            return dump.ToString();
+        }
+
+        private void AddFreeSpace()
+        {
+            Execute(this.path, "create table filler (content blob); insert into filler values (zeroblob(2000000)); drop table filler;");
         }
 
         private static JsonElement Saved(JsonElement changes, string type)

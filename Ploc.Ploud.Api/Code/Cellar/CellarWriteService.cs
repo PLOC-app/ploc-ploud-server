@@ -3,6 +3,7 @@ using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -12,6 +13,8 @@ namespace Ploc.Ploud.Api
     public sealed class CellarWriteService : ICellarWriteService
     {
         public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(10);
+
+        private const double MinFreeRatio = 0.1;
 
         private static readonly IReadOnlyDictionary<Type, ICellarEditor> Editors = new ICellarEditor[]
         {
@@ -89,6 +92,19 @@ namespace Ploc.Ploud.Api
             });
         }
 
+        public Task<CellarOptimizationModel> OptimizeAsync(SyncSettings cellar, IQueryCollection query)
+        {
+            CellarRequest.RejectParameters(query);
+
+            return RunLockedAsync(cellar, async () =>
+            {
+                long sizeBefore = new FileInfo(cellar.PloudFilePath).Length;
+                await SqliteCellarOptimizer.OptimizeAsync(cellar.PloudFilePath, MinFreeRatio);
+
+                return new CellarOptimizationModel(new CellarSizeModel(sizeBefore, new FileInfo(cellar.PloudFilePath).Length));
+            });
+        }
+
         private Task<CellarChangesModel> WriteAsync(SyncSettings cellar, CellarWriteOperation operation)
         {
             ICellarEditor editor = GetEditor(operation);
@@ -96,7 +112,23 @@ namespace Ploc.Ploud.Api
             return this.WriteAsync(cellar, changes => editor.ApplyAsync(changes, operation));
         }
 
-        private async Task<CellarChangesModel> WriteAsync(SyncSettings cellar, Func<CellarChanges, Task> apply)
+        private Task<CellarChangesModel> WriteAsync(SyncSettings cellar, Func<CellarChanges, Task> apply)
+        {
+            return RunLockedAsync(cellar, async () =>
+            {
+                using (ICellarWriter writer = await SqliteCellarWriter.BeginAsync(cellar.PloudFilePath))
+                {
+                    CellarChanges changes = new CellarChanges(writer, this.timeProvider.GetUtcNow());
+                    await apply(changes);
+                    CellarChangesModel model = await changes.CompleteAsync();
+                    await writer.CommitAsync();
+
+                    return model;
+                }
+            });
+        }
+
+        private static async Task<T> RunLockedAsync<T>(SyncSettings cellar, Func<Task<T>> action)
         {
             using (IDisposable ploudLock = await PloudLocks.AcquireAsync(cellar.PloudFilePath, LockTimeout) ?? throw Locked())
             {
@@ -114,15 +146,7 @@ namespace Ploc.Ploud.Api
 
                 try
                 {
-                    using (ICellarWriter writer = await SqliteCellarWriter.BeginAsync(cellar.PloudFilePath))
-                    {
-                        CellarChanges changes = new CellarChanges(writer, this.timeProvider.GetUtcNow());
-                        await apply(changes);
-                        CellarChangesModel model = await changes.CompleteAsync();
-                        await writer.CommitAsync();
-
-                        return model;
-                    }
+                    return await action();
                 }
                 finally
                 {

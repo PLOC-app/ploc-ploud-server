@@ -54,6 +54,12 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.HandleAsync(async () => Json(await this.cellarService.GetStatsAsync(this.Cellar, type, this.Request.Query)));
         }
 
+        [HttpGet("issues")]
+        public Task<IActionResult> GetIssues()
+        {
+            return this.HandleAsync(async () => Json(await this.cellarService.GetIssuesAsync(this.Cellar, this.Request.Query)));
+        }
+
         [HttpGet("documents/{id}/content")]
         public Task<IActionResult> GetDocumentContent(string id)
         {
@@ -106,6 +112,13 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.WriteAsync(async () => await this.cellarWriteService.ApplyBatchAsync(this.Cellar, await this.ReadBodyAsync()));
         }
 
+        [HttpPost("optimize")]
+        [PloudWrite]
+        public Task<IActionResult> Optimize()
+        {
+            return this.HandleAsync(async () => Json(await this.cellarWriteService.OptimizeAsync(this.Cellar, this.Request.Query)));
+        }
+
         private Task<JsonElement> ReadBodyAsync()
         {
             CellarRequest.RejectParameters(this.Request.Query);
@@ -137,6 +150,12 @@ namespace Ploc.Ploud.Api.Controllers.V2
             catch (CellarException exception)
             {
                 return this.Error(exception.StatusCode, exception.Error, exception.Parameter, exception.Operation);
+            }
+            catch (CellarCorruptedException exception)
+            {
+                this.logger.LogError("Cellar.Corrupted(), Errors = {Errors}", string.Join(" | ", exception.Errors));
+
+                return this.Error(StatusCodes.Status500InternalServerError, CellarErrors.CellarCorrupted, count: exception.Errors.Count);
             }
             catch (CellarUnavailableException exception)
             {

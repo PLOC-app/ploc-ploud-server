@@ -39,6 +39,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/stats/orders` | [Statistics](#movements) about purchases and consumptions |
 | `GET /v2/cellar/stats/racks` | [Statistics](#racks) about how full the racks are |
 | `GET /v2/cellar/stats/tasting-notes` | [Statistics](#tastings) about tasting notes |
+| `GET /v2/cellar/issues` | [Issues](#issues) found in the cellar |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
 In the address, types are always plural and lowercase:
@@ -568,6 +569,75 @@ Who you taste with most often:
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=person&source=me"
 ```
 
+## Issues
+
+`GET /v2/cellar/issues` checks the consistency of the cellar and returns a [page](#pages) of issues. Nothing is changed or repaired.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/issues?severity=error,warning&pageSize=2"
+```
+
+```json
+{
+  "items": [
+    {
+      "code": "missing-image",
+      "severity": "error",
+      "object": { "type": "wine", "id": "w1", "name": "Château Exemple", "vintage": 2018, "color": { "id": "8024", "name": "Red" } },
+      "details": { "field": "coverImage", "document": "d1" }
+    },
+    {
+      "code": "stock-mismatch",
+      "severity": "warning",
+      "object": { "type": "wine", "id": "w1", "name": "Château Exemple", "vintage": 2018, "color": { "id": "8024", "name": "Red" } },
+      "details": { "actual": 6, "expected": 5, "purchases": 6, "consumptions": 1, "racked": 2 }
+    }
+  ],
+  "page": 1,
+  "pageSize": 2,
+  "totalItems": 2,
+  "totalPages": 1
+}
+```
+
+`severity` is `error` (lost or unusable data), `warning` (questionable data) or `info`. Issues are sorted in that order, then by code.
+
+| `code` | `severity` | Issue | `details` |
+|---|---|---|---|
+| `invalid-stock` | `error` | Stock is negative, or lower than the number of racked bottles | `bottles`, `racked` |
+| `stock-mismatch` | `warning` | Stock differs from what the purchases, consumptions and racks add up to | `actual`, `expected`, `purchases`, `consumptions`, `racked` |
+| `unsupported-inventory-mode` | `info` | Wine whose `inventoryMode` is not `automatic` | `inventoryMode` |
+| `broken-reference` | `error` | Link to an object that does not exist | `field`, `id` |
+| `missing-parent` | `warning` | Order without a wine, or rack item without a rack | `field` |
+| `empty-order` | `info` | Order without any bottle purchased or consumed | |
+| `missing-name` | `warning` | Wine without a name | |
+| `missing-region` | `warning` | Appellation without a region, or wine with an appellation but no region | `field`, and `expected` for a wine |
+| `missing-country` | `warning` | Region without a country, or wine with a region but no country | `field`, and `expected` for a wine |
+| `place-mismatch` | `warning` | Wine whose region is not the appellation's, or whose country is not the region's | `field`, `actual`, `expected` |
+| `missing-image` | `error` | `image` or `coverImage` of a wine, or `image` of a tasting note: the document does not exist | `field`, `document` |
+| `empty-image` | `error` | Same field: the document has no content | `field`, `document` |
+| `invalid-image` | `warning` | Same field: the document is not an image | `field`, `document` |
+| `empty-document` | `warning` | Document without content, except folders | |
+| `duplicate-position` | `warning` | Several bottles in the same place of a rack, except in `box` rack items | `row`, `column`, `ids` |
+| `outside-rack` | `warning` | Rack item outside the limits of its rack | `row`, `column`, `rows`, `columns` |
+| `unreadable-object` | `error` | Object with an unreadable field. It can prevent its whole list from being read (`cellar_unavailable`) | `fields` |
+| `deleted-object` | `error` | Object that is present but marked as deleted: sync ignores its changes | |
+| `ambiguous-identifier` | `warning` | Identifiers of the same type that differ only by case | `ids` |
+| `invalid-value` | `warning` | Value out of range, such as a rating above 100, a negative price or an invalid currency | `field`, `value` |
+| `reversed-period` | `warning` | `drinkPeriod`, `apogee` or `service` that starts after it ends | `field`, `from`, `to` |
+| `future-timestamp` | `warning` | `timestamp` more than one day ahead | `timestamp` |
+| `unused` | `info` | Region or appellation without any wine, or vendor without any order. The catalog supplied by PLOC is not reported | |
+
+- `code`, `type` and `severity` filter the issues and accept several comma-separated values. `type` is singular, as in `object`: `type=wine,rackItem`.
+- `type` also accepts `globalParameter`, a cellar setting such as the currency. When unreadable, it blocks the summary and the wine statistics.
+- For a wine, `object` also contains `vintage` and `color`. These two properties are omitted when not set, and for the other types. The name of `color` is `null` if the color no longer exists.
+- One object can have several issues.
+- `fields` gives the internal field names, which can differ from those of the API.
+- For `stock-mismatch`, `expected` is the stock PLOUD calculates from the orders and racks. The next purchase or consumption created through the API will start from this value, not from `actual`. If it is too low, a purchase is probably missing: add it first.
+- For `missing-region` and `missing-country`, `expected` is the region of the appellation or the country of the region. It is `null` if unknown.
+- A stock without any purchase or consumption is not a `stock-mismatch`: PLOUD keeps it.
+- `details` is `null` when there is nothing to add.
+
 ## Response format
 
 - **Missing value:** `null`. A note, vintage, price, degree or temperature of 0 in the app counts as not set.
@@ -796,8 +866,9 @@ You need a `write` token. For now, only wines (`wines`), bottles added and remov
 | `DELETE /v2/cellar/{type}/{id}` | Deletes an object |
 | `POST /v2/cellar/racks/{id}/duplicate` | Duplicates a rack, without its wines |
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
+| `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
-The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB.
+The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB. `DELETE` and `optimize` have no body.
 
 ### Create
 
@@ -984,6 +1055,38 @@ PLOUD tells PLOC 5 seconds after the last write, and at most 30 seconds after th
 
 If a device changed the same object while offline, its version replaces the one from the API when it synchronizes.
 
+### Optimize the file
+
+The cellar file keeps its size after a deletion: the freed space is used for later additions. This route gives that space back to the disk, for example after deleting wines with their photos.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/optimize"
+```
+
+```json
+{
+  "size": {
+    "before": 48234496,
+    "after": 31457280,
+    "gain": 34.8,
+    "text": "48.2 MB -> 31.5 MB (-34.8%)"
+  }
+}
+```
+
+- `before` and `after` are in bytes. `gain` is the share of the initial size that was freed, in %.
+- `text` sums up these values for reading, always in English (1 MB = 1,000,000 bytes). For calculations or a translated display, use the numbers.
+- If less than 10% of the file can be recovered, nothing is done: both sizes are the same, `gain` is 0 and `text` ends with `(unchanged)`.
+- On every call, PLOUD first checks the integrity of the file, even if there is nothing to recover. If it is damaged, nothing is changed or repaired: the API answers `cellar_corrupted` and the details are in the server logs. `count` gives the number of problems found, as an indication and at most 100:
+
+```json
+{ "status": "error", "error": "cellar_corrupted", "count": 3 }
+```
+
+- The content of the cellar, the `timestamp` values and `timeLastModified` do not change. Devices have nothing to synchronize. Only `size` in the [summary](#summary) changes.
+- The server temporarily needs free disk space of up to twice the size of the file, part of it in its temporary folder (the one of the container with Docker). If there is not enough, the API answers `cellar_unavailable` and the file stays intact.
+- While the file is being optimized, other requests may wait or answer `cellar_unavailable`.
+
 ## Translations
 
 Cellar responses contain stable names, such as `beurk` or `redMeat`, whatever the language. This route gives the texts to display. It does not need a token.
@@ -1040,6 +1143,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 - `error` is only present when the server can tell the cause.
 - `parameter` is only present for 400 errors. It gives the name of the parameter or field at fault.
 - `operation` is only present for an error in a [batch](#batches).
+- `count` is only present for `cellar_corrupted`.
 
 | Code | `error` | Cause |
 |---|---|---|
@@ -1061,6 +1165,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 409 | `slot_occupied` | The slot holds a bottle: it can neither receive another one nor be deleted |
 | 413 | `body_too_large` | Body larger than 1 MB |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
+| 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |
 

@@ -51,9 +51,9 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return new JsonResult(value, JsonOptions) { StatusCode = statusCode };
         }
 
-        protected IActionResult Error(int statusCode, string error, string parameter = null, int? operation = null)
+        protected IActionResult Error(int statusCode, string error, string parameter = null, int? operation = null, int? count = null)
         {
-            return this.StatusCode(statusCode, new ErrorModel(Config.Error, error, parameter, operation));
+            return this.StatusCode(statusCode, new ErrorModel(Config.Error, error, parameter, operation, count));
         }
 
         protected IActionResult ServiceUnavailable()

@@ -9,19 +9,19 @@ namespace Ploc.Ploud.Api
     {
         private const int MaxLanguageLength = 10;
 
-        private const int MaxYear = 9999;
+        public const int MaxYear = 9999;
 
-        private const int MaxNote = 100;
+        public const int MaxNote = 100;
 
-        private const double MaxDegree = 100;
+        public const double MaxDegree = 100;
 
-        private const double MaxTemperature = 100;
+        public const double MaxTemperature = 100;
 
-        private const double MaxPrice = 10000000;
+        public const double MaxPrice = 10000000;
 
-        private const double MaxLatitude = 90;
+        public const double MaxLatitude = 90;
 
-        private const double MaxLongitude = 180;
+        public const double MaxLongitude = 180;
 
         private const string NameField = "name";
 

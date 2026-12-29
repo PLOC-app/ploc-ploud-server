@@ -13,6 +13,8 @@ namespace Ploc.Ploud.Api
 
         Task<object> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query);
 
+        Task<CellarPageModel> GetIssuesAsync(SyncSettings cellar, IQueryCollection query);
+
         Task<CellarDocumentContent> GetDocumentContentAsync(SyncSettings cellar, string identifier, IQueryCollection query);
     }
 }
