@@ -1,5 +1,7 @@
 # Maintenance
 
+🌐 **English** | [Français](../fr/maintenance.md)
+
 ## What to back up
 
 Always back up these three things:

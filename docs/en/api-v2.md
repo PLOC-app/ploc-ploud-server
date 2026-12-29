@@ -1,5 +1,7 @@
 # API v2
 
+🌐 **English** | [Français](../fr/api-v2.md)
+
 API v2 lets a web client, a script or an assistant read and change a cellar. It returns JSON.
 
 The examples use a made-up server and token:
