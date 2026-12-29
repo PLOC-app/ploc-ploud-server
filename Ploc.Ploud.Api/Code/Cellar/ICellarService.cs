@@ -11,7 +11,7 @@ namespace Ploc.Ploud.Api
 
         Task<object> GetAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query);
 
-        Task<WineStatsModel> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query);
+        Task<object> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query);
 
         Task<CellarDocumentContent> GetDocumentContentAsync(SyncSettings cellar, string identifier, IQueryCollection query);
     }

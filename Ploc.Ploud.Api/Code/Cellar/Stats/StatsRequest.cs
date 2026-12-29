@@ -10,20 +10,17 @@ namespace Ploc.Ploud.Api
     {
         private const int MaxGroupBy = 2;
 
-        private const string GroupByParameter = "groupBy";
-
-        private const string SortParameter = "sort";
-
-        private const string LimitParameter = "limit";
-
-        private const string InStockParameter = "inStock";
+        private const string DateFormat = "yyyy-MM-dd";
 
         private readonly List<StatsFilter> filters = new List<StatsFilter>();
 
-        private StatsRequest(TimeProvider timeProvider)
+        private StatsRequest(StatsSource source, TimeProvider timeProvider)
         {
+            this.Source = source;
             this.Calendar = new StatsCalendar(timeProvider);
         }
+
+        public StatsSource Source { get; }
 
         public StatsCalendar Calendar { get; }
 
@@ -35,6 +32,12 @@ namespace Ploc.Ploud.Api
 
         public bool? InStock { get; private set; }
 
+        public DateOnly? From { get; private set; }
+
+        public DateOnly? To { get; private set; }
+
+        public StatsDirection? Direction { get; private set; }
+
         public IReadOnlyList<StatsFilter> Filters
         {
             get
@@ -43,32 +46,72 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        public static StatsRequest Parse(IReadOnlyList<StatsAxis> axes, IReadOnlyList<StatsMeasure> measures, IQueryCollection query, TimeProvider timeProvider)
+        public IEnumerable<StatsAxis> Axes
         {
-            StatsRequest request = new StatsRequest(timeProvider);
+            get
+            {
+                return this.GroupBy.Concat(this.filters.Select(filter => filter.Axis)).Distinct();
+            }
+        }
+
+        public bool IsOverlapping
+        {
+            get
+            {
+                return this.GroupBy.Any(axis => axis.IsMultiple);
+            }
+        }
+
+        public static StatsRequest Parse(StatsSource source, IQueryCollection query, TimeProvider timeProvider)
+        {
+            StatsRequest request = new StatsRequest(source, timeProvider);
 
             foreach (string name in query.Keys)
             {
-                request.Read(axes, measures, name, query[name].Count == 1 ? query[name][0] : null);
+                request.Read(name, query[name].Count == 1 ? query[name][0] : null);
             }
 
-            return request;
+            return request.From > request.To ? throw Invalid(StatsParameters.To) : request;
         }
 
-        private void Read(IReadOnlyList<StatsAxis> axes, IReadOnlyList<StatsMeasure> measures, string name, string value)
+        public bool IsMatch(StatsRow row)
         {
+            return this.filters.All(filter => filter.IsMatch(row));
+        }
+
+        public bool IsInPeriod(DateTime? localDate)
+        {
+            if (this.From == null && this.To == null)
+            {
+                return true;
+            }
+
+            DateOnly? day = localDate == null ? null : DateOnly.FromDateTime(localDate.Value);
+
+            return day != null && (this.From == null || day >= this.From) && (this.To == null || day <= this.To);
+        }
+
+        private void Read(string name, string value)
+        {
+            if (!this.Source.Parameters.Contains(name))
+            {
+                this.filters.Add(StatsFilter.Read(this.Source.Axes, name, value) ?? throw new CellarRequestException(CellarErrors.UnknownParameter, name));
+
+                return;
+            }
+
             switch (name)
             {
-                case GroupByParameter:
-                    this.GroupBy = ParseGroupBy(axes, value) ?? throw Invalid(name);
+                case StatsParameters.GroupBy:
+                    this.GroupBy = this.ParseGroupBy(value) ?? throw Invalid(name);
                     break;
-                case SortParameter:
-                    this.Sort = measures.FirstOrDefault(measure => measure.Name == value) ?? throw Invalid(name);
+                case StatsParameters.Sort:
+                    this.Sort = this.Source.Measures.FirstOrDefault(measure => measure.Name == value && measure.IsSortable) ?? throw Invalid(name);
                     break;
-                case LimitParameter:
+                case StatsParameters.Limit:
                     this.Limit = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int limit) && limit > 0 ? limit : throw Invalid(name);
                     break;
-                case InStockParameter:
+                case StatsParameters.InStock:
                     this.InStock = value switch
                     {
                         "true" => true,
@@ -76,21 +119,36 @@ namespace Ploc.Ploud.Api
                         _ => throw Invalid(name)
                     };
                     break;
-                default:
-                    if (!this.Calendar.TryRead(name, value))
+                case StatsParameters.Direction:
+                    this.Direction = value switch
                     {
-                        this.filters.Add(StatsFilter.Read(axes, name, value) ?? throw new CellarRequestException(CellarErrors.UnknownParameter, name));
-                    }
-
+                        "in" => StatsDirection.In,
+                        "out" => StatsDirection.Out,
+                        _ => throw Invalid(name)
+                    };
+                    break;
+                case StatsParameters.From:
+                    this.From = ParseDate(value) ?? throw Invalid(name);
+                    break;
+                case StatsParameters.To:
+                    this.To = ParseDate(value) ?? throw Invalid(name);
+                    break;
+                default:
+                    this.Calendar.TryRead(name, value);
                     break;
             }
         }
 
-        private static IReadOnlyList<StatsAxis> ParseGroupBy(IReadOnlyList<StatsAxis> axes, string value)
+        private IReadOnlyList<StatsAxis> ParseGroupBy(string value)
         {
-            StatsAxis[] groupBy = (value ?? string.Empty).Split(',').Select(name => axes.FirstOrDefault(axis => axis.Name == name)).ToArray();
+            StatsAxis[] groupBy = (value ?? string.Empty).Split(',').Select(name => this.Source.Axes.FirstOrDefault(axis => axis.Name == name)).ToArray();
 
             return groupBy.Length > MaxGroupBy || groupBy.Contains(null) || groupBy.Distinct().Count() != groupBy.Length || groupBy.Count(axis => axis.IsMultiple) > 1 ? null : groupBy;
+        }
+
+        private static DateOnly? ParseDate(string value)
+        {
+            return DateOnly.TryParseExact(value, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : null;
         }
 
         private static CellarRequestException Invalid(string name)

@@ -23,7 +23,7 @@ namespace Ploc.Ploud.Api
 
         public static IReadOnlyCollection<StatsText> Split(string value)
         {
-            return Distinct((value ?? string.Empty).Split(','));
+            return Distinct((value ?? string.Empty).Split(CellarValues.ListSeparator));
         }
 
         public static IReadOnlyCollection<StatsText> SplitGrapes(string value)
@@ -59,7 +59,7 @@ namespace Ploc.Ploud.Api
         [GeneratedRegex(@"\s+")]
         private static partial Regex Spaces();
 
-        [GeneratedRegex(@"(?<!\d),|,(?!\d)")]
+        [GeneratedRegex(@"(?<!\d)" + CellarValues.ListSeparator + "|" + CellarValues.ListSeparator + @"(?!\d)")]
         private static partial Regex GrapeSeparator();
 
         [GeneratedRegex(@"^\s*\d+(?:[.,]\d+)?\s*%|\(?\d+(?:[.,]\d+)?\s*%\)?\s*$")]

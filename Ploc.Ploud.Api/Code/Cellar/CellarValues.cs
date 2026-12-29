@@ -5,6 +5,8 @@ namespace Ploc.Ploud.Api
 {
     public static class CellarValues
     {
+        public const string ListSeparator = ",";
+
         private const int MinYear = 1900;
 
         private const string DefaultCurrency = "EUR";

@@ -12,8 +12,6 @@ namespace Ploc.Ploud.Api
     {
         private const string CurrencyParameter = "ploc.currency";
 
-        private const string WineStatsType = "wines";
-
         private readonly TimeProvider timeProvider;
 
         public CellarService(TimeProvider timeProvider)
@@ -54,16 +52,23 @@ namespace Ploc.Ploud.Api
             return ReadAsync(cellar, async reader => await resource.GetAsync(reader, identifier) ?? throw new CellarNotFoundException(CellarErrors.ObjectNotFound));
         }
 
-        public Task<WineStatsModel> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query)
+        public Task<object> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query)
         {
-            if (type != WineStatsType)
+            StatsRequest request;
+
+            switch (type)
             {
-                throw new CellarNotFoundException(CellarErrors.UnknownType);
+                case "wines":
+                    request = StatsRequest.Parse(WineStats.Source, query, this.timeProvider);
+
+                    return ReadAsync<object>(cellar, async reader => await WineStats.GetAsync(reader, request, await GetCurrencyAsync(reader)));
+                case "orders":
+                    request = StatsRequest.Parse(OrderStats.Source, query, this.timeProvider);
+
+                    return ReadAsync<object>(cellar, async reader => await OrderStats.GetAsync(reader, request));
+                default:
+                    throw new CellarNotFoundException(CellarErrors.UnknownType);
             }
-
-            StatsRequest request = WineStats.Parse(query, this.timeProvider);
-
-            return ReadAsync(cellar, async reader => await WineStats.GetAsync(reader, request, await GetCurrencyAsync(reader)));
         }
 
         public Task<CellarDocumentContent> GetDocumentContentAsync(SyncSettings cellar, string identifier, IQueryCollection query)

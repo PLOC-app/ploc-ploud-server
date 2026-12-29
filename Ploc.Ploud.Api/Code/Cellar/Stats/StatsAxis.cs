@@ -9,7 +9,7 @@ namespace Ploc.Ploud.Api
     {
         public string Name { get; init; }
 
-        public IReadOnlyList<string> Columns { get; init; }
+        public IReadOnlyList<string> Columns { get; init; } = Array.Empty<string>();
 
         public Func<StatsRow, object> GetKey { get; init; }
 
@@ -29,6 +29,23 @@ namespace Ploc.Ploud.Api
             {
                 return this.GetKeys != null;
             }
+        }
+
+        public static StatsAxis CreateReference<T>(string name, Func<StatsRow, string> getIdentifier, params string[] columns) where T : PloudObject, new()
+        {
+            return new StatsAxis
+            {
+                Name = name,
+                Columns = columns,
+                GetKey = row => GetReference(getIdentifier(row)),
+                ParseKey = value => value,
+                GetLabelsAsync = StatsLabels.GetReferencesAsync<T>
+            };
+        }
+
+        public static string GetReference(string identifier)
+        {
+            return string.IsNullOrEmpty(identifier) ? null : identifier;
         }
 
         public IReadOnlyCollection<object> Read(StatsRow row)

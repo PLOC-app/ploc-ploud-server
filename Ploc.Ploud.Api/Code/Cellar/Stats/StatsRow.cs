@@ -1,6 +1,20 @@
 using Ploc.Ploud.Library;
+using System;
 
 namespace Ploc.Ploud.Api
 {
-    public sealed record StatsRow(Wine Wine, int Year, int RackedBottles = 0);
+    public sealed record StatsRow(Wine Wine, int? Year)
+    {
+        public bool IsWineMissing { get; init; }
+
+        public int RackedBottles { get; init; }
+
+        public Order Order { get; init; }
+
+        public DateTime? LocalDate { get; init; }
+
+        public int Purchases { get; init; }
+
+        public int Consumptions { get; init; }
+    }
 }

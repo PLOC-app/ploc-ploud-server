@@ -34,6 +34,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/{type}` | A page of objects |
 | `GET /v2/cellar/{type}/{id}` | One object |
 | `GET /v2/cellar/stats/wines` | [Statistics](#statistics) about wines and bottles |
+| `GET /v2/cellar/stats/orders` | [Statistics](#movements) about purchases and consumptions |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
 In the address, types are always plural and lowercase:
@@ -297,6 +298,69 @@ The food pairings of the wines to drink now:
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=meal&phase=ready,peak&inStock=true"
+```
+
+### Movements
+
+`GET /v2/cellar/stats/orders` counts purchases, consumptions and spending. `groupBy`, `sort` and `limit` work as for wines.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=month&direction=in&from=2026-01-01&to=2026-12-31&timeZone=Europe/Paris"
+```
+
+```json
+{
+  "groupBy": ["month"],
+  "overlapping": false,
+  "timeZone": "Europe/Paris",
+  "total": {
+    "orders": 14,
+    "purchases": 66,
+    "consumptions": 0,
+    "spent": [{ "currency": "EUR", "amount": 1215.5, "bottles": 60, "averagePrice": 20.26 }],
+    "lastDate": "2026-05-12T10:00:00Z"
+  },
+  "groupCount": 5,
+  "groups": [
+    {
+      "month": "2026-01",
+      "orders": 3,
+      "purchases": 18,
+      "consumptions": 0,
+      "spent": [{ "currency": "EUR", "amount": 342, "bottles": 18, "averagePrice": 19 }],
+      "lastDate": "2026-01-24T09:30:00Z"
+    }
+  ]
+}
+```
+
+| Measure | Content |
+|---|---|
+| `orders` | Recorded movements |
+| `purchases` | Bottles in |
+| `consumptions` | Bottles out |
+| `spent` | Amount of the purchases, one line per currency. `bottles` and `averagePrice` only include purchases with a price |
+| `lastDate` | Date of the last movement |
+
+| Parameter | Effect |
+|---|---|
+| `from`, `to` | First and last day included, in the `2026-01-31` format |
+| `direction` | `in` only counts purchases, `out` only consumptions |
+| `timeZone` | Time zone of the days, months and years. `UTC` by default |
+
+Axes: those of wines, plus `year`, `month` (`2026-01`), `occasion` and `vendor`. Every axis is also a filter.
+
+- Amounts in different currencies are never added together. `currency` is `null` if the currency is not filled in.
+- `spent` cannot be used with `sort`.
+- Movements without a date are grouped under `null`. With `from` or `to`, they are not counted.
+- `phase` is computed for the year of the movement: it tells whether the wine was ready when it was drunk. `phaseYear` is not accepted.
+- The wine axes come from the current record. If it was deleted, they are `null`, except `wine`.
+- Without `sort`, years and months are in ascending order, and the other axes are ordered by number of bottles in and out.
+
+Consumptions by occasion:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=occasion&direction=out"
 ```
 
 ## Response format

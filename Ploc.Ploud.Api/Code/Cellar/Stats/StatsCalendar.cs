@@ -5,10 +5,6 @@ namespace Ploc.Ploud.Api
 {
     public sealed class StatsCalendar
     {
-        private const string TimeZoneParameter = "timeZone";
-
-        private const string PhaseYearParameter = "phaseYear";
-
         private const int MaxYear = 9999;
 
         private readonly TimeProvider timeProvider;
@@ -34,17 +30,24 @@ namespace Ploc.Ploud.Api
             return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int year) && year > 0 && year <= MaxYear ? year : null;
         }
 
+        public DateTime? GetLocalDate(DateTime value)
+        {
+            DateTime? date = CellarValues.Date(value);
+
+            return date == null ? null : TimeZoneInfo.ConvertTimeFromUtc(date.Value, this.TimeZone);
+        }
+
         public bool TryRead(string name, string value)
         {
             switch (name)
             {
-                case TimeZoneParameter:
+                case StatsParameters.TimeZone:
                     this.TimeZone = !string.IsNullOrWhiteSpace(value) && TimeZoneInfo.TryFindSystemTimeZoneById(value, out TimeZoneInfo timeZone) && timeZone.HasIanaId
                         ? timeZone
                         : throw new CellarRequestException(CellarErrors.InvalidParameter, name);
 
                     return true;
-                case PhaseYearParameter:
+                case StatsParameters.PhaseYear:
                     this.phaseYear = ParseYear(value) ?? throw new CellarRequestException(CellarErrors.InvalidParameter, name);
 
                     return true;

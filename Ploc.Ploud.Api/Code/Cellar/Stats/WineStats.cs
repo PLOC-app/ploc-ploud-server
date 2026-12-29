@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http;
 using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
@@ -11,49 +10,65 @@ namespace Ploc.Ploud.Api
     {
         private const string BottlesColumn = "bottles";
 
+        private const string EstimatePriceColumn = "estimateprice";
+
         private static readonly StatsMeasure Bottles = new StatsMeasure("bottles", rows => rows.Sum(GetBottles));
 
-        private static readonly IReadOnlyList<StatsMeasure> Measures = new[]
-        {
-            new StatsMeasure("wines", rows => rows.Count),
+        public static StatsSource Source { get; } = new StatsSource(
+            WineAxes.All,
+            new[]
+            {
+                new StatsMeasure("wines", rows => rows.Count),
+                Bottles,
+                new StatsMeasure("unracked", rows => rows.Sum(row => Math.Max(GetBottles(row) - row.RackedBottles, 0))),
+                new StatsMeasure("value", GetValue),
+                new StatsMeasure("pricedBottles", rows => rows.Where(IsPriced).Sum(GetBottles))
+            },
             Bottles,
-            new StatsMeasure("unracked", rows => rows.Sum(row => Math.Max(GetBottles(row) - row.RackedBottles, 0))),
-            new StatsMeasure("value", GetValue),
-            new StatsMeasure("pricedBottles", rows => rows.Where(IsPriced).Sum(GetBottles))
-        };
-
-        public static StatsRequest Parse(IQueryCollection query, TimeProvider timeProvider)
-        {
-            return StatsRequest.Parse(WineAxes.All, Measures, query, timeProvider);
-        }
+            new HashSet<string>
+            {
+                StatsParameters.GroupBy,
+                StatsParameters.Sort,
+                StatsParameters.Limit,
+                StatsParameters.InStock,
+                StatsParameters.TimeZone,
+                StatsParameters.PhaseYear
+            });
 
         public static async Task<WineStatsModel> GetAsync(ICellarReader reader, StatsRequest request, string currency)
         {
-            IEnumerable<string> columns = request.GroupBy.Concat(request.Filters.Select(filter => filter.Axis)).SelectMany(axis => axis.Columns).Append(BottlesColumn).Append("estimateprice");
-            IReadOnlyList<Wine> wines = await reader.GetPartialAsync<Wine>(columns.Distinct().ToList());
+            IEnumerable<string> columns = request.Axes.SelectMany(axis => axis.Columns).Append(BottlesColumn).Append(EstimatePriceColumn);
+            IReadOnlyList<Wine> wines = await reader.GetPartialAsync<Wine>(columns.ToList());
             ILookup<string, RackItem> rackItems = (await reader.GetPartialAsync<RackItem>(new[] { "wine" })).ToLookup(rackItem => rackItem.Wine);
             int phaseYear = request.Calendar.PhaseYear;
             List<StatsRow> rows = wines
-                .Select(wine => new StatsRow(wine, phaseYear, rackItems[wine.Identifier].Count()))
-                .Where(row => (request.InStock == null || request.InStock == row.Wine.Bottles > 0) && request.Filters.All(filter => filter.IsMatch(row)))
+                .Select(wine => new StatsRow(wine, phaseYear) { RackedBottles = rackItems[wine.Identifier].Count() })
+                .Where(row => (request.InStock == null || request.InStock == row.Wine.Bottles > 0) && request.IsMatch(row))
                 .ToList();
-            StatsCalculator calculator = new StatsCalculator(request.GroupBy, request.Filters, Measures, Bottles);
-            IReadOnlyList<IReadOnlyDictionary<string, object>> groups = await calculator.GetGroupsAsync(reader, rows, request.Sort);
+            StatsResult result = await new StatsCalculator(request).GetResultAsync(reader, rows);
 
             return new WineStatsModel(
                 request.GroupBy.Select(axis => axis.Name).ToList(),
-                request.GroupBy.Any(axis => axis.IsMultiple),
+                request.IsOverlapping,
                 request.Calendar.TimeZone.Id,
                 phaseYear,
                 currency,
-                calculator.GetTotal(rows),
-                groups.Count,
-                groups.Take(request.Limit ?? int.MaxValue).ToList());
+                result.Total,
+                result.GroupCount,
+                result.Groups);
+        }
+
+        public static async Task<IReadOnlyDictionary<string, Wine>> GetWinesAsync(ICellarReader reader, StatsRequest request)
+        {
+            List<StatsAxis> axes = request.Axes.Where(WineAxes.All.Contains).ToList();
+            IReadOnlyList<Wine> wines = axes.Count == 0 ? Array.Empty<Wine>() : await reader.GetPartialAsync<Wine>(axes.SelectMany(axis => axis.Columns).ToList());
+
+            return wines.ToDictionary(wine => wine.Identifier, StringComparer.Ordinal);
         }
 
         public static async Task<IReadOnlySet<string>> GetIdentifiersAsync(ICellarReader reader, IReadOnlyList<StatsFilter> filters, int phaseYear)
         {
-            IReadOnlyList<Wine> wines = await reader.GetPartialAsync<Wine>(filters.SelectMany(filter => filter.Axis.Columns).Distinct().ToList());
+            IReadOnlyList<Wine> wines = await reader.GetPartialAsync<Wine>(filters.SelectMany(filter => filter.Axis.Columns).ToList());
 
             return wines
                 .Where(wine => filters.All(filter => filter.IsMatch(new StatsRow(wine, phaseYear))))

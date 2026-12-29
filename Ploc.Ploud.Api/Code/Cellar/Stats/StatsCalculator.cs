@@ -8,34 +8,26 @@ namespace Ploc.Ploud.Api
 {
     public sealed class StatsCalculator
     {
+        private readonly StatsRequest request;
         private readonly IReadOnlyList<StatsAxis> axes;
-        private readonly IReadOnlyList<StatsFilter> filters;
-        private readonly IReadOnlyList<StatsMeasure> measures;
-        private readonly StatsMeasure mainMeasure;
 
-        public StatsCalculator(IReadOnlyList<StatsAxis> axes, IReadOnlyList<StatsFilter> filters, IReadOnlyList<StatsMeasure> measures, StatsMeasure mainMeasure)
+        public StatsCalculator(StatsRequest request)
         {
-            this.axes = axes;
-            this.filters = filters;
-            this.measures = measures;
-            this.mainMeasure = mainMeasure;
+            this.request = request;
+            this.axes = request.GroupBy;
         }
 
-        public IReadOnlyDictionary<string, object> GetTotal(IReadOnlyCollection<StatsRow> rows)
+        public async Task<StatsResult> GetResultAsync(ICellarReader reader, IReadOnlyCollection<StatsRow> rows)
         {
             OrderedDictionary<string, object> total = new OrderedDictionary<string, object>();
             this.AddMeasures(total, rows);
+            IReadOnlyList<StatsGroup> groups = this.axes.Count == 0 ? Array.Empty<StatsGroup>() : await this.GetGroupsAsync(reader, rows);
 
-            return total;
+            return new StatsResult(total, groups.Count, groups.Take(this.request.Limit ?? int.MaxValue).Select(this.Map).ToList());
         }
 
-        public async Task<IReadOnlyList<IReadOnlyDictionary<string, object>>> GetGroupsAsync(ICellarReader reader, IReadOnlyCollection<StatsRow> rows, StatsMeasure sort)
+        private async Task<IReadOnlyList<StatsGroup>> GetGroupsAsync(ICellarReader reader, IReadOnlyCollection<StatsRow> rows)
         {
-            if (this.axes.Count == 0)
-            {
-                return Array.Empty<IReadOnlyDictionary<string, object>>();
-            }
-
             List<ILookup<object, StatsValue>> values = new List<ILookup<object, StatsValue>>();
 
             foreach (StatsAxis axis in this.axes)
@@ -48,7 +40,7 @@ namespace Ploc.Ploud.Api
                 .GroupBy(item => item.Key, item => item.Row)
                 .Select(group => new StatsGroup(values[0][group.Key.First].Single(), values[^1][group.Key.Last].Single(), group.ToList()));
 
-            return Order(groups, sort).Select(this.Map).ToList();
+            return Order(groups, this.request.Sort).ToList();
         }
 
         private async Task<ILookup<object, StatsValue>> GetValuesAsync(ICellarReader reader, StatsAxis axis, IReadOnlyCollection<StatsRow> rows)
@@ -60,7 +52,7 @@ namespace Ploc.Ploud.Api
                 .Select(group => (
                     group.Key,
                     Label: group.Key == null ? null : getLabel(GetMainKey(axis, group.Select(item => item.Key))),
-                    Quantity: this.mainMeasure.Compute(group.Select(item => item.Row).ToList())))
+                    Quantity: this.request.Source.MainMeasure.Compute(group.Select(item => item.Row).ToList())))
                 .OrderBy(item => item.Key == null);
             var orderedItems = axis.IsOrdered
                 ? items.ThenBy(item => item.Key)
@@ -82,7 +74,7 @@ namespace Ploc.Ploud.Api
 
         private IEnumerable<object> GetKeys(StatsAxis axis, StatsRow row)
         {
-            StatsFilter filter = this.filters.FirstOrDefault(filter => filter.Axis == axis);
+            StatsFilter filter = this.request.Filters.FirstOrDefault(filter => filter.Axis == axis);
 
             return filter == null ? axis.Read(row) : axis.Read(row).Where(filter.Contains);
         }
@@ -120,9 +112,9 @@ namespace Ploc.Ploud.Api
 
         private void AddMeasures(OrderedDictionary<string, object> values, IReadOnlyCollection<StatsRow> rows)
         {
-            foreach (StatsMeasure measure in this.measures)
+            foreach (StatsMeasure measure in this.request.Source.Measures)
             {
-                values.Add(measure.Name, measure.Compute(rows));
+                values.Add(measure.Name, measure.GetValue(rows));
             }
         }
 
