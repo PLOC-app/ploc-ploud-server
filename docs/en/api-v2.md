@@ -30,7 +30,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 
 | Route | Response |
 |---|---|
-| `GET /v2/cellar` | Summary: number of objects of each type, latest wines and latest tastings |
+| `GET /v2/cellar` | Summary: number of objects of each type, latest wines, latest bottles in and out, latest tastings |
 | `GET /v2/cellar/{type}` | A page of objects |
 | `GET /v2/cellar/{type}/{id}` | One object |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
@@ -84,19 +84,64 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "grapes": 711,
     "bottleFormats": 17
   },
-  "latestWines": [
-    { "id": "w1", "name": "Château Exemple", "vintage": 2018, "timeCreated": "2024-05-01T12:30:00Z" }
-  ],
-  "latestTastingNotes": [
-    {
-      "id": "t1",
-      "name": "First note",
-      "vintage": 2018,
-      "date": "2024-06-01T18:00:00Z",
-      "note": 92,
-      "wine": { "id": "w1", "name": "Château Exemple" }
-    }
-  ]
+  "latest": {
+    "wines": [
+      {
+        "id": "w1",
+        "name": "Château Exemple",
+        "vintage": 2018,
+        "color": { "id": "8024", "name": "Red", "hex": "#c9193a", "ocValue": "red" },
+        "country": { "id": "2584", "name": "France" },
+        "region": { "id": "2686", "name": "Bordeaux" },
+        "appellation": { "id": "2719", "name": "Margaux" },
+        "classification": null,
+        "bottleFormat": { "id": "7585", "name": "Bottle" },
+        "grapes": "87% Cabernet sauvignon, 13% Merlot",
+        "bottles": 6,
+        "timeCreated": "2024-05-01T12:30:00Z"
+      }
+    ],
+    "orders": [
+      {
+        "id": "o1",
+        "date": "2024-05-01T12:30:00Z",
+        "purchases": 6,
+        "consumptions": 0,
+        "unitPrice": 14.5,
+        "amount": 87,
+        "currency": "EUR",
+        "occasion": null,
+        "comments": null,
+        "wine": {
+          "id": "w1",
+          "name": "Château Exemple",
+          "vintage": 2018,
+          "color": { "id": "8024", "name": "Red", "hex": "#c9193a", "ocValue": "red" }
+        }
+      }
+    ],
+    "tastingNotes": [
+      {
+        "id": "t1",
+        "name": "First note",
+        "vintage": 2018,
+        "date": "2024-06-01T18:00:00Z",
+        "note": 92,
+        "mood": "happy",
+        "color": { "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" },
+        "comments": "Very elegant",
+        "place": "Chez Paul",
+        "people": "Anne, Marc",
+        "meals": "Lamb, Gratin",
+        "wine": {
+          "id": "w1",
+          "name": "Château Exemple",
+          "vintage": 2018,
+          "color": { "id": "8024", "name": "Red", "hex": "#c9193a", "ocValue": "red" }
+        }
+      }
+    ]
+  }
 }
 ```
 
@@ -104,8 +149,12 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 - `timeLastModified`: last change to the cellar on the server. If this date has not changed, there is no need to read everything again.
 - `size`: size of the cellar file on the server, in bytes.
 - `counts`: `wines` counts the wine records, `bottles` adds up their bottles.
-- `latestWines`: the 5 wine records created most recently.
-- `latestTastingNotes`: the 5 most recent tastings, by date. `vintage` is the vintage tasted.
+- `latest`: the 5 latest objects of each type, most recent first. To read everything, use the cellar routes.
+  - `wines`: the wine records created most recently.
+  - `orders`: the most recent bottles in and out, by date.
+  - `tastingNotes`: the most recent tastings, by date. `vintage` is the vintage tasted and `color` the color observed. `people` is a private field: avoid showing it publicly.
+  - The `wine` of an order or a tasting also gives the vintage and color of the wine record. If the wine was deleted, only `id` is filled in.
+  - In `latest`, the color of a wine also contains `hex` and `ocValue`, the color family (`red`, `white`, `rose`, `champagne`, `misc` or `sweet`).
 
 ## Pages
 
