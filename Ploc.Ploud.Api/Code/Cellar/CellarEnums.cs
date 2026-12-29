@@ -165,6 +165,21 @@ namespace Ploc.Ploud.Api
             return Find(MealNames, name);
         }
 
+        public static bool IsMood(string name)
+        {
+            return Moods.Values.Contains(name);
+        }
+
+        public static bool IsTastingNotesSource(string name)
+        {
+            return TastingNotesSources.Values.Contains(name);
+        }
+
+        public static bool IsTastingNotesTemplate(string name)
+        {
+            return TastingNotesTemplates.Values.Contains(name);
+        }
+
         public static string InventoryMode(int value)
         {
             return InventoryModes.GetValueOrDefault(value);

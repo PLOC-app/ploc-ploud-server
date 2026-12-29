@@ -81,7 +81,7 @@ namespace Ploc.Ploud.Api
 
         private static object GetMainKey(StatsAxis axis, IEnumerable<object> keys)
         {
-            return axis.IsMultiple
+            return keys.First() is StatsText
                 ? keys.GroupBy(key => key.ToString(), StringComparer.Ordinal).OrderByDescending(group => group.Count()).ThenBy(group => group.Key, StringComparer.Ordinal).First().First()
                 : keys.First();
         }

@@ -1,0 +1,217 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Ploc.Ploud.Library;
+using System;
+using System.Data.SQLite;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Ploc.Ploud.UnitTests.V2
+{
+    [TestClass]
+    public class CellarTastingNotesStatsTests
+    {
+        private const string Account = "account";
+
+        private static string template;
+        private CellarTestServer server;
+        private string path;
+
+        [ClassInitialize]
+        public static void ClassInitialize(TestContext context)
+        {
+            template = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-tasting-stats-", Guid.NewGuid(), ".co"));
+            CellarFixture.Create(template);
+            ICellar cellar = new Cellar(template);
+            CellarFixture.Save<TastingNotes>(cellar, "t3", null, notes =>
+            {
+                notes.Wine = "w1";
+                notes.Note = 85;
+                notes.Source = 1;
+                notes.Mood = MoodType.Happy;
+                notes.LocalTemplateIdentifier = "PLOC-010";
+                notes.Vintage = 2015;
+                notes.When = new DateTime(2026, 3, 10, 12, 0, 0, DateTimeKind.Utc);
+                notes.Fields = GetFields("chez paul", "[\"anne\"]", "[{\"n\":\"cerise\"},{\"n\":\"Cuir\"},{\"n\":\"Cerise\"}]");
+            });
+            CellarFixture.Save<TastingNotes>(cellar, "t4", null, notes =>
+            {
+                notes.Wine = "w'3";
+                notes.Note = 70;
+                notes.Source = 1;
+                notes.When = new DateTime(2025, 12, 31, 23, 30, 0, DateTimeKind.Utc);
+                notes.Fields = GetFields("Lyon, quai 3", "[]", "[{\"n\":\"Cerise\"}]");
+            });
+            CellarFixture.Save<TastingNotes>(cellar, "t5", null, notes =>
+            {
+                notes.Wine = "deleted";
+                notes.Note = 60;
+                notes.Source = 99;
+                notes.When = DateTime.UnixEpoch;
+                notes.Fields = "{invalid";
+            });
+        }
+
+        [ClassCleanup(ClassCleanupBehavior.EndOfClass)]
+        public static void ClassCleanup()
+        {
+            File.Delete(template);
+        }
+
+        [TestInitialize]
+        public async Task TestInitialize()
+        {
+            this.server = new CellarTestServer();
+            await this.server.StartAsync();
+            this.path = this.server.GetCellarPath(Account);
+            File.Copy(template, this.path);
+        }
+
+        [TestCleanup]
+        public async Task TestCleanup()
+        {
+            await this.server.DisposeAsync();
+        }
+
+        [TestMethod]
+        public async Task ResponseFormatIsStable()
+        {
+            Assert.AreEqual(
+                "{\"groupBy\":[\"source\"],\"overlapping\":false,\"timeZone\":\"UTC\","
+                    + "\"total\":{\"tastingNotes\":5,\"rated\":4,\"averageNote\":76.75,\"minNote\":60,\"maxNote\":92,\"lastDate\":\"2026-03-10T12:00:00Z\"},\"groupCount\":3,\"groups\":["
+                    + "{\"source\":\"me\",\"tastingNotes\":2,\"rated\":2,\"averageNote\":77.5,\"minNote\":70,\"maxNote\":85,\"lastDate\":\"2026-03-10T12:00:00Z\"},"
+                    + "{\"source\":\"professional\",\"tastingNotes\":1,\"rated\":1,\"averageNote\":92,\"minNote\":92,\"maxNote\":92,\"lastDate\":\"2024-05-01T12:30:00Z\"},"
+                    + "{\"source\":null,\"tastingNotes\":2,\"rated\":1,\"averageNote\":60,\"minNote\":60,\"maxNote\":60,\"lastDate\":\"2024-05-02T12:30:00Z\"}]}",
+                (await this.GetAsync("?groupBy=source")).GetRawText());
+        }
+
+        [TestMethod]
+        [DataRow("?source=me", 2, 77.5)]
+        [DataRow("?source=me,professional", 3, 82.33)]
+        [DataRow("?mood=love", 1, 92d)]
+        [DataRow("?mood=none", 3, 65d)]
+        [DataRow("?template=simple", 1, 85d)]
+        [DataRow("?tastedVintage=2015", 1, 85d)]
+        [DataRow("?wine=w2", 1, null)]
+        [DataRow("?isFavorite=true", 2, 88.5)]
+        [DataRow("?year=2025", 1, 70d)]
+        [DataRow("?year=2025&timeZone=Europe/Paris", 0, null)]
+        [DataRow("?month=2024-05", 2, 92d)]
+        [DataRow("?from=2024-05-02&to=2026-03-10", 3, 77.5)]
+        [DataRow("?place=CHEZ%20PAUL", 2, 88.5)]
+        [DataRow("?place=Lyon,%20quai%203", 1, 70d)]
+        [DataRow("?place=Lyon", 0, null)]
+        [DataRow("?place=none", 2, 60d)]
+        [DataRow("?person=anne", 2, 88.5)]
+        [DataRow("?person=anne,marc", 2, 88.5)]
+        [DataRow("?person=marc&source=professional", 1, 92d)]
+        [DataRow("?aroma=cerise", 2, 77.5)]
+        [DataRow("?aroma=cuir&person=anne", 1, 85d)]
+        public async Task FiltersAreApplied(string query, int count, double? average)
+        {
+            JsonElement total = (await this.GetAsync(query)).GetProperty("total");
+            JsonElement averageNote = total.GetProperty("averageNote");
+
+            Assert.AreEqual((count, average), (total.GetProperty("tastingNotes").GetInt32(), averageNote.ValueKind == JsonValueKind.Null ? null : averageNote.GetDouble()));
+        }
+
+        [TestMethod]
+        [DataRow("?groupBy=year", "year", "2024|2025|2026|")]
+        [DataRow("?groupBy=year&timeZone=Europe/Paris", "year", "2024|2026|")]
+        [DataRow("?groupBy=mood", "mood", "happy|love|")]
+        [DataRow("?groupBy=template", "template", "simple|")]
+        [DataRow("?groupBy=tastedVintage", "tastedVintage", "2015|")]
+        [DataRow("?groupBy=place", "place", "Chez Paul|Lyon, quai 3|")]
+        [DataRow("?groupBy=person", "person", "Anne|Marc|")]
+        [DataRow("?groupBy=person&person=marc", "person", "Marc")]
+        [DataRow("?groupBy=aroma", "aroma", "Cerise|Cuir|")]
+        [DataRow("?groupBy=wine&sort=averageNote", "wine", "w1|w'3|deleted|w2")]
+        [DataRow("?groupBy=wine&sort=averageNote&limit=1", "wine", "w1")]
+        [DataRow("?groupBy=phase&wine=deleted", "phase", "")]
+        public async Task GroupsAreOrdered(string query, string axis, string expected)
+        {
+            string[] keys = (await this.GetAsync(query)).GetProperty("groups").EnumerateArray()
+                .Select(group => group.GetProperty(axis))
+                .Select(key => key.ValueKind == JsonValueKind.Object ? key.GetProperty("id").GetString() : key.ToString())
+                .ToArray();
+
+            Assert.AreEqual(expected, string.Join("|", keys));
+        }
+
+        [TestMethod]
+        [DataRow("place", false)]
+        [DataRow("person", true)]
+        [DataRow("aroma", true)]
+        public async Task OnlySeveralValuesOverlap(string axis, bool isOverlapping)
+        {
+            Assert.AreEqual(isOverlapping, (await this.GetAsync(string.Concat("?groupBy=", axis))).GetProperty("overlapping").GetBoolean());
+        }
+
+        [TestMethod]
+        [DataRow("source=other", "invalid_parameter", "source")]
+        [DataRow("mood=Happy", "invalid_parameter", "mood")]
+        [DataRow("template=PLOC-010", "invalid_parameter", "template")]
+        [DataRow("tastedVintage=abc", "invalid_parameter", "tastedVintage")]
+        [DataRow("place=", "invalid_parameter", "place")]
+        [DataRow("person=anne,", "invalid_parameter", "person")]
+        [DataRow("groupBy=person,aroma", "invalid_parameter", "groupBy")]
+        [DataRow("groupBy=person,grape", "invalid_parameter", "groupBy")]
+        [DataRow("sort=orders", "invalid_parameter", "sort")]
+        [DataRow("direction=in", "unknown_parameter", "direction")]
+        [DataRow("phaseYear=2025", "unknown_parameter", "phaseYear")]
+        [DataRow("comments=x", "unknown_parameter", "comments")]
+        public async Task InvalidParametersAreRefused(string query, string error, string parameter)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/stats/tasting-notes?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\",\"parameter\":\"{parameter}\"}}", await response.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
+        public async Task CellarWithoutTastingNotesHasEmptyStats()
+        {
+            this.Execute("delete from tastingnotes");
+
+            JsonElement stats = await this.GetAsync("?groupBy=person");
+
+            Assert.AreEqual("{\"tastingNotes\":0,\"rated\":0,\"averageNote\":null,\"minNote\":null,\"maxNote\":null,\"lastDate\":null}", stats.GetProperty("total").GetRawText());
+            Assert.AreEqual(0, stats.GetProperty("groups").GetArrayLength());
+        }
+
+        [TestMethod]
+        public async Task OldSchemaIsStillReadable()
+        {
+            this.Execute("alter table tastingnotes drop column mood");
+
+            Assert.AreEqual(1, (await this.GetAsync("?groupBy=mood")).GetProperty("groupCount").GetInt32());
+        }
+
+        private static string GetFields(string place, string people, string aromas)
+        {
+            return $"[{{\"t\":2048,\"v\":[\"{place}\"]}},{{\"t\":512,\"v\":{people}}},{{\"t\":16384,\"v\":{aromas}}}]";
+        }
+
+        private void Execute(string sql)
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", this.path));
+            connection.Open();
+            using SQLiteCommand command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+
+        private async Task<JsonElement> GetAsync(string query)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/stats/tasting-notes", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+    }
+}

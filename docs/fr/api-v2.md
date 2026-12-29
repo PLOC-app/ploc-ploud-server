@@ -36,6 +36,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/stats/wines` | [Statistiques](#statistiques) sur les vins et les bouteilles |
 | `GET /v2/cellar/stats/orders` | [Statistiques](#mouvements) sur les achats et les sorties |
 | `GET /v2/cellar/stats/racks` | [Statistiques](#casiers) sur le remplissage des casiers |
+| `GET /v2/cellar/stats/tasting-notes` | [Statistiques](#dégustations) sur les notes de dégustation |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
 Dans l'adresse, les types s'écrivent toujours au pluriel et en minuscules :
@@ -404,6 +405,67 @@ Les tags d'emplacement de deux casiers :
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,slotTag&rack=r1,r2"
+```
+
+### Dégustations
+
+`GET /v2/cellar/stats/tasting-notes` compte les notes de dégustation et calcule leur moyenne. `groupBy`, `sort` et `limit` fonctionnent comme pour les vins, `from`, `to` et `timeZone` comme pour les [mouvements](#mouvements).
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=region&source=me&sort=averageNote&limit=1"
+```
+
+```json
+{
+  "groupBy": ["region"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "total": { "tastingNotes": 58, "rated": 51, "averageNote": 86.27, "minNote": 62, "maxNote": 97, "lastDate": "2026-05-12T19:00:00Z" },
+  "groupCount": 9,
+  "groups": [
+    {
+      "region": { "id": "2686", "name": "Bordeaux" },
+      "tastingNotes": 14,
+      "rated": 12,
+      "averageNote": 90.5,
+      "minNote": 81,
+      "maxNote": 97,
+      "lastDate": "2026-04-02T19:30:00Z"
+    }
+  ]
+}
+```
+
+| Mesure | Contenu |
+|---|---|
+| `tastingNotes` | Notes de dégustation |
+| `rated` | Celles qui ont une note chiffrée |
+| `averageNote`, `minNote`, `maxNote` | Note moyenne, la plus basse et la plus haute. `null` si aucune n'est chiffrée |
+| `lastDate` | Date de la dernière dégustation |
+
+Axes : ceux des vins, plus `year`, `month`, `mood`, `source`, `template` et :
+
+| Axe | Contenu |
+|---|---|
+| `tastedVintage` | Millésime dégusté. `vintage` est celui de la fiche du vin |
+| `place` | Lieu. Comme il peut contenir une virgule, son filtre n'accepte qu'une valeur |
+| `person` | Personnes présentes |
+| `aroma` | Arômes de la fiche de dégustation |
+
+Chaque axe est aussi un filtre.
+
+- `person` et `aroma` ont plusieurs valeurs : ils mettent `overlapping` à `true` et ne se croisent ni entre eux, ni avec `grape`, `meal` ou `tag`.
+- `place`, `person` et `aroma` sont du texte libre. Les accents et les majuscules ne comptent pas.
+- `phase` est calculée pour l'année de la dégustation. `phaseYear` n'est pas accepté.
+- Les notes sans date sont regroupées sous `null`. Avec `from` ou `to`, elles ne sont pas comptées.
+- `averageNote` mélange toutes les sources. Pour vos propres notes, ajoutez `source=me`.
+
+> `person` donne des noms de personnes, que PLOC considère comme privés : évitez de les afficher publiquement. Un filtre comme `person=Anne` ou `place=Chez Paul` fait partie de l'adresse, qui peut être enregistrée dans les journaux de votre serveur ou de votre proxy.
+
+Avec qui vous dégustez le plus :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=person&source=me"
 ```
 
 ## Format des réponses

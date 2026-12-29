@@ -11,6 +11,12 @@ namespace Ploc.Ploud.Api
 
         public Order Order { get; init; }
 
+        public TastingNotes TastingNotes { get; init; }
+
+        public TastingNotesFields TastingNotesFields { get; init; }
+
+        public DateTime? Date { get; init; }
+
         public DateTime? LocalDate { get; init; }
 
         public int Purchases { get; init; }

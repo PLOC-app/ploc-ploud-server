@@ -36,6 +36,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/stats/wines` | [Statistics](#statistics) about wines and bottles |
 | `GET /v2/cellar/stats/orders` | [Statistics](#movements) about purchases and consumptions |
 | `GET /v2/cellar/stats/racks` | [Statistics](#racks) about how full the racks are |
+| `GET /v2/cellar/stats/tasting-notes` | [Statistics](#tastings) about tasting notes |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
 In the address, types are always plural and lowercase:
@@ -404,6 +405,67 @@ The slot tags of two racks:
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,slotTag&rack=r1,r2"
+```
+
+### Tastings
+
+`GET /v2/cellar/stats/tasting-notes` counts tasting notes and computes their average. `groupBy`, `sort` and `limit` work as for wines, `from`, `to` and `timeZone` as for [movements](#movements).
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=region&source=me&sort=averageNote&limit=1"
+```
+
+```json
+{
+  "groupBy": ["region"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "total": { "tastingNotes": 58, "rated": 51, "averageNote": 86.27, "minNote": 62, "maxNote": 97, "lastDate": "2026-05-12T19:00:00Z" },
+  "groupCount": 9,
+  "groups": [
+    {
+      "region": { "id": "2686", "name": "Bordeaux" },
+      "tastingNotes": 14,
+      "rated": 12,
+      "averageNote": 90.5,
+      "minNote": 81,
+      "maxNote": 97,
+      "lastDate": "2026-04-02T19:30:00Z"
+    }
+  ]
+}
+```
+
+| Measure | Content |
+|---|---|
+| `tastingNotes` | Tasting notes |
+| `rated` | Those with a score |
+| `averageNote`, `minNote`, `maxNote` | Average, lowest and highest score. `null` if none has a score |
+| `lastDate` | Date of the last tasting |
+
+Axes: those of wines, plus `year`, `month`, `mood`, `source`, `template` and:
+
+| Axis | Content |
+|---|---|
+| `tastedVintage` | Vintage tasted. `vintage` is the one of the wine record |
+| `place` | Place. As it can contain a comma, its filter only accepts one value |
+| `person` | People present |
+| `aroma` | Aromas of the tasting sheet |
+
+Every axis is also a filter.
+
+- `person` and `aroma` have several values: they set `overlapping` to `true` and cannot be crossed with each other, nor with `grape`, `meal` or `tag`.
+- `place`, `person` and `aroma` are free text. Accents and case are ignored.
+- `phase` is computed for the year of the tasting. `phaseYear` is not accepted.
+- Notes without a date are grouped under `null`. With `from` or `to`, they are not counted.
+- `averageNote` mixes all sources. For your own notes, add `source=me`.
+
+> `person` gives names of people, which PLOC treats as private: avoid showing them publicly. A filter such as `person=Anne` or `place=Chez Paul` is part of the address, which can be recorded in the logs of your server or proxy.
+
+Who you taste with most often:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=person&source=me"
 ```
 
 ## Response format

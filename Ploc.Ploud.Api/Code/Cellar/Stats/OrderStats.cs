@@ -18,7 +18,7 @@ namespace Ploc.Ploud.Api
                 new StatsMeasure("purchases", rows => rows.Sum(row => (double)row.Purchases)),
                 new StatsMeasure("consumptions", rows => rows.Sum(row => (double)row.Consumptions)),
                 new StatsMeasure("spent", null, GetSpent),
-                new StatsMeasure("lastDate", rows => GetLastDate(rows)?.Ticks, rows => GetLastDate(rows))
+                StatsMeasure.LastDate
             },
             new StatsMeasure("movements", rows => rows.Sum(row => (double)row.Purchases + row.Consumptions)),
             new HashSet<string>
@@ -60,6 +60,7 @@ namespace Ploc.Ploud.Api
             {
                 IsWineMissing = wine == null,
                 Order = order,
+                Date = CellarValues.Date(order.When),
                 LocalDate = localDate,
                 Purchases = request.Direction == StatsDirection.Out ? 0 : Math.Max(order.Purchases, 0),
                 Consumptions = request.Direction == StatsDirection.In ? 0 : Math.Max(order.Consumptions, 0)
@@ -69,11 +70,6 @@ namespace Ploc.Ploud.Api
         private static bool IsInDirection(StatsRow row, StatsDirection? direction)
         {
             return direction == null || row.Purchases > 0 || row.Consumptions > 0;
-        }
-
-        private static DateTime? GetLastDate(IReadOnlyCollection<StatsRow> rows)
-        {
-            return rows.Max(row => CellarValues.Date(row.Order.When));
         }
 
         private static IReadOnlyList<SpentModel> GetSpent(IReadOnlyCollection<StatsRow> rows)

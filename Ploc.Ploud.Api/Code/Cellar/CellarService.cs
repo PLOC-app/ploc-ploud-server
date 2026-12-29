@@ -70,6 +70,10 @@ namespace Ploc.Ploud.Api
                     request = StatsRequest.Parse(RackStats.Source, query, this.timeProvider);
 
                     return ReadAsync<object>(cellar, async reader => await RackStats.GetAsync(reader, request));
+                case "tasting-notes":
+                    request = StatsRequest.Parse(TastingNotesStats.Source, query, this.timeProvider);
+
+                    return ReadAsync<object>(cellar, async reader => await TastingNotesStats.GetAsync(reader, request));
                 default:
                     throw new CellarNotFoundException(CellarErrors.UnknownType);
             }

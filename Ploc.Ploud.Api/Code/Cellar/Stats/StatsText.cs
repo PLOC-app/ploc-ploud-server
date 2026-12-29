@@ -51,7 +51,7 @@ namespace Ploc.Ploud.Api
             return this.text;
         }
 
-        private static IReadOnlyCollection<StatsText> Distinct(IEnumerable<string> values)
+        public static IReadOnlyCollection<StatsText> Distinct(IEnumerable<string> values)
         {
             return values.Select(Parse).Where(text => text != null).Distinct().ToList();
         }

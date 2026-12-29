@@ -22,7 +22,7 @@ namespace Ploc.Ploud.Api
         {
             HashSet<object> keys = new HashSet<object>();
 
-            foreach (string item in (value ?? string.Empty).Split(','))
+            foreach (string item in axis.HasCommas ? new[] { value } : (value ?? string.Empty).Split(','))
             {
                 bool isNone = axis.HasNone && item == NoneValue;
                 object key = isNone || string.IsNullOrWhiteSpace(item) ? null : axis.ParseKey(item);

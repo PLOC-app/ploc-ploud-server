@@ -23,6 +23,8 @@ namespace Ploc.Ploud.Api
 
         public bool HasNone { get; init; } = true;
 
+        public bool HasCommas { get; init; }
+
         public bool IsMultiple
         {
             get
