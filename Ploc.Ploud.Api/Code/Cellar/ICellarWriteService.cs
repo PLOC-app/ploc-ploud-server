@@ -13,5 +13,7 @@ namespace Ploc.Ploud.Api
         Task<CellarChangesModel> DeleteAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query);
 
         Task<CellarChangesModel> ApplyBatchAsync(SyncSettings cellar, JsonElement body);
+
+        Task<CellarOptimizationModel> OptimizeAsync(SyncSettings cellar, IQueryCollection query);
     }
 }

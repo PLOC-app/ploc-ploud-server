@@ -795,8 +795,9 @@ You need a `write` token. For now, only wines (`wines`), bottles added and remov
 | `PATCH /v2/cellar/{type}/{id}` | Changes the fields you send |
 | `DELETE /v2/cellar/{type}/{id}` | Deletes an object |
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
+| `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
-The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB.
+The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB. `DELETE` and `optimize` have no body.
 
 ### Create
 
@@ -916,6 +917,38 @@ PLOUD tells PLOC 5 seconds after the last write, and at most 30 seconds after th
 
 If a device changed the same object while offline, its version replaces the one from the API when it synchronizes.
 
+### Optimize the file
+
+The cellar file keeps its size after a deletion: the freed space is used for later additions. This route gives that space back to the disk, for example after deleting wines with their photos.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/optimize"
+```
+
+```json
+{
+  "size": {
+    "before": 48234496,
+    "after": 31457280,
+    "gain": 34.8,
+    "text": "48.2 MB -> 31.5 MB (-34.8%)"
+  }
+}
+```
+
+- `before` and `after` are in bytes. `gain` is the share of the initial size that was freed, in %.
+- `text` sums up these values for reading, always in English (1 MB = 1,000,000 bytes). For calculations or a translated display, use the numbers.
+- If less than 10% of the file can be recovered, nothing is done: both sizes are the same, `gain` is 0 and `text` ends with `(unchanged)`.
+- On every call, PLOUD first checks the integrity of the file, even if there is nothing to recover. If it is damaged, nothing is changed or repaired: the API answers `cellar_corrupted` and the details are in the server logs. `count` gives the number of problems found, as an indication and at most 100:
+
+```json
+{ "status": "error", "error": "cellar_corrupted", "count": 3 }
+```
+
+- The content of the cellar, the `timestamp` values and `timeLastModified` do not change. Devices have nothing to synchronize. Only `size` in the [summary](#summary) changes.
+- The server temporarily needs free disk space of up to twice the size of the file, part of it in its temporary folder (the one of the container with Docker). If there is not enough, the API answers `cellar_unavailable` and the file stays intact.
+- While the file is being optimized, other requests may wait or answer `cellar_unavailable`.
+
 ## Translations
 
 Cellar responses contain stable names, such as `beurk` or `redMeat`, whatever the language. This route gives the texts to display. It does not need a token.
@@ -972,6 +1005,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 - `error` is only present when the server can tell the cause.
 - `parameter` is only present for 400 errors. It gives the name of the parameter or field at fault.
 - `operation` is only present for an error in a [batch](#batches).
+- `count` is only present for `cellar_corrupted`.
 
 | Code | `error` | Cause |
 |---|---|---|
@@ -993,6 +1027,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 409 | `slot_occupied` | The slot already holds a bottle |
 | 413 | `body_too_large` | Body larger than 1 MB |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
+| 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |
 
