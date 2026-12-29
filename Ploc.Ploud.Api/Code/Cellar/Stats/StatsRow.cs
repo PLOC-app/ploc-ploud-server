@@ -16,5 +16,7 @@ namespace Ploc.Ploud.Api
         public int Purchases { get; init; }
 
         public int Consumptions { get; init; }
+
+        public StatsSlot Slot { get; init; }
     }
 }

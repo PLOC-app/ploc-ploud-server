@@ -71,7 +71,12 @@ namespace Ploc.Ploud.Api
                 request.Read(name, query[name].Count == 1 ? query[name][0] : null);
             }
 
-            return request.From > request.To ? throw Invalid(StatsParameters.To) : request;
+            if (request.From > request.To)
+            {
+                throw Invalid(StatsParameters.To);
+            }
+
+            return request.Sort?.IsAvailable(request) == false ? throw Invalid(StatsParameters.Sort) : request;
         }
 
         public bool IsMatch(StatsRow row)

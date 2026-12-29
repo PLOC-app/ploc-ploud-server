@@ -114,7 +114,7 @@ namespace Ploc.Ploud.Api
         {
             foreach (StatsMeasure measure in this.request.Source.Measures)
             {
-                values.Add(measure.Name, measure.GetValue(rows));
+                values.Add(measure.Name, measure.IsAvailable(this.request) ? measure.GetValue(rows) : null);
             }
         }
 

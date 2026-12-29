@@ -5,6 +5,8 @@ namespace Ploc.Ploud.Api
 {
     public sealed record StatsMeasure(string Name, Func<IReadOnlyCollection<StatsRow>, double?> Compute, Func<IReadOnlyCollection<StatsRow>, object> Describe = null)
     {
+        public Func<StatsRequest, bool> IsAvailable { get; init; } = request => true;
+
         public bool IsSortable
         {
             get

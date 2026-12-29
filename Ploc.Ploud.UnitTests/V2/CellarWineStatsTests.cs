@@ -354,7 +354,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
         [TestMethod]
         [DataRow("stats/unknown")]
-        [DataRow("stats/racks")]
+        [DataRow("stats/documents")]
         [DataRow("stats")]
         public async Task OtherStatsAreUnknown(string query)
         {

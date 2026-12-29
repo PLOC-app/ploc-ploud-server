@@ -66,6 +66,10 @@ namespace Ploc.Ploud.Api
                     request = StatsRequest.Parse(OrderStats.Source, query, this.timeProvider);
 
                     return ReadAsync<object>(cellar, async reader => await OrderStats.GetAsync(reader, request));
+                case "racks":
+                    request = StatsRequest.Parse(RackStats.Source, query, this.timeProvider);
+
+                    return ReadAsync<object>(cellar, async reader => await RackStats.GetAsync(reader, request));
                 default:
                     throw new CellarNotFoundException(CellarErrors.UnknownType);
             }

@@ -35,6 +35,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/{type}/{id}` | One object |
 | `GET /v2/cellar/stats/wines` | [Statistics](#statistics) about wines and bottles |
 | `GET /v2/cellar/stats/orders` | [Statistics](#movements) about purchases and consumptions |
+| `GET /v2/cellar/stats/racks` | [Statistics](#racks) about how full the racks are |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
 In the address, types are always plural and lowercase:
@@ -361,6 +362,48 @@ Consumptions by occasion:
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=occasion&direction=out"
+```
+
+### Racks
+
+`GET /v2/cellar/stats/racks` counts the slots of the racks. `groupBy`, `sort` and `limit` work as for wines.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack&sort=free&limit=1"
+```
+
+```json
+{
+  "groupBy": ["rack"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "phaseYear": 2026,
+  "total": { "wines": 92, "occupied": 196, "capacity": 240, "free": 44 },
+  "groupCount": 4,
+  "groups": [
+    { "rack": { "id": "r1", "name": "Wall" }, "wines": 31, "occupied": 52, "capacity": 72, "free": 20 }
+  ]
+}
+```
+
+| Measure | Content |
+|---|---|
+| `wines` | Different wines. A wine stored in two racks counts in each of them, but only once in `total` |
+| `occupied` | Slots that contain a wine |
+| `capacity` | Rows multiplied by columns |
+| `free` | Empty slots |
+
+Axes: those of wines, plus `rack` and `slotTag`, the tags of the slots. Every axis is also a filter. `timeZone` and `phaseYear` are accepted, as for wines.
+
+- `slotTag` reads the `tags` of the slot, and `tag` those of the wine. `slotTag` is one of the axes with several values: it sets `overlapping` to `true` and cannot be crossed with `grape`, `meal` or `tag`.
+- With `slotTag`, `capacity` and `free` only count the slots with that tag.
+- An empty slot has no wine. As soon as a wine axis is used, as an axis or as a filter, only occupied slots are counted, and `capacity` and `free` are `null`.
+- `occupied` plus `free` can exceed `capacity` if some slots are outside the rack, for example after reducing its size.
+
+The slot tags of two racks:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,slotTag&rack=r1,r2"
 ```
 
 ## Response format

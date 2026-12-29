@@ -35,6 +35,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/{type}/{id}` | Un objet |
 | `GET /v2/cellar/stats/wines` | [Statistiques](#statistiques) sur les vins et les bouteilles |
 | `GET /v2/cellar/stats/orders` | [Statistiques](#mouvements) sur les achats et les sorties |
+| `GET /v2/cellar/stats/racks` | [Statistiques](#casiers) sur le remplissage des casiers |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
 Dans l'adresse, les types s'écrivent toujours au pluriel et en minuscules :
@@ -361,6 +362,48 @@ Les sorties par occasion :
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=occasion&direction=out"
+```
+
+### Casiers
+
+`GET /v2/cellar/stats/racks` compte les emplacements des casiers. `groupBy`, `sort` et `limit` fonctionnent comme pour les vins.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack&sort=free&limit=1"
+```
+
+```json
+{
+  "groupBy": ["rack"],
+  "overlapping": false,
+  "timeZone": "UTC",
+  "phaseYear": 2026,
+  "total": { "wines": 92, "occupied": 196, "capacity": 240, "free": 44 },
+  "groupCount": 4,
+  "groups": [
+    { "rack": { "id": "r1", "name": "Mur" }, "wines": 31, "occupied": 52, "capacity": 72, "free": 20 }
+  ]
+}
+```
+
+| Mesure | Contenu |
+|---|---|
+| `wines` | Vins différents. Un vin rangé dans deux casiers compte dans chacun, mais une seule fois dans `total` |
+| `occupied` | Emplacements qui contiennent un vin |
+| `capacity` | Lignes multipliées par colonnes |
+| `free` | Emplacements vides |
+
+Axes : ceux des vins, plus `rack` et `slotTag`, les tags des emplacements. Chaque axe est aussi un filtre. `timeZone` et `phaseYear` sont acceptés, comme pour les vins.
+
+- `slotTag` lit les `tags` de l'emplacement, et `tag` ceux du vin. `slotTag` compte parmi les axes à plusieurs valeurs : il met `overlapping` à `true` et ne se croise pas avec `grape`, `meal` ou `tag`.
+- Avec `slotTag`, `capacity` et `free` ne comptent que les emplacements qui portent ce tag.
+- Un emplacement vide n'a pas de vin. Dès qu'un axe du vin est utilisé, comme axe ou comme filtre, seuls les emplacements occupés sont comptés, et `capacity` et `free` valent `null`.
+- `occupied` plus `free` peut dépasser `capacity` si des emplacements sont hors du casier, par exemple après avoir réduit sa taille.
+
+Les tags d'emplacement de deux casiers :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,slotTag&rack=r1,r2"
 ```
 
 ## Format des réponses
