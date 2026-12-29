@@ -1,5 +1,7 @@
 # Maintenance
 
+🌐 [English](../en/maintenance.md) | **Français**
+
 ## Que sauvegarder
 
 Sauvegardez toujours ces trois éléments :

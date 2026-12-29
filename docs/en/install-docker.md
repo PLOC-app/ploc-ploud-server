@@ -1,5 +1,7 @@
 # Install PLOUD with Docker
 
+🌐 **English** | [Français](../fr/install-docker.md)
+
 This guide works on Linux servers, Synology NAS and Macs, with Intel/AMD (x64) or ARM64 processors.
 
 ## 1. Install Docker

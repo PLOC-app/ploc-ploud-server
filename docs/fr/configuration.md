@@ -1,5 +1,7 @@
 # Configuration
 
+🌐 [English](../en/configuration.md) | **Français**
+
 ## Réglages
 
 | Nom dans `appsettings` | Docker (`.env`) | Rôle |

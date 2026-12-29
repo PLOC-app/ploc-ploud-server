@@ -1,5 +1,7 @@
 # API v2
 
+🌐 [English](../en/api-v2.md) | **Français**
+
 L'API v2 permet de lire et de modifier une cave depuis un client web, un script ou un assistant. Elle renvoie du JSON.
 
 Les exemples utilisent un serveur et un token fictifs :

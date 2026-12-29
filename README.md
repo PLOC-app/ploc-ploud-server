@@ -1,6 +1,6 @@
 # PLOUD server
 
-[Français](README.fr.md)
+🌐 **English** | [Français](README.fr.md)
 
 PLOUD is the self-hosted sync server for [PLOC](https://www.PLOC.co/), the wine cellar app. It keeps your cellar on your own server and syncs it between your devices.
 

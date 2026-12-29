@@ -1,5 +1,7 @@
 # Installer PLOUD sur IIS
 
+🌐 [English](../en/install-iis.md) | **Français**
+
 Ce guide installe PLOUD comme site web sur Windows Server avec IIS. Les exemples utilisent :
 
 - Site et pool d'applications : `ploud`
