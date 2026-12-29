@@ -1,6 +1,6 @@
 # Serveur PLOUD
 
-[English](README.md)
+🌐 [English](README.md) | **Français**
 
 PLOUD est le serveur de synchronisation auto-hébergé de [PLOC](https://www.PLOC.co/), l'application de gestion de cave à vins. Votre cave reste sur votre propre serveur et se synchronise entre vos appareils.
 
