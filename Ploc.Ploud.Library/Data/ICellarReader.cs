@@ -22,6 +22,10 @@ namespace Ploc.Ploud.Library
 
         Task<IReadOnlyDictionary<string, string>> GetNamesAsync<T>(IEnumerable<string> identifiers) where T : IPloudObject;
 
+        Task<IReadOnlyList<CellarRow<T>>> ScanAsync<T>() where T : IPloudObject, new();
+
         Task<byte[]> GetDocumentContentAsync(string identifier);
+
+        Task<IReadOnlyList<string>> GetDocumentsWithContentAsync();
     }
 }

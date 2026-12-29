@@ -54,6 +54,12 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.HandleAsync(async () => Json(await this.cellarService.GetStatsAsync(this.Cellar, type, this.Request.Query)));
         }
 
+        [HttpGet("issues")]
+        public Task<IActionResult> GetIssues()
+        {
+            return this.HandleAsync(async () => Json(await this.cellarService.GetIssuesAsync(this.Cellar, this.Request.Query)));
+        }
+
         [HttpGet("documents/{id}/content")]
         public Task<IActionResult> GetDocumentContent(string id)
         {

@@ -80,6 +80,18 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public Task<CellarPageModel> GetIssuesAsync(SyncSettings cellar, IQueryCollection query)
+        {
+            CellarIssueRequest request = CellarIssueRequest.Parse(query);
+
+            return ReadAsync(cellar, async reader =>
+            {
+                CellarSnapshot snapshot = await CellarSnapshot.LoadAsync(reader);
+
+                return request.GetPage(new CellarIssueFinder(snapshot, this.timeProvider.GetUtcNow()).Find());
+            });
+        }
+
         public Task<CellarDocumentContent> GetDocumentContentAsync(SyncSettings cellar, string identifier, IQueryCollection query)
         {
             CellarRequest.RejectParameters(query);

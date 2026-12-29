@@ -13,9 +13,9 @@ namespace Ploc.Ploud.Api
 
         public const int MaxPageSize = 200;
 
-        private const string PageParameter = "page";
+        public const string PageParameter = "page";
 
-        private const string PageSizeParameter = "pageSize";
+        public const string PageSizeParameter = "pageSize";
 
         private const string SearchParameter = "q";
 
@@ -96,7 +96,7 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        private static int ParseNumber(string name, string value, int maxValue)
+        public static int ParseNumber(string name, string value, int maxValue)
         {
             return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0 && number <= maxValue
                 ? number

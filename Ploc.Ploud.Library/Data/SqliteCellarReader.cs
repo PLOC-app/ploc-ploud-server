@@ -163,9 +163,7 @@ namespace Ploc.Ploud.Library
         {
             IReadOnlySet<string> existingColumns = await this.GetStoredColumnsAsync<T>();
             string[] names = columns.Select(column => GetAttribute(typeof(T), column).Name).Prepend(IdentifierColumn).Distinct().Where(existingColumns.Contains).ToArray();
-            (PropertyInfo Property, DataStoreAttribute Attribute)[] properties = names
-                .Select(name => typeof(T).GetProperties().Select(property => (Property: property, Attribute: property.GetAttribute<DataStoreAttribute>())).First(property => property.Attribute?.Name == name))
-                .ToArray();
+            (PropertyInfo Property, DataStoreAttribute Attribute)[] properties = GetProperties(typeof(T), names);
             string sql = $"select {string.Join(", ", names.Select(Quote))} from {GetTable(typeof(T))} order by {Quote(IdentifierColumn)}";
 
             return await this.ReadAsync(sql, row =>
@@ -174,6 +172,22 @@ namespace Ploc.Ploud.Library
                 row.MapDataToObject(ploudObject, this.cryptoProvider, properties);
 
                 return ploudObject;
+            });
+        }
+
+        public async Task<IReadOnlyList<CellarRow<T>>> ScanAsync<T>() where T : IPloudObject, new()
+        {
+            IReadOnlySet<string> existingColumns = await this.GetStoredColumnsAsync<T>();
+            string[] names = GetAttributes(typeof(T)).Select(attribute => attribute.Name).Where(existingColumns.Contains).ToArray();
+            (PropertyInfo Property, DataStoreAttribute Attribute)[] properties = GetProperties(typeof(T), names);
+            string sql = $"select {string.Join(", ", names.Select(Quote))} from {GetTable(typeof(T))} order by {Quote(IdentifierColumn)}";
+
+            return await this.ReadAsync(sql, row =>
+            {
+                T ploudObject = new T();
+                IReadOnlyList<string> unreadableProperties = row.MapReadableDataToObject(ploudObject, this.cryptoProvider, properties);
+
+                return new CellarRow<T>(ploudObject, unreadableProperties);
             });
         }
 
@@ -199,6 +213,13 @@ namespace Ploc.Ploud.Library
             IReadOnlyList<byte[]> rows = await this.ReadAsync(sql, row => row.IsDBNull(0) ? null : (byte[])row.GetValue(0), identifier);
 
             return rows.FirstOrDefault();
+        }
+
+        public Task<IReadOnlyList<string>> GetDocumentsWithContentAsync()
+        {
+            string sql = $"select {Quote(IdentifierColumn)} from {GetTable(typeof(Document))} where length({Quote(ContentColumn)}) > 0";
+
+            return this.ReadAsync(sql, row => row.GetString(0));
         }
 
         public void Dispose()
@@ -357,6 +378,13 @@ namespace Ploc.Ploud.Library
                 .Where(property => property.PropertyType != typeof(byte[]))
                 .Select(property => property.GetAttribute<DataStoreAttribute>())
                 .Where(attribute => attribute != null);
+        }
+
+        private static (PropertyInfo Property, DataStoreAttribute Attribute)[] GetProperties(Type type, IEnumerable<string> names)
+        {
+            return names
+                .Select(name => type.GetProperties().Select(property => (Property: property, Attribute: property.GetAttribute<DataStoreAttribute>())).First(property => property.Attribute?.Name == name))
+                .ToArray();
         }
 
         private static string[] GetDistinct(IEnumerable<string> values)

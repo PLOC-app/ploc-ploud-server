@@ -35,6 +35,11 @@ namespace Ploc.Ploud.Api
             return All.FirstOrDefault(resource => resource.SingularName == name) ?? throw new CellarNotFoundException(CellarErrors.UnknownType);
         }
 
+        public static bool IsSingularName(string name)
+        {
+            return All.Any(resource => resource.SingularName == name);
+        }
+
         public static ICellarResource Get(Type objectType)
         {
             return All.First(resource => resource.ObjectType == objectType);
