@@ -16,6 +16,8 @@ namespace Ploc.Ploud.Api
 
         public const string CellarUnavailable = "cellar_unavailable";
 
+        public const string CellarCorrupted = "cellar_corrupted";
+
         public const string InvalidBody = "invalid_body";
 
         public const string BodyTooLarge = "body_too_large";

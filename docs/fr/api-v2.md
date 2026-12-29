@@ -865,8 +865,9 @@ Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées
 | `PATCH /v2/cellar/{type}/{id}` | Modifie les champs envoyés |
 | `DELETE /v2/cellar/{type}/{id}` | Supprime un objet |
 | `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
+| `POST /v2/cellar/optimize` | [Réduit le fichier](#optimiser-le-fichier) de la cave |
 
-Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo.
+Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo. `DELETE` et `optimize` n'en ont pas.
 
 ### Créer
 
@@ -986,6 +987,38 @@ PLOUD prévient PLOC 5 secondes après la dernière écriture, et au plus tard 3
 
 Si un appareil a modifié le même objet hors connexion, sa version remplace celle de l'API lors de sa synchronisation.
 
+### Optimiser le fichier
+
+Le fichier de la cave garde sa taille après une suppression : l'espace libéré sert aux prochains ajouts. Cette route rend cet espace au disque, par exemple après avoir supprimé des vins avec leurs photos.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/optimize"
+```
+
+```json
+{
+  "size": {
+    "before": 48234496,
+    "after": 31457280,
+    "gain": 34.8,
+    "text": "48.2 MB -> 31.5 MB (-34.8%)"
+  }
+}
+```
+
+- `before` et `after` sont en octets. `gain` est la part de la taille de départ qui a été libérée, en %.
+- `text` résume ces valeurs pour la lecture, toujours en anglais (1 MB = 1 000 000 octets). Pour un calcul ou un affichage traduit, partez des nombres.
+- Si moins de 10 % du fichier est récupérable, rien n'est fait : les deux tailles sont identiques, `gain` vaut 0 et `text` se termine par `(unchanged)`.
+- À chaque appel, PLOUD vérifie d'abord l'intégrité du fichier, même s'il n'y a rien à récupérer. S'il est abîmé, rien n'est modifié ni réparé : l'API répond `cellar_corrupted` et le détail est dans les journaux du serveur. `count` donne le nombre de problèmes trouvés, à titre indicatif et 100 au maximum :
+
+```json
+{ "status": "error", "error": "cellar_corrupted", "count": 3 }
+```
+
+- Le contenu de la cave, les `timestamp` et `timeLastModified` ne changent pas. Les appareils n'ont rien à synchroniser. Seul le `size` du [résumé](#résumé) change.
+- Le serveur a besoin temporairement d'un espace disque libre pouvant atteindre deux fois la taille du fichier, dont une partie dans son dossier temporaire (celui du conteneur avec Docker). S'il en manque, l'API répond `cellar_unavailable` et le fichier reste intact.
+- Pendant l'optimisation, les autres requêtes peuvent attendre ou répondre `cellar_unavailable`.
+
 ## Traductions
 
 Les réponses de la cave contiennent des noms stables, comme `beurk` ou `redMeat`, quelle que soit la langue. Cette route donne les textes à afficher. Elle ne demande pas de token.
@@ -1042,6 +1075,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 - `error` n'est présent que si le serveur peut préciser la cause.
 - `parameter` n'est présent que pour les erreurs 400. Il donne le nom du paramètre ou du champ en cause.
 - `operation` n'est présent que pour une erreur dans un [lot](#écrire-en-lot).
+- `count` n'est présent que pour `cellar_corrupted`.
 
 | Code | `error` | Cause |
 |---|---|---|
@@ -1063,6 +1097,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 409 | `slot_occupied` | L'emplacement contient déjà une bouteille |
 | 413 | `body_too_large` | Corps de plus de 1 Mo |
 | 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
+| 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |
 
