@@ -21,8 +21,8 @@ namespace Ploc.Ploud.Api
                 new StatsMeasure("wines", rows => rows.Count),
                 Bottles,
                 new StatsMeasure("unracked", rows => rows.Sum(row => Math.Max(GetBottles(row) - row.RackedBottles, 0))),
-                new StatsMeasure("value", GetValue),
-                new StatsMeasure("pricedBottles", rows => rows.Where(IsPriced).Sum(GetBottles))
+                new StatsMeasure("estimateValue", GetEstimateValue),
+                new StatsMeasure("estimatedBottles", rows => rows.Where(IsEstimated).Sum(GetBottles))
             },
             Bottles,
             new HashSet<string>
@@ -87,12 +87,12 @@ namespace Ploc.Ploud.Api
             return Math.Max(row.Wine.Bottles, 0);
         }
 
-        private static bool IsPriced(StatsRow row)
+        private static bool IsEstimated(StatsRow row)
         {
             return CellarValues.Amount(row.Wine.EstimatePrice, row.Wine.Bottles) != null;
         }
 
-        private static double? GetValue(IReadOnlyCollection<StatsRow> rows)
+        private static double? GetEstimateValue(IReadOnlyCollection<StatsRow> rows)
         {
             double[] amounts = rows.Select(row => CellarValues.Amount(row.Wine.EstimatePrice, row.Wine.Bottles)).OfType<double>().ToArray();
 

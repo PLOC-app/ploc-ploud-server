@@ -85,14 +85,14 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("?rack=rack-a,rack-d", 2, 2, 28, 26)]
         [DataRow("?rack=gone", 1, 1, 0, 0)]
         [DataRow("?rack=unknown", 0, 0, 0, 0)]
-        [DataRow("?slotTag=GARDE", 1, 2, 3, 1)]
-        [DataRow("?slotTag=garde,haut", 1, 2, 3, 1)]
-        [DataRow("?slotTag=none", 3, 7, 31, 28)]
-        [DataRow("?slotTag=none&rack=rack-c", 2, 3, 3, 2)]
+        [DataRow("?rackItemTag=GARDE", 1, 2, 3, 1)]
+        [DataRow("?rackItemTag=garde,haut", 1, 2, 3, 1)]
+        [DataRow("?rackItemTag=none", 3, 7, 31, 28)]
+        [DataRow("?rackItemTag=none&rack=rack-c", 2, 3, 3, 2)]
         [DataRow("?wine=w1", 1, 6, null, null)]
         [DataRow("?grape=syrah", 1, 2, null, null)]
         [DataRow("?grape=merlot&rack=rack-c", 1, 3, null, null)]
-        [DataRow("?isFavorite=true&slotTag=garde", 1, 2, null, null)]
+        [DataRow("?isFavorite=true&rackItemTag=garde", 1, 2, null, null)]
         public async Task FiltersAreApplied(string query, int wines, int occupied, int? capacity, int? free)
         {
             AssertMeasures((await this.GetAsync(query)).GetProperty("total"), wines, occupied, capacity, free);
@@ -101,9 +101,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         [DataRow("?groupBy=rack&sort=free", "rack", "rack-a|rack-d|rack-c|rack-b|gone")]
         [DataRow("?groupBy=rack&sort=capacity&limit=1", "rack", "rack-a")]
-        [DataRow("?groupBy=rack,slotTag&rack=rack-c", "slotTag", "garde|haut|")]
+        [DataRow("?groupBy=rack,rackItemTag&rack=rack-c", "rackItemTag", "garde|haut|")]
         [DataRow("?groupBy=rack&wine=w2", "rack", "rack-c")]
-        [DataRow("?groupBy=slotTag&slotTag=garde", "slotTag", "garde")]
+        [DataRow("?groupBy=rackItemTag&rackItemTag=garde", "rackItemTag", "garde")]
         [DataRow("?groupBy=wine", "wine", "w1|w2|w'3")]
         [DataRow("?groupBy=wine&rack=rack-d", "wine", "")]
         public async Task GroupsAreOrdered(string query, string axis, string expected)
@@ -117,9 +117,9 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        public async Task SlotTagsAreCountedInEachGroup()
+        public async Task RackItemTagsAreCountedInEachGroup()
         {
-            JsonElement stats = await this.GetAsync("?groupBy=slotTag");
+            JsonElement stats = await this.GetAsync("?groupBy=rackItemTag");
             JsonElement[] groups = stats.GetProperty("groups").EnumerateArray().ToArray();
 
             Assert.IsTrue(stats.GetProperty("overlapping").GetBoolean());
@@ -147,7 +147,7 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("slotTag")]
+        [DataRow("rackItemTag")]
         [DataRow("wine")]
         public async Task EveryGroupCanBeListed(string axis)
         {
@@ -167,8 +167,8 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("rack=rack-c&slotTag=garde", "c1|c2|c3")]
-        [DataRow("rack=rack-c&slotTag=garde&wine=w1", "c1|c2")]
+        [DataRow("rack=rack-c&rackItemTag=garde", "c1|c2|c3")]
+        [DataRow("rack=rack-c&rackItemTag=garde&wine=w1", "c1|c2")]
         [DataRow("rack=rack-d", "")]
         [DataRow("rack=gone,rack-b", "orphan|ri1")]
         [DataRow("grape=syrah", "c4|c5")]
@@ -181,7 +181,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("limit=1", "unknown_parameter", "limit")]
         [DataRow("sort=x", "unknown_parameter", "sort")]
         [DataRow("groupBy=wine", "unknown_parameter", "groupBy")]
-        [DataRow("slotTag=", "invalid_parameter", "slotTag")]
+        [DataRow("rackItemTag=", "invalid_parameter", "rackItemTag")]
         [DataRow("from=2025-01-01", "unknown_parameter", "from")]
         public async Task ListRefusesInvalidParameters(string query, string error, string parameter)
         {
@@ -222,7 +222,7 @@ namespace Ploc.Ploud.UnitTests.V2
             SaveRack(cellar, "full", "Plein", 1, 1);
             SaveItem(cellar, "full", "full", "w1", 0, 0, "seul");
 
-            await this.GroupsAreOrdered("?groupBy=slotTag&rack=full", "slotTag", "seul");
+            await this.GroupsAreOrdered("?groupBy=rackItemTag&rack=full", "rackItemTag", "seul");
         }
 
         [TestMethod]
@@ -248,8 +248,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         [DataRow("groupBy=color&sort=free", "invalid_parameter", "sort")]
         [DataRow("sort=capacity&groupBy=rack&wine=w1", "invalid_parameter", "sort")]
-        [DataRow("groupBy=slotTag,tag", "invalid_parameter", "groupBy")]
-        [DataRow("slotTag=", "invalid_parameter", "slotTag")]
+        [DataRow("groupBy=rackItemTag,tag", "invalid_parameter", "groupBy")]
+        [DataRow("rackItemTag=", "invalid_parameter", "rackItemTag")]
         [DataRow("inStock=true", "unknown_parameter", "inStock")]
         [DataRow("from=2025-01-01", "unknown_parameter", "from")]
         [DataRow("shape=round", "unknown_parameter", "shape")]
@@ -286,7 +286,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             this.Execute("alter table rackitem drop column tags");
 
-            Assert.AreEqual(1, (await this.GetAsync("?groupBy=slotTag")).GetProperty("groupCount").GetInt32());
+            Assert.AreEqual(1, (await this.GetAsync("?groupBy=rackItemTag")).GetProperty("groupCount").GetInt32());
         }
 
         private static void SaveRack(ICellar cellar, string identifier, string name, int rows, int columns)

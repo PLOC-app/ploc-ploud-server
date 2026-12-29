@@ -13,7 +13,7 @@ namespace Ploc.Ploud.Api
             CreateValue("template", row => CellarEnums.TastingNotesTemplate(row.TastingNotes.LocalTemplateIdentifier), CellarEnums.IsTastingNotesTemplate),
             new StatsAxis
             {
-                Name = "tastedVintage",
+                Name = "tastingNoteVintage",
                 GetKey = row => row.TastingNotes.Vintage > 0 ? row.TastingNotes.Vintage : null,
                 ParseKey = value => StatsCalendar.ParseYear(value),
                 GetLabelsAsync = StatsLabels.GetValuesAsync,
@@ -38,7 +38,7 @@ namespace Ploc.Ploud.Api
             },
             new StatsAxis
             {
-                Name = "dish",
+                Name = "tastingNoteMeal",
                 Columns = new[] { TastingNotesStats.FieldsColumn },
                 GetKeys = row => StatsText.Split(row.TastingNotesFields.Meals),
                 ParseKey = StatsText.Parse,

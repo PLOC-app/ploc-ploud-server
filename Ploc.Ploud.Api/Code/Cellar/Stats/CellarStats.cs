@@ -64,12 +64,12 @@ namespace Ploc.Ploud.Api
                 rows.Count,
                 WineStats.Source.Compute("bottles", rows),
                 WineStats.Source.Compute("unracked", rows),
-                WineStats.Source.Compute("value", rows),
-                WineStats.Source.Compute("pricedBottles", rows),
+                WineStats.Source.Compute("estimateValue", rows),
+                WineStats.Source.Compute("estimatedBottles", rows),
                 new CellarPhasesModel(
                     GetBottles(WinePhase.TooYoung),
                     GetBottles(WinePhase.Ready),
-                    GetBottles(WinePhase.Peak),
+                    GetBottles(WinePhase.Apogee),
                     GetBottles(WinePhase.Past),
                     GetBottles(null)));
 

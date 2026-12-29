@@ -20,7 +20,7 @@ namespace Ploc.Ploud.Api
 
             if (year >= apogeeFrom && year <= apogeeTo)
             {
-                return WinePhase.Peak;
+                return WinePhase.Apogee;
             }
 
             if (year < from)

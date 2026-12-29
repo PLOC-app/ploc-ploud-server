@@ -94,9 +94,9 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
       "count": 168,
       "bottles": 763,
       "unracked": 567,
-      "value": 19700,
-      "pricedBottles": 610,
-      "phases": { "tooYoung": 210, "ready": 254, "peak": 164, "past": 38, "none": 97 }
+      "estimateValue": 19700,
+      "estimatedBottles": 610,
+      "phases": { "tooYoung": 210, "ready": 254, "apogee": 164, "past": 38, "none": 97 }
     },
     "racks": { "occupied": 196, "capacity": 240, "free": 44 },
     "purchases": {
@@ -106,21 +106,21 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
         "to": "2024-05-31",
         "orders": 2,
         "bottles": 12,
-        "spent": [{ "currency": "EUR", "amount": 240, "bottles": 12, "averagePrice": 20 }]
+        "spent": [{ "currency": "EUR", "amount": 240, "bottles": 12, "averageUnitPrice": 20 }]
       },
       "year": {
         "from": "2024-01-01",
         "to": "2024-06-15",
         "orders": 9,
         "bottles": 54,
-        "spent": [{ "currency": "EUR", "amount": 960, "bottles": 48, "averagePrice": 20 }]
+        "spent": [{ "currency": "EUR", "amount": 960, "bottles": 48, "averageUnitPrice": 20 }]
       },
       "last12Months": {
         "from": "2023-06-16",
         "to": "2024-06-15",
         "orders": 26,
         "bottles": 132,
-        "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averagePrice": 20.67 }]
+        "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averageUnitPrice": 20.67 }]
       }
     },
     "consumptions": {
@@ -271,7 +271,7 @@ Les filtres se combinent entre eux et avec `q`. Tous doivent être respectés.
 | `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `rack`, `wine`, `parent` | Identifiant de l'objet |
 | `vintage` | Année, de 1 à 9999 |
 | `isFavorite` | `true` ou `false` |
-| `phase` | [Phase de garde](#phase-de-garde) : `tooYoung`, `ready`, `peak` ou `past` |
+| `phase` | [Phase de garde](#phase-de-garde) : `tooYoung`, `ready`, `apogee` ou `past` |
 | `grape`, `tag` | Nom du cépage ou du tag, sans tenir compte des accents ni des majuscules |
 | `meal` | Une valeur de [`meals`](#vin), par exemple `redMeat` |
 | `inStock` | `true` : au moins une bouteille ; `false` : aucune |
@@ -284,7 +284,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?region=2686&color
 
 Pour la liste et les statistiques des vins, des emplacements, des dégustations et des mouvements :
 
-- Un filtre accepte plusieurs valeurs séparées par des virgules, sauf `inStock`, `direction`, `place` et `aroma` : `phase=ready,peak` donne les vins qui sont dans l'une ou l'autre phase.
+- Un filtre accepte plusieurs valeurs séparées par des virgules, sauf `inStock`, `direction`, `place` et `aroma` : `phase=ready,apogee` donne les vins qui sont dans l'une ou l'autre phase.
 - `none` donne les vins où le champ n'est pas renseigné, par exemple `region=none`. Il ne s'applique pas à `wine`, `isFavorite` et `inStock`. Un tag ou un nom qui s'écrit exactement `none` ne peut donc pas servir de filtre.
 - `phaseYear` calcule `phase` pour une autre année que l'année en cours. Il n'est accepté que pour les vins et les emplacements.
 - `timeZone` donne le fuseau horaire des dates et de l'année en cours, par exemple `Europe/Paris`. Valeur par défaut : `UTC`.
@@ -324,7 +324,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
   "timeZone": "UTC",
   "phaseYear": 2026,
   "currency": "EUR",
-  "total": { "wines": 168, "bottles": 763, "unracked": 567, "value": 19700, "pricedBottles": 610 },
+  "total": { "wines": 168, "bottles": 763, "unracked": 567, "estimateValue": 19700, "estimatedBottles": 610 },
   "groupCount": 4,
   "groups": [
     {
@@ -332,8 +332,8 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
       "wines": 104,
       "bottles": 512,
       "unracked": 380,
-      "value": 14200,
-      "pricedBottles": 430
+      "estimateValue": 14200,
+      "estimatedBottles": 430
     }
   ]
 }
@@ -344,8 +344,8 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
 | `wines` | Fiches de vin, y compris celles sans bouteille : ajoutez `inStock=true` pour les écarter |
 | `bottles` | Bouteilles en cave |
 | `unracked` | Bouteilles qui ne sont rangées dans aucun casier |
-| `value` | `estimatePrice` multiplié par les bouteilles, dans la devise `currency`. `null` si aucun prix n'est renseigné |
-| `pricedBottles` | Bouteilles prises en compte dans `value` |
+| `estimateValue` | `estimatePrice` multiplié par les bouteilles, dans la devise `currency`. `null` si aucun prix n'est renseigné |
+| `estimatedBottles` | Bouteilles prises en compte dans `estimateValue` |
 
 | Paramètre | Effet |
 |---|---|
@@ -370,7 +370,7 @@ Axes : `wine`, `country`, `region`, `appellation`, `classification`, `color`, `v
 
 | Phase | Année |
 |---|---|
-| `peak` | Dans l'apogée, si son début et sa fin sont renseignés |
+| `apogee` | Dans l'apogée, si son début et sa fin sont renseignés |
 | `tooYoung` | Avant la période |
 | `past` | Après la période |
 | `ready` | Dans la période, hors apogée |
@@ -379,13 +379,13 @@ Axes : `wine`, `country`, `region`, `appellation`, `classification`, `color`, `v
 Les bouteilles qui seront à leur apogée en 2028, par région :
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=region&phase=peak&phaseYear=2028&inStock=true"
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=region&phase=apogee&phaseYear=2028&inStock=true"
 ```
 
 Les accords des vins à boire maintenant :
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=meal&phase=ready,peak&inStock=true"
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=meal&phase=ready,apogee&inStock=true"
 ```
 
 ### Mouvements
@@ -405,7 +405,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=mo
     "orders": 14,
     "purchases": 66,
     "consumptions": 0,
-    "spent": [{ "currency": "EUR", "amount": 1215.5, "bottles": 60, "averagePrice": 20.26 }],
+    "spent": [{ "currency": "EUR", "amount": 1215.5, "bottles": 60, "averageUnitPrice": 20.26 }],
     "lastDate": "2026-05-12T10:00:00Z"
   },
   "groupCount": 5,
@@ -415,7 +415,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=mo
       "orders": 3,
       "purchases": 18,
       "consumptions": 0,
-      "spent": [{ "currency": "EUR", "amount": 342, "bottles": 18, "averagePrice": 19 }],
+      "spent": [{ "currency": "EUR", "amount": 342, "bottles": 18, "averageUnitPrice": 19 }],
       "lastDate": "2026-01-24T09:30:00Z"
     }
   ]
@@ -427,7 +427,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/orders?groupBy=mo
 | `orders` | Mouvements enregistrés |
 | `purchases` | Bouteilles entrées |
 | `consumptions` | Bouteilles sorties |
-| `spent` | Montant des achats, une ligne par devise. `bottles` et `averagePrice` ne tiennent compte que des achats dont le prix est renseigné |
+| `spent` | Montant des achats, une ligne par devise. `bottles` et `averageUnitPrice` ne tiennent compte que des achats dont le prix est renseigné |
 | `lastDate` | Date du dernier mouvement |
 
 | Paramètre | Effet |
@@ -480,10 +480,10 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rac
 | `capacity` | Lignes multipliées par colonnes |
 | `free` | Emplacements vides |
 
-Axes : ceux des vins, plus `rack` et `slotTag`, les tags des emplacements. Chaque axe est aussi un filtre. `timeZone` et `phaseYear` sont acceptés, comme pour les vins.
+Axes : ceux des vins, plus `rack` et `rackItemTag`, les tags des emplacements. Chaque axe est aussi un filtre. `timeZone` et `phaseYear` sont acceptés, comme pour les vins.
 
-- `slotTag` lit les `tags` de l'emplacement, et `tag` ceux du vin. `slotTag` compte parmi les axes à plusieurs valeurs : il met `overlapping` à `true` et ne se croise pas avec `grape`, `meal` ou `tag`.
-- Avec `slotTag`, `capacity` et `free` ne comptent que les emplacements qui portent ce tag.
+- `rackItemTag` lit les `tags` de l'emplacement, et `tag` ceux du vin. `rackItemTag` compte parmi les axes à plusieurs valeurs : il met `overlapping` à `true` et ne se croise pas avec `grape`, `meal` ou `tag`.
+- Avec `rackItemTag`, `capacity` et `free` ne comptent que les emplacements qui portent ce tag.
 - Un emplacement vide n'a pas de vin. Dès qu'un axe du vin est utilisé, comme axe ou comme filtre, seuls les emplacements occupés sont comptés, et `capacity` et `free` valent `null`.
 - Sans `sort`, les groupes sont classés par `occupied`. `sort=capacity` et `sort=free` sont refusés avec un axe du vin.
 - Un emplacement dont le vin a été supprimé est compté dans `occupied`.
@@ -499,7 +499,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=tag
 Les tags d'emplacement de deux casiers :
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,slotTag&rack=r1,r2"
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/racks?groupBy=rack,rackItemTag&rack=r1,r2"
 ```
 
 ### Dégustations
@@ -542,20 +542,20 @@ Axes : ceux des vins, plus `year`, `month`, `mood`, `source`, `template` et :
 
 | Axe | Contenu |
 |---|---|
-| `tastedVintage` | Millésime dégusté. `vintage` est celui de la fiche du vin |
+| `tastingNoteVintage` | Millésime dégusté. `vintage` est celui de la fiche du vin |
 | `place` | Lieu. Comme il peut contenir une virgule, son filtre n'accepte qu'une valeur |
 | `person` | Personnes présentes |
-| `dish` | Plats, lus dans `meals`. `meal` est l'accord conseillé sur la fiche du vin |
+| `tastingNoteMeal` | Plats, lus dans `meals`. `meal` est l'accord conseillé sur la fiche du vin |
 | `aroma` | Arômes de la fiche de dégustation. Son filtre n'accepte qu'une valeur |
 
 Chaque axe est aussi un filtre.
 
-- `person`, `dish` et `aroma` ont plusieurs valeurs : ils mettent `overlapping` à `true` et ne se croisent ni entre eux, ni avec `grape`, `meal` ou `tag`.
-- `place`, `person`, `dish` et `aroma` sont du texte libre. Les accents et les majuscules ne comptent pas.
+- `person`, `tastingNoteMeal` et `aroma` ont plusieurs valeurs : ils mettent `overlapping` à `true` et ne se croisent ni entre eux, ni avec `grape`, `meal` ou `tag`.
+- `place`, `person`, `tastingNoteMeal` et `aroma` sont du texte libre. Les accents et les majuscules ne comptent pas.
 - `phase` est calculée pour l'année de la dégustation. `phaseYear` n'est pas accepté.
 - Les notes sans date sont regroupées sous `null`. Avec `from` ou `to`, elles ne sont pas comptées.
 - `template` vaut `null` pour les modèles personnalisés.
-- Sans `sort`, les années, les mois et `tastedVintage` sont croissants, et les autres axes sont classés par nombre de notes.
+- Sans `sort`, les années, les mois et `tastingNoteVintage` sont croissants, et les autres axes sont classés par nombre de notes.
 - `averageNote` mélange toutes les sources. Pour vos propres notes, ajoutez `source=me`.
 
 > `person` donne des noms de personnes, que PLOC considère comme privés : évitez de les afficher publiquement. Un filtre comme `person=Anne` ou `place=Chez Paul` fait partie de l'adresse, qui peut être enregistrée dans les journaux de votre serveur ou de votre proxy.

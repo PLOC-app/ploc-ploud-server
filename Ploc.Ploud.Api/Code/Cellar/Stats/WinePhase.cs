@@ -6,7 +6,7 @@ namespace Ploc.Ploud.Api
 
         Ready = 1,
 
-        Peak = 2,
+        Apogee = 2,
 
         Past = 3
     }

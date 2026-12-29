@@ -88,13 +88,13 @@ namespace Ploc.Ploud.UnitTests.V2
 
             Assert.AreEqual(
                 "{\"timeZone\":\"UTC\","
-                    + "\"wines\":{\"count\":5,\"bottles\":31,\"unracked\":31,\"value\":50,\"pricedBottles\":3,\"phases\":{\"tooYoung\":1,\"ready\":2,\"peak\":8,\"past\":4,\"none\":16}},"
+                    + "\"wines\":{\"count\":5,\"bottles\":31,\"unracked\":31,\"estimateValue\":50,\"estimatedBottles\":3,\"phases\":{\"tooYoung\":1,\"ready\":2,\"apogee\":8,\"past\":4,\"none\":16}},"
                     + "\"racks\":{\"occupied\":3,\"capacity\":24,\"free\":22},"
                     + "\"purchases\":{"
-                    + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":6,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averagePrice\":10}]},"
+                    + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":6,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averageUnitPrice\":10}]},"
                     + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"orders\":1,\"bottles\":1,\"spent\":[]},"
-                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":9,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averagePrice\":10},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]},"
-                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":12,\"spent\":[{\"currency\":\"EUR\",\"amount\":120,\"bottles\":9,\"averagePrice\":13.33},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]}},"
+                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":9,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averageUnitPrice\":10},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averageUnitPrice\":30}]},"
+                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":12,\"spent\":[{\"currency\":\"EUR\",\"amount\":120,\"bottles\":9,\"averageUnitPrice\":13.33},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averageUnitPrice\":30}]}},"
                     + "\"consumptions\":{"
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5,\"occasions\":[{\"occasion\":null,\"bottles\":5}]},"
                     + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"orders\":2,\"bottles\":5,\"occasions\":[{\"occasion\":\"sale\",\"bottles\":3},{\"occasion\":\"enjoy\",\"bottles\":2}]},"
@@ -145,7 +145,7 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement racks = await this.GetTotalAsync("racks");
 
             Assert.AreEqual(wines.GetProperty("wines").GetRawText(), stats.GetProperty("wines").GetProperty("count").GetRawText());
-            AssertSame(wines, stats.GetProperty("wines"), "bottles", "unracked", "value", "pricedBottles");
+            AssertSame(wines, stats.GetProperty("wines"), "bottles", "unracked", "estimateValue", "estimatedBottles");
             AssertSame(racks, stats.GetProperty("racks"), "occupied", "capacity", "free");
             Assert.AreEqual(wines.GetProperty("bottles").GetDouble(), stats.GetProperty("wines").GetProperty("phases").EnumerateObject().Sum(phase => phase.Value.GetDouble()));
 
@@ -179,7 +179,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
             JsonElement stats = await this.GetStatsAsync(string.Empty);
 
-            Assert.AreEqual("{\"count\":0,\"bottles\":0,\"unracked\":0,\"value\":null,\"pricedBottles\":0,\"phases\":{\"tooYoung\":0,\"ready\":0,\"peak\":0,\"past\":0,\"none\":0}}", stats.GetProperty("wines").GetRawText());
+            Assert.AreEqual("{\"count\":0,\"bottles\":0,\"unracked\":0,\"estimateValue\":null,\"estimatedBottles\":0,\"phases\":{\"tooYoung\":0,\"ready\":0,\"apogee\":0,\"past\":0,\"none\":0}}", stats.GetProperty("wines").GetRawText());
             Assert.AreEqual("{\"occupied\":0,\"capacity\":0,\"free\":0}", stats.GetProperty("racks").GetRawText());
             Assert.AreEqual("{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":0,\"bottles\":0,\"spent\":[]}", stats.GetProperty("purchases").GetProperty("year").GetRawText());
             Assert.AreEqual("{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":0,\"bottles\":0,\"occasions\":[]}", stats.GetProperty("consumptions").GetProperty("year").GetRawText());

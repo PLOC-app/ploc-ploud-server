@@ -90,10 +90,10 @@ namespace Ploc.Ploud.UnitTests.V2
 
             Assert.AreEqual(
                 "{\"groupBy\":[\"color\"],\"overlapping\":false,\"timeZone\":\"UTC\",\"phaseYear\":2025,\"currency\":\"EUR\","
-                    + "\"total\":{\"wines\":4,\"bottles\":21,\"unracked\":18,\"value\":126,\"pricedBottles\":12},\"groupCount\":3,\"groups\":["
-                    + "{\"color\":{\"id\":\"8024\",\"name\":\"Red\",\"hex\":\"#c9193a\",\"ocValue\":\"red\"},\"wines\":2,\"bottles\":14,\"unracked\":14,\"value\":126,\"pricedBottles\":12},"
-                    + "{\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":" + await this.GetHexAsync("8019") + ",\"ocValue\":\"misc\"},\"wines\":1,\"bottles\":6,\"unracked\":4,\"value\":null,\"pricedBottles\":0},"
-                    + "{\"color\":null,\"wines\":1,\"bottles\":1,\"unracked\":0,\"value\":null,\"pricedBottles\":0}]}",
+                    + "\"total\":{\"wines\":4,\"bottles\":21,\"unracked\":18,\"estimateValue\":126,\"estimatedBottles\":12},\"groupCount\":3,\"groups\":["
+                    + "{\"color\":{\"id\":\"8024\",\"name\":\"Red\",\"hex\":\"#c9193a\",\"ocValue\":\"red\"},\"wines\":2,\"bottles\":14,\"unracked\":14,\"estimateValue\":126,\"estimatedBottles\":12},"
+                    + "{\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":" + await this.GetHexAsync("8019") + ",\"ocValue\":\"misc\"},\"wines\":1,\"bottles\":6,\"unracked\":4,\"estimateValue\":null,\"estimatedBottles\":0},"
+                    + "{\"color\":null,\"wines\":1,\"bottles\":1,\"unracked\":0,\"estimateValue\":null,\"estimatedBottles\":0}]}",
                 (await this.GetAsync("stats/wines?groupBy=color&inStock=true")).GetRawText());
         }
 
@@ -118,7 +118,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
             Assert.AreEqual(stats.GetProperty("groupCount").GetInt32(), stats.GetProperty("groups").GetArrayLength());
 
-            foreach (string measure in new[] { "wines", "bottles", "unracked", "value", "pricedBottles" })
+            foreach (string measure in new[] { "wines", "bottles", "unracked", "estimateValue", "estimatedBottles" })
             {
                 double sum = stats.GetProperty("groups").EnumerateArray().Select(group => group.GetProperty(measure)).Where(value => value.ValueKind != JsonValueKind.Null).Sum(value => value.GetDouble());
                 Assert.AreEqual(stats.GetProperty("total").GetProperty(measure).GetDouble(), Math.Round(sum, 2), measure);
@@ -166,8 +166,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow(2020, 2030, 0, 0, 2020, "ready")]
         [DataRow(2020, 2030, 0, 0, 2030, "ready")]
         [DataRow(2020, 2030, 0, 0, 2031, "past")]
-        [DataRow(2020, 2030, 2024, 2026, 2024, "peak")]
-        [DataRow(2020, 2030, 2024, 2026, 2026, "peak")]
+        [DataRow(2020, 2030, 2024, 2026, 2024, "apogee")]
+        [DataRow(2020, 2030, 2024, 2026, 2026, "apogee")]
         [DataRow(2020, 2030, 2024, 2026, 2027, "ready")]
         [DataRow(0, 0, 2030, 2035, 2026, "tooYoung")]
         [DataRow(0, 0, 2030, 2035, 2036, "past")]
@@ -253,13 +253,13 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement stats = await this.GetAsync("stats/wines?groupBy=vintage,phase&sort=bottles&limit=2");
 
             Assert.AreEqual(3, stats.GetProperty("groupCount").GetInt32());
-            Assert.AreEqual("2010 peak 8|2020 ready 7", string.Join("|", stats.GetProperty("groups").EnumerateArray().Select(group => $"{group.GetProperty("vintage")} {group.GetProperty("phase")} {group.GetProperty("bottles")}")));
+            Assert.AreEqual("2010 apogee 8|2020 ready 7", string.Join("|", stats.GetProperty("groups").EnumerateArray().Select(group => $"{group.GetProperty("vintage")} {group.GetProperty("phase")} {group.GetProperty("bottles")}")));
         }
 
         [TestMethod]
         [DataRow("wines", "2020|2010|2018|")]
         [DataRow("unracked", "2020|2010|2018|")]
-        [DataRow("pricedBottles", "2020|2010|2018|")]
+        [DataRow("estimatedBottles", "2020|2010|2018|")]
         public async Task EveryMeasureCanSort(string sort, string expected)
         {
             this.SaveSamples();
@@ -274,7 +274,7 @@ namespace Ploc.Ploud.UnitTests.V2
             this.SaveSample("a", Red, 1990, 1, 0.1f, 0, 0);
             this.SaveSample("b", Red, 1990, 1, 0.2f, 0, 0);
 
-            Assert.AreEqual("0.3", (await this.GetAsync("stats/wines?vintage=1990")).GetProperty("total").GetProperty("value").GetRawText());
+            Assert.AreEqual("0.3", (await this.GetAsync("stats/wines?vintage=1990")).GetProperty("total").GetProperty("estimateValue").GetRawText());
         }
 
         [TestMethod]
@@ -309,9 +309,9 @@ namespace Ploc.Ploud.UnitTests.V2
             this.SaveSamples();
 
             CollectionAssert.AreEqual(new[] { "2010", "2018", "2020", "" }, await this.GetKeysAsync("stats/wines?groupBy=vintage", "vintage"));
-            CollectionAssert.AreEqual(new[] { "tooYoung", "ready", "peak", "past", "" }, await this.GetKeysAsync("stats/wines?groupBy=phase", "phase"));
+            CollectionAssert.AreEqual(new[] { "tooYoung", "ready", "apogee", "past", "" }, await this.GetKeysAsync("stats/wines?groupBy=phase", "phase"));
             CollectionAssert.AreEqual(new[] { "2020", "2010", "2018", "" }, await this.GetKeysAsync("stats/wines?groupBy=vintage&sort=bottles", "vintage"));
-            CollectionAssert.AreEqual(new[] { "2020", "2010" }, await this.GetKeysAsync("stats/wines?groupBy=vintage&sort=value&limit=2", "vintage"));
+            CollectionAssert.AreEqual(new[] { "2020", "2010" }, await this.GetKeysAsync("stats/wines?groupBy=vintage&sort=estimateValue&limit=2", "vintage"));
             Assert.AreEqual(4, (await this.GetAsync("stats/wines?groupBy=vintage&limit=2")).GetProperty("groupCount").GetInt32());
         }
 
@@ -364,7 +364,7 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.AssertWinesAsync($"color={Red},{White}", "past", "peak", "ready", "w2");
             await this.AssertWinesAsync($"color={White},none", "w'3", "w2");
             await this.AssertWinesAsync("vintage=2010,2020", "past", "peak", "ready", "young");
-            await this.AssertWinesAsync($"color={Red}&phase=peak,past", "past", "peak");
+            await this.AssertWinesAsync($"color={Red}&phase=apogee,past", "past", "peak");
             await this.AssertWinesAsync("color=unknown");
         }
 
@@ -504,7 +504,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
             JsonElement stats = await this.GetAsync("stats/wines?groupBy=color,phase");
 
-            Assert.AreEqual("{\"wines\":0,\"bottles\":0,\"unracked\":0,\"value\":null,\"pricedBottles\":0}", stats.GetProperty("total").GetRawText());
+            Assert.AreEqual("{\"wines\":0,\"bottles\":0,\"unracked\":0,\"estimateValue\":null,\"estimatedBottles\":0}", stats.GetProperty("total").GetRawText());
             Assert.AreEqual(0, stats.GetProperty("groups").GetArrayLength());
         }
 
@@ -517,7 +517,7 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement stats = await this.GetAsync("stats/wines?groupBy=phase");
 
             Assert.AreEqual(3, stats.GetProperty("total").GetProperty("wines").GetInt32());
-            Assert.AreEqual(JsonValueKind.Null, stats.GetProperty("total").GetProperty("value").ValueKind);
+            Assert.AreEqual(JsonValueKind.Null, stats.GetProperty("total").GetProperty("estimateValue").ValueKind);
         }
 
         [TestMethod]

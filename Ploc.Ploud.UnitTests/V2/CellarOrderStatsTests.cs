@@ -72,10 +72,10 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(
                 "{\"groupBy\":[\"vendor\"],\"overlapping\":false,\"timeZone\":\"UTC\","
                     + "\"total\":{\"orders\":5,\"purchases\":24,\"consumptions\":0,\"spent\":["
-                    + "{\"currency\":\"EUR\",\"amount\":141.5,\"bottles\":13,\"averagePrice\":10.88},{\"currency\":\"CHF\",\"amount\":240,\"bottles\":6,\"averagePrice\":40},{\"currency\":null,\"amount\":15,\"bottles\":3,\"averagePrice\":5}],"
+                    + "{\"currency\":\"EUR\",\"amount\":141.5,\"bottles\":13,\"averageUnitPrice\":10.88},{\"currency\":\"CHF\",\"amount\":240,\"bottles\":6,\"averageUnitPrice\":40},{\"currency\":null,\"amount\":15,\"bottles\":3,\"averageUnitPrice\":5}],"
                     + "\"lastDate\":\"2025-03-01T12:00:00Z\"},\"groupCount\":2,\"groups\":["
-                    + "{\"vendor\":{\"id\":\"vendor\",\"name\":\"Caviste\"},\"orders\":2,\"purchases\":13,\"consumptions\":0,\"spent\":[{\"currency\":\"EUR\",\"amount\":141.5,\"bottles\":13,\"averagePrice\":10.88}],\"lastDate\":\"2025-03-01T12:00:00Z\"},"
-                    + "{\"vendor\":{\"id\":\"domain\",\"name\":\"Domaine\"},\"orders\":3,\"purchases\":11,\"consumptions\":0,\"spent\":[{\"currency\":\"CHF\",\"amount\":240,\"bottles\":6,\"averagePrice\":40},{\"currency\":null,\"amount\":15,\"bottles\":3,\"averagePrice\":5}],\"lastDate\":\"2025-02-12T12:00:00Z\"}]}",
+                    + "{\"vendor\":{\"id\":\"vendor\",\"name\":\"Caviste\"},\"orders\":2,\"purchases\":13,\"consumptions\":0,\"spent\":[{\"currency\":\"EUR\",\"amount\":141.5,\"bottles\":13,\"averageUnitPrice\":10.88}],\"lastDate\":\"2025-03-01T12:00:00Z\"},"
+                    + "{\"vendor\":{\"id\":\"domain\",\"name\":\"Domaine\"},\"orders\":3,\"purchases\":11,\"consumptions\":0,\"spent\":[{\"currency\":\"CHF\",\"amount\":240,\"bottles\":6,\"averageUnitPrice\":40},{\"currency\":null,\"amount\":15,\"bottles\":3,\"averageUnitPrice\":5}],\"lastDate\":\"2025-02-12T12:00:00Z\"}]}",
                 (await this.GetAsync("?groupBy=vendor&direction=in&from=2025-01-01&to=2025-12-31")).GetRawText());
         }
 
@@ -239,7 +239,7 @@ namespace Ploc.Ploud.UnitTests.V2
             Save(cellar, "c", "spent", CellarFixture.Date, 9, 0, 1, null, null);
 
             Assert.AreEqual(
-                "[{\"currency\":\"EUR\",\"amount\":0.3,\"bottles\":2,\"averagePrice\":0.15},{\"currency\":null,\"amount\":9,\"bottles\":9,\"averagePrice\":1}]",
+                "[{\"currency\":\"EUR\",\"amount\":0.3,\"bottles\":2,\"averageUnitPrice\":0.15},{\"currency\":null,\"amount\":9,\"bottles\":9,\"averageUnitPrice\":1}]",
                 (await this.GetAsync("?wine=spent")).GetProperty("total").GetProperty("spent").GetRawText());
         }
 

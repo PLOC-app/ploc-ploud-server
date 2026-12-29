@@ -11,7 +11,7 @@ namespace Ploc.Ploud.Api
             StatsAxis.CreateReference<Rack>("rack", row => row.Slot.Rack),
             new StatsAxis
             {
-                Name = "slotTag",
+                Name = "rackItemTag",
                 GetKeys = row => StatsText.Split(row.Slot.Tags),
                 ParseKey = StatsText.Parse,
                 GetLabelsAsync = StatsLabels.GetTextsAsync
