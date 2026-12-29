@@ -215,6 +215,12 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task LastDateStaysInUtc()
+        {
+            Assert.AreEqual("2025-04-01T12:00:00Z", (await this.GetAsync("?timeZone=Europe/Paris")).GetProperty("total").GetProperty("lastDate").GetString());
+        }
+
+        [TestMethod]
         public async Task NegativeQuantitiesAreIgnored()
         {
             this.Execute("update io set \"in\" = -5 where id = 'mixed'; update io set \"out\" = -5 where id = 'in-chf'");

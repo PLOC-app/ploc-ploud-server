@@ -316,6 +316,47 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task EqualGroupsAreOrderedByName()
+        {
+            this.Execute("delete from wine");
+            this.SaveTags("a", 1, "Zinc, école, Fût, Eau");
+            this.SaveInRegion("b", "missing-b");
+            this.SaveInRegion("c", "missing-a");
+            this.SaveInRegion("d", CellarFixture.Bordeaux);
+
+            Assert.AreEqual("Eau|école|Fût|Zinc|", string.Join("|", await this.GetKeysAsync("stats/wines?groupBy=tag&sort=wines", "tag")));
+            Assert.AreEqual("Eau|école|Fût|Zinc", string.Join("|", await this.GetKeysAsync("stats/wines?groupBy=tag&wine=a", "tag")));
+            Assert.AreEqual($"{CellarFixture.Bordeaux}|missing-a|missing-b|", await this.GetRegionsAsync("stats/wines?groupBy=region"));
+        }
+
+        [TestMethod]
+        public async Task GroupsWithoutValueAreLastEvenWhenSorted()
+        {
+            this.Execute("delete from wine");
+            this.SaveInRegion("a", null, 50);
+            this.SaveInRegion("b", "small", 1);
+            this.SaveInRegion("c", "large", 9);
+
+            Assert.AreEqual("large|small|", await this.GetRegionsAsync("stats/wines?groupBy=region&sort=bottles"));
+        }
+
+        [TestMethod]
+        [DataRow("", "2010 ready|2010 past|2020 tooYoung|2020 ready")]
+        [DataRow("&sort=wines", "2010 ready|2010 past|2020 tooYoung|2020 ready")]
+        public async Task SecondAxisIsOrderedInsideTheFirst(string sort, string expected)
+        {
+            this.Execute("delete from wine");
+            this.SaveSample("a", Red, 2020, 1, 0, 2020, 2030);
+            this.SaveSample("b", Red, 2020, 1, 0, 2030, 2040);
+            this.SaveSample("c", Red, 2010, 1, 0, 2000, 2010);
+            this.SaveSample("d", Red, 2010, 1, 0, 2020, 2030);
+
+            JsonElement stats = await this.GetAsync(string.Concat("stats/wines?groupBy=vintage,phase", sort));
+
+            Assert.AreEqual(expected, string.Join("|", stats.GetProperty("groups").EnumerateArray().Select(group => $"{group.GetProperty("vintage")} {group.GetProperty("phase")}")));
+        }
+
+        [TestMethod]
         public async Task FiltersAcceptSeveralValues()
         {
             this.SaveSamples();
@@ -516,6 +557,22 @@ namespace Ploc.Ploud.UnitTests.V2
                 wine.ApogeePeriodFrom = apogeeFrom;
                 wine.ApogeePeriodTo = apogeeTo;
             });
+        }
+
+        private void SaveInRegion(string identifier, string region, int bottles = 1)
+        {
+            this.Save(identifier, wine =>
+            {
+                wine.Region = region;
+                wine.Bottles = bottles;
+            });
+        }
+
+        private async Task<string> GetRegionsAsync(string query)
+        {
+            JsonElement stats = await this.GetAsync(query);
+
+            return string.Join("|", stats.GetProperty("groups").EnumerateArray().Select(group => group.GetProperty("region")).Select(region => region.ValueKind == JsonValueKind.Null ? string.Empty : region.GetProperty("id").GetString()));
         }
 
         private void SaveTags(string identifier, int bottles, string tags)

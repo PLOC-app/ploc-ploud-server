@@ -48,8 +48,8 @@ namespace Ploc.Ploud.UnitTests.V2
             SaveOrder(cellar, "old", new DateTime(2024, 12, 29, 12, 0, 0, DateTimeKind.Utc), 50, 0, 20, "EUR");
             SaveOrder(cellar, "future", new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), 50, 0, 20, "EUR");
             SaveOrder(cellar, "out", new DateTime(2025, 12, 20, 12, 0, 0, DateTimeKind.Utc), 0, 5, 0, null);
-            SaveOrder(cellar, "out-enjoy", new DateTime(2025, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, 3, 0, null, OccasionType.Enjoy);
-            SaveOrder(cellar, "out-sale", new DateTime(2025, 11, 30, 22, 59, 0, DateTimeKind.Utc), 0, 2, 0, null, OccasionType.Sale);
+            SaveOrder(cellar, "out-enjoy", new DateTime(2025, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, 2, 0, null, OccasionType.Enjoy);
+            SaveOrder(cellar, "out-sale", new DateTime(2025, 11, 30, 22, 59, 0, DateTimeKind.Utc), 0, 3, 0, null, OccasionType.Sale);
             SaveOrder(cellar, "out-old", new DateTime(2024, 12, 29, 12, 0, 0, DateTimeKind.Utc), 0, 40, 0, null);
             SaveOrder(cellar, "out-future", new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), 0, 40, 0, null);
             SaveNotes(cellar, "n1", new DateTime(2025, 12, 24, 20, 0, 0, DateTimeKind.Utc), 90);
@@ -97,9 +97,9 @@ namespace Ploc.Ploud.UnitTests.V2
                     + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":12,\"spent\":[{\"currency\":\"EUR\",\"amount\":120,\"bottles\":9,\"averagePrice\":13.33},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]}},"
                     + "\"consumptions\":{"
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5,\"occasions\":[{\"occasion\":null,\"bottles\":5}]},"
-                    + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"orders\":2,\"bottles\":5,\"occasions\":[{\"occasion\":\"enjoy\",\"bottles\":3},{\"occasion\":\"sale\",\"bottles\":2}]},"
-                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":10,\"occasions\":[{\"occasion\":\"enjoy\",\"bottles\":3},{\"occasion\":\"sale\",\"bottles\":2},{\"occasion\":null,\"bottles\":5}]},"
-                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":11,\"occasions\":[{\"occasion\":\"enjoy\",\"bottles\":3},{\"occasion\":\"sale\",\"bottles\":2},{\"occasion\":null,\"bottles\":6}]}},"
+                    + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"orders\":2,\"bottles\":5,\"occasions\":[{\"occasion\":\"sale\",\"bottles\":3},{\"occasion\":\"enjoy\",\"bottles\":2}]},"
+                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":10,\"occasions\":[{\"occasion\":\"sale\",\"bottles\":3},{\"occasion\":\"enjoy\",\"bottles\":2},{\"occasion\":null,\"bottles\":5}]},"
+                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":11,\"occasions\":[{\"occasion\":\"sale\",\"bottles\":3},{\"occasion\":\"enjoy\",\"bottles\":2},{\"occasion\":null,\"bottles\":6}]}},"
                     + "\"tastingNotes\":{"
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"count\":2,\"rated\":1,\"averageNote\":90},"
                     + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"count\":0,\"rated\":0,\"averageNote\":null},"
