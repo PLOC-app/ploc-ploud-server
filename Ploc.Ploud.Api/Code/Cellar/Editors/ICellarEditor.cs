@@ -7,8 +7,6 @@ namespace Ploc.Ploud.Api
     {
         Type ObjectType { get; }
 
-        bool IsUpdateOnly { get; }
-
         Task ApplyAsync(CellarChanges changes, CellarWriteOperation operation);
     }
 }

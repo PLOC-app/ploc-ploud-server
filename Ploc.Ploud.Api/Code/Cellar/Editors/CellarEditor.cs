@@ -11,9 +11,9 @@ namespace Ploc.Ploud.Api
 
         protected const int MaxTextLength = 10000;
 
-        public Type ObjectType => typeof(T);
+        private const string ParentColumn = "parent";
 
-        public virtual bool IsUpdateOnly => false;
+        public Type ObjectType => typeof(T);
 
         public Task ApplyAsync(CellarChanges changes, CellarWriteOperation operation)
         {
@@ -26,6 +26,25 @@ namespace Ploc.Ploud.Api
         }
 
         protected abstract Task ReadAsync(CellarChanges changes, CellarFields fields, T ploudObject, bool isNew);
+
+        protected virtual async Task InsertAsync(CellarChanges changes, CellarFields fields, T ploudObject)
+        {
+            await this.ReadAsync(changes, fields, ploudObject, true);
+            fields.RejectOthers();
+            await changes.CreateAsync(ploudObject);
+            this.OnSaved(changes, ploudObject);
+        }
+
+        protected virtual async Task SaveAsync(CellarChanges changes, CellarFields fields, T ploudObject)
+        {
+            await this.ReadAsync(changes, fields, ploudObject, false);
+            fields.RejectOthers();
+
+            if (await changes.UpdateAsync(ploudObject))
+            {
+                this.OnSaved(changes, ploudObject);
+            }
+        }
 
         protected virtual void OnSaved(CellarChanges changes, T ploudObject)
         {
@@ -56,13 +75,24 @@ namespace Ploc.Ploud.Api
             return names.ContainsKey(identifier) ? identifier : throw fields.Invalid(name);
         }
 
-        private async Task CreateAsync(CellarChanges changes, CellarWriteOperation operation)
+        protected static async Task DeleteDocumentsAsync(CellarChanges changes, IEnumerable<string> parents)
         {
-            string identifier = operation.Identifier ?? Guid.NewGuid().ToString();
+            foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
+            {
+                await changes.DeleteAsync(document);
+            }
+        }
+
+        protected static async Task<T> NewAsync(CellarChanges changes, string identifier, CellarRequestException invalidIdentifier)
+        {
+            if (identifier == null)
+            {
+                return new T { Identifier = Guid.NewGuid().ToString() };
+            }
 
             if (!Guid.TryParseExact(identifier, "D", out _))
             {
-                throw InvalidOperation(CellarWriteOperation.IdentifierField);
+                throw invalidIdentifier;
             }
 
             if (await changes.IsIdentifierUsedAsync<T>(identifier))
@@ -70,23 +100,19 @@ namespace Ploc.Ploud.Api
                 throw new CellarConflictException(CellarErrors.IdentifierUsed);
             }
 
-            T ploudObject = new T { Identifier = identifier };
-            await this.ReadAsync(changes, operation.Fields, ploudObject, true);
-            operation.Fields.RejectOthers();
-            await changes.CreateAsync(ploudObject);
-            this.OnSaved(changes, ploudObject);
+            return new T { Identifier = identifier };
+        }
+
+        private async Task CreateAsync(CellarChanges changes, CellarWriteOperation operation)
+        {
+            T ploudObject = await NewAsync(changes, operation.Identifier, InvalidOperation(CellarWriteOperation.IdentifierField));
+            await this.InsertAsync(changes, operation.Fields, ploudObject);
         }
 
         private async Task UpdateAsync(CellarChanges changes, CellarWriteOperation operation)
         {
             T ploudObject = await GetCurrentAsync(changes, operation);
-            await this.ReadAsync(changes, operation.Fields, ploudObject, false);
-            operation.Fields.RejectOthers();
-
-            if (await changes.UpdateAsync(ploudObject))
-            {
-                this.OnSaved(changes, ploudObject);
-            }
+            await this.SaveAsync(changes, operation.Fields, ploudObject);
         }
 
         private async Task DeleteAsync(CellarChanges changes, CellarWriteOperation operation)

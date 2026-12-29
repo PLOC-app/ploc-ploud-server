@@ -418,9 +418,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("PATCH", "wines/none", "{ \"timestamp\": 1 }", HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("DELETE", "wines/none?timestamp=1", null, HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("POST", "unknown", "{}", HttpStatusCode.NotFound, "unknown_type", null)]
-        [DataRow("POST", "racks", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
-        [DataRow("POST", "rack-items", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
-        [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("POST", "documents", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("DELETE", "racks/rack-a?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
+        [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("DELETE", "countries/2584?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("POST", "wines", "{", HttpStatusCode.BadRequest, "invalid_body", null)]
         [DataRow("POST", "wines", "", HttpStatusCode.BadRequest, "invalid_body", null)]
@@ -447,6 +447,12 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("PATCH", "wines/w1")]
         [DataRow("DELETE", "wines/w1")]
         [DataRow("PATCH", "rack-items/ri2")]
+        [DataRow("POST", "racks")]
+        [DataRow("DELETE", "racks/rack-a")]
+        [DataRow("PATCH", "racks/rack-a")]
+        [DataRow("POST", "rack-items")]
+        [DataRow("DELETE", "rack-items/ri4")]
+        [DataRow("POST", "racks/rack-a/duplicate")]
         [DataRow("POST", "batch")]
         [DataRow("POST", "optimize")]
         public async Task WriteTokenIsRequired(string method, string query)
@@ -485,7 +491,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("{ \"action\": \"create\", \"type\": \"order\", \"data\": { \"wine\": \"none\", \"purchases\": 1 } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.wine")]
         [DataRow("{ \"action\": \"create\", \"type\": \"wine\", \"id\": \"0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11\", \"data\": { \"name\": \"b\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "id")]
         [DataRow("{ \"action\": \"create\", \"type\": \"wines\", \"data\": {} }", HttpStatusCode.NotFound, "unknown_type", null)]
-        [DataRow("{ \"action\": \"create\", \"type\": \"rack\", \"data\": {} }", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("{ \"action\": \"create\", \"type\": \"rack\", \"data\": { \"name\": \"a\", \"rows\": 1, \"columns\": 1, \"rackItems\": [{ \"row\": 0, \"column\": 1 }] } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.rackItems[0].column")]
         [DataRow("{ \"action\": \"update\", \"type\": \"rackItem\", \"id\": \"ri2\", \"timestamp\": 1, \"data\": { \"wine\": null } }", HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("{ \"action\": \"create\", \"data\": {} }", HttpStatusCode.BadRequest, "invalid_parameter", "type")]
         [DataRow("{ \"action\": \"create\", \"type\": \"wine\" }", HttpStatusCode.BadRequest, "invalid_parameter", "data")]
@@ -1047,10 +1053,9 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("POST", "rack-items")]
-        [DataRow("DELETE", "rack-items/ri4?timestamp=1")]
-        [DataRow("POST", "racks")]
-        public async Task SlotStructureIsReadOnlyWithoutACellar(string method, string query)
+        [DataRow("POST", "documents")]
+        [DataRow("DELETE", "countries/2584?timestamp=1")]
+        public async Task ReadOnlyTypesAreRejectedWithoutACellar(string method, string query)
         {
             File.Delete(this.path);
             HttpResponseMessage response = await this.SendAsync(new HttpMethod(method), query, method == "POST" ? "{}" : null);
@@ -1126,6 +1131,657 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.IsTrue(this.Load<RackItem>("ri4").Timestamp > target);
             Assert.AreEqual("ploud-v2", this.Load<RackItem>("ri2").DeviceIdentifier);
             Assert.AreEqual("ploud-v2", this.Load<RackItem>("ri4").DeviceIdentifier);
+        }
+
+        [TestMethod]
+        public async Task RackIsCreatedWithItsSlots()
+        {
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "racks", new { name = "Nouveau", rows = 2, columns = 3, populateRackItems = true }, HttpStatusCode.Created);
+            JsonElement[] saved = changes.GetProperty("saved").EnumerateArray().ToArray();
+            JsonElement rack = saved[0].GetProperty("data");
+            string identifier = rack.GetProperty("id").GetString();
+
+            Assert.AreEqual("rack", saved[0].GetProperty("type").GetString());
+            Assert.AreEqual("bothNumeric", rack.GetProperty("gridLabel").GetString());
+            Assert.AreEqual("default", rack.GetProperty("gridDirection").GetString());
+            Assert.AreEqual(7, saved.Length);
+
+            RackItem[] rackItems = new Cellar(this.path).GetAll<RackItem>().Where(rackItem => rackItem.Rack == identifier).ToArray();
+            CollectionAssert.AreEquivalent(new[] { (0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2) }, rackItems.Select(rackItem => (rackItem.Row, rackItem.Column)).ToArray());
+
+            foreach (RackItem rackItem in rackItems)
+            {
+                Assert.IsTrue(Guid.TryParseExact(rackItem.Identifier, "D", out _));
+                Assert.IsNull(rackItem.Wine);
+                Assert.AreEqual(RackItemType.Round, rackItem.Type);
+                Assert.AreEqual(RackItemContentAlignment.MiddleCenter, rackItem.ContentAlignment);
+                Assert.AreEqual("ploud-v2", rackItem.DeviceIdentifier);
+                Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeMilliseconds(), rackItem.Timestamp);
+            }
+
+            await this.UpdateAsync("rack-items", rackItems[0].Identifier, "\"wine\": \"w1\"");
+            Assert.AreEqual("w1", this.Load<RackItem>(rackItems[0].Identifier).Wine);
+        }
+
+        [TestMethod]
+        public async Task RackIsCreatedWithTheSentSlots()
+        {
+            const string RackItemIdentifier = "5d0c2f0e-3d43-4d0b-8a5e-0d6f3c1b7a90";
+            JsonElement body = JsonElement.Parse($$"""
+                {
+                  "id": "{{NewIdentifier}}", "name": "Étagère", "rows": 3, "columns": 4, "model": "M-1", "comments": "Au fond",
+                  "gridLabel": "none", "gridDirection": "reverseXY", "gridCustomNaming": { "x": 2, "y": 1 },
+                  "intervals": [{ "type": "row", "value": 2 }, { "type": "column", "value": 0 }],
+                  "rackItems": [
+                    { "id": "{{RackItemIdentifier}}", "row": 2, "column": 3, "shape": "round", "display": "large", "contentAlignment": "topLeft", "tags": "a,b", "qrCode": "QR", "wine": "w2" },
+                    { "row": 0, "column": 0, "contentAlignment": null }
+                  ]
+                }
+                """);
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "racks", body, HttpStatusCode.Created);
+            JsonElement rack = await this.GetAsync(string.Concat("racks/", NewIdentifier));
+
+            foreach (JsonProperty expected in body.EnumerateObject().Where(property => property.Name != "rackItems"))
+            {
+                Assert.AreEqual(JsonSerializer.Serialize(expected.Value), JsonSerializer.Serialize(rack.GetProperty(expected.Name)), expected.Name);
+            }
+
+            Assert.AreEqual("2-0;0-1;", this.Load<Rack>(NewIdentifier).Intervals);
+            Assert.AreEqual(RackLegendType.None, this.Load<Rack>(NewIdentifier).Legend);
+
+            JsonElement rackItem = await this.GetAsync(string.Concat("rack-items/", RackItemIdentifier));
+
+            foreach (string name in new[] { "row", "column", "shape", "display", "contentAlignment", "tags", "qrCode" })
+            {
+                Assert.AreEqual(body.GetProperty("rackItems")[0].GetProperty(name).GetRawText(), rackItem.GetProperty(name).GetRawText(), name);
+            }
+
+            Assert.AreEqual(NewIdentifier, rackItem.GetProperty("rack").GetProperty("id").GetString());
+            Assert.AreEqual("w2", rackItem.GetProperty("wine").GetProperty("id").GetString());
+            Assert.AreEqual(1, this.Load<Wine>("w2").Bottles);
+            Assert.AreEqual(4, changes.GetProperty("saved").GetArrayLength());
+
+            RackItem other = new Cellar(this.path).GetAll<RackItem>().Single(item => item.Rack == NewIdentifier && item.Identifier != RackItemIdentifier);
+            Assert.AreEqual(RackItemContentAlignment.MiddleCenter, other.ContentAlignment);
+        }
+
+        [TestMethod]
+        [DataRow("\"rows\": 1, \"columns\": 1, \"populateRackItems\": true", "invalid_parameter", "name")]
+        [DataRow("\"name\": \"a\", \"columns\": 1, \"populateRackItems\": true", "invalid_parameter", "rows")]
+        [DataRow("\"name\": \"a\", \"rows\": 1, \"columns\": null, \"populateRackItems\": true", "invalid_parameter", "columns")]
+        [DataRow("\"name\": \"a\", \"rows\": 0, \"columns\": 1, \"populateRackItems\": true", "invalid_parameter", "rows")]
+        [DataRow("\"name\": \"a\", \"rows\": 1, \"columns\": 51, \"populateRackItems\": true", "invalid_parameter", "columns")]
+        [DataRow("\"name\": \"a\", \"rows\": 51, \"columns\": 1, \"populateRackItems\": true", "invalid_parameter", "rows")]
+        [DataRow("{0}", "invalid_parameter", "rackItems")]
+        [DataRow("{0}, \"populateRackItems\": false", "invalid_parameter", "rackItems")]
+        [DataRow("{0}, \"populateRackItems\": 1", "invalid_parameter", "populateRackItems")]
+        [DataRow("{0}, \"populateRackItems\": true, \"rackItems\": [{ \"row\": 0, \"column\": 0 }]", "invalid_parameter", "rackItems")]
+        [DataRow("{0}, \"rackItems\": []", "invalid_parameter", "rackItems")]
+        [DataRow("{0}, \"rackItems\": null", "invalid_parameter", "rackItems")]
+        [DataRow("{0}, \"rackItems\": [1]", "invalid_parameter", "rackItems[0]")]
+        [DataRow("{0}, \"rackItems\": [{ \"column\": 0 }]", "invalid_parameter", "rackItems[0].row")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 2, \"column\": 0 }]", "invalid_parameter", "rackItems[0].row")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0 }, { \"row\": 0, \"column\": 0 }]", "invalid_parameter", "rackItems[1].column")]
+        [DataRow("{0}, \"rackItems\": [{ \"id\": \"x\", \"row\": 0, \"column\": 0 }]", "invalid_parameter", "rackItems[0].id")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"wine\": \"none\" }]", "invalid_parameter", "rackItems[0].wine")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"shape\": \"star\" }]", "invalid_parameter", "rackItems[0].shape")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"shape\": \"square\" }]", "invalid_parameter", "rackItems[0].shape")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"shape\": \"hexagon\" }]", "invalid_parameter", "rackItems[0].shape")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"shape\": \"box\" }]", "invalid_parameter", "rackItems[0].shape")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"shape\": \"custom\" }]", "invalid_parameter", "rackItems[0].shape")]
+        [DataRow("{0}, \"rackItems\": [{ \"row\": 0, \"column\": 0, \"order\": {} }]", "unknown_parameter", "rackItems[0].order")]
+        [DataRow("{0}, \"populateRackItems\": true, \"gridLabel\": \"x\"", "invalid_parameter", "gridLabel")]
+        [DataRow("{0}, \"populateRackItems\": true, \"gridCustomNaming\": { \"x\": 201 }", "invalid_parameter", "gridCustomNaming.x")]
+        [DataRow("{0}, \"populateRackItems\": true, \"intervals\": [{ \"type\": \"row\", \"value\": 2 }]", "invalid_parameter", "intervals[0].value")]
+        [DataRow("{0}, \"populateRackItems\": true, \"intervals\": [{ \"value\": 1 }]", "invalid_parameter", "intervals[0].type")]
+        [DataRow("{0}, \"populateRackItems\": true, \"intervals\": [{ \"type\": \"row\", \"value\": 1 }, { \"type\": \"row\", \"value\": 1 }]", "invalid_parameter", "intervals[1].value")]
+        [DataRow("{0}, \"populateRackItems\": true, \"sizeMode\": 1", "unknown_parameter", "sizeMode")]
+        public async Task InvalidRacksAreRejected(string fields, string error, string parameter)
+        {
+            string body = fields.Replace("{0}", "\"name\": \"a\", \"rows\": 2, \"columns\": 2");
+
+            await this.AssertFailsAsync(HttpMethod.Post, "racks", $"{{ {body} }}", HttpStatusCode.BadRequest, error, parameter);
+        }
+
+        [TestMethod]
+        public async Task UsedSlotIdentifierIsAConflict()
+        {
+            string slot = $"{{ \"id\": \"{NewIdentifier}\", \"row\": 0, \"column\": 0 }}";
+            string otherSlot = $"{{ \"id\": \"{NewIdentifier}\", \"row\": 0, \"column\": 1 }}";
+
+            await this.AssertFailsAsync(HttpMethod.Post, "racks", $"{{ \"name\": \"a\", \"rows\": 1, \"columns\": 2, \"rackItems\": [{slot}, {otherSlot}] }}", HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        public async Task BatchLimitsTheCreatedSlots()
+        {
+            object Create(int rows, int columns) => new { action = "create", type = "rack", data = new { name = "Grand", rows, columns, populateRackItems = true } };
+
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new { operations = Enumerable.Repeat(Create(RackEditor.MaxRows, RackEditor.MaxColumns), 4).ToArray() });
+            Assert.AreEqual(10004, changes.GetProperty("saved").GetArrayLength());
+
+            string body = JsonSerializer.Serialize(new { operations = Enumerable.Repeat(Create(RackEditor.MaxRows, RackEditor.MaxColumns), 4).Append(Create(1, 1)).ToArray() });
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", body, HttpStatusCode.BadRequest, "invalid_parameter", "data.populateRackItems");
+            Assert.AreEqual(4, response.GetProperty("operation").GetInt32());
+        }
+
+        [TestMethod]
+        [DataRow("racks", "rack-a", "\"name\": null", HttpStatusCode.BadRequest, "invalid_parameter", "name")]
+        [DataRow("racks", "rack-a", "\"rows\": null", HttpStatusCode.BadRequest, "invalid_parameter", "rows")]
+        [DataRow("racks", "rack-a", "\"columns\": 51", HttpStatusCode.BadRequest, "invalid_parameter", "columns")]
+        [DataRow("racks", "rack-a", "\"columns\": 5", HttpStatusCode.Conflict, "slot_occupied", null)]
+        [DataRow("racks", "rack-a", "\"rackItems\": []", HttpStatusCode.BadRequest, "unknown_parameter", "rackItems")]
+        [DataRow("racks", "rack-a", "\"intervals\": [{ \"type\": \"row\", \"value\": 4 }]", HttpStatusCode.BadRequest, "invalid_parameter", "intervals[0].value")]
+        [DataRow("rack-items", "ri4", "\"shape\": \"round\"", HttpStatusCode.BadRequest, "unknown_parameter", "shape")]
+        [DataRow("rack-items", "ri4", "\"rack\": \"rack-b\"", HttpStatusCode.BadRequest, "unknown_parameter", "rack")]
+        [DataRow("rack-items", "ri4", "\"display\": \"huge\"", HttpStatusCode.BadRequest, "invalid_parameter", "display")]
+        [DataRow("racks", "rack-a", "\"rows\": 3, \"intervals\": [{ \"type\": \"row\", \"value\": 3 }]", HttpStatusCode.BadRequest, "invalid_parameter", "intervals[0].value")]
+        [DataRow("rack-items", "ri4", "\"column\": 0", HttpStatusCode.BadRequest, "unknown_parameter", "column")]
+        [DataRow("rack-items", "ri4", "\"row\": 1", HttpStatusCode.BadRequest, "unknown_parameter", "row")]
+        public async Task InvalidRackChangesAreRejected(string type, string identifier, string fields, HttpStatusCode statusCode, string error, string parameter)
+        {
+            await this.AssertUpdateFailsAsync(type, identifier, fields, statusCode, error, parameter);
+        }
+
+        [TestMethod]
+        public async Task RackUpdateOnlyChangesSentFields()
+        {
+            Dictionary<string, object> before = this.Row("rack", "rack-a");
+            this.time.Advance(TimeSpan.FromSeconds(5));
+            JsonElement changes = await this.UpdateAsync("racks", "rack-a", "\"model\": \"M-2\", \"gridCustomNaming\": { \"y\": 3 }");
+            Dictionary<string, object> after = this.Row("rack", "rack-a");
+
+            CollectionAssert.AreEquivalent(new[] { "model", "customnamingy", "tp", "tm", "sid" }, before.Keys.Where(name => !Equals(before[name], after[name])).ToArray());
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+
+            await this.UpdateAsync("racks", "rack-a", "\"model\": null, \"gridLabel\": null, \"gridDirection\": null, \"gridCustomNaming\": null, \"intervals\": null");
+            Rack rack = this.Load<Rack>("rack-a");
+            Assert.IsTrue(string.IsNullOrEmpty(rack.Model));
+            Assert.IsTrue(string.IsNullOrEmpty(rack.Intervals));
+            Assert.AreEqual(RackLegendType.BothNumeric, rack.Legend);
+            Assert.AreEqual(RackNamingType.Default, rack.Naming);
+            Assert.AreEqual((0, 0), (rack.CustomNamingX, rack.CustomNamingY));
+        }
+
+        [TestMethod]
+        public async Task ReducedRackLosesItsEmptySlots()
+        {
+            this.Save<RackItem>("last", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 3, 0));
+            await this.UpdateAsync("racks", "rack-a", "\"intervals\": [{ \"type\": \"row\", \"value\": 3 }, { \"type\": \"column\", \"value\": 3 }]");
+            JsonElement changes = await this.UpdateAsync("racks", "rack-a", "\"rows\": 3");
+
+            Assert.AreEqual("last", changes.GetProperty("deleted").EnumerateArray().Single().GetProperty("id").GetString());
+            Assert.IsNull(this.Load<RackItem>("last"));
+            Assert.IsNotNull(this.Load<RackItem>("ri4"));
+            Assert.AreEqual(3, this.Load<Rack>("rack-a").Rows);
+            Assert.AreEqual("3-1;", this.Load<Rack>("rack-a").Intervals);
+        }
+
+        [TestMethod]
+        public async Task PopulateCreatesTheMissingSlots()
+        {
+            JsonElement changes = await this.UpdateAsync("racks", "rack-a", "\"rows\": 5, \"populateRackItems\": true");
+            RackItem[] rackItems = new Cellar(this.path).GetAll<RackItem>().Where(rackItem => rackItem.Rack == "rack-a").ToArray();
+
+            Assert.AreEqual(28, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual(30, rackItems.Select(rackItem => (rackItem.Row, rackItem.Column)).Distinct().Count());
+            Assert.AreEqual(30, rackItems.Length);
+            Assert.AreEqual("w1", this.Load<RackItem>("ri2").Wine);
+            Assert.AreEqual(0, (await this.UpdateAsync("racks", "rack-a", "\"populateRackItems\": true")).GetProperty("saved").GetArrayLength());
+        }
+
+        [TestMethod]
+        public async Task SlotIsCreatedInAnExistingRack()
+        {
+            await this.WriteAsync(HttpMethod.Post, "rack-items", new { id = NewIdentifier, rack = "rack-a", row = 1, column = 1, tags = "a", wine = "w2" }, HttpStatusCode.Created);
+            RackItem rackItem = this.Load<RackItem>(NewIdentifier);
+
+            Assert.AreEqual(("rack-a", 1, 1, "a", "w2"), (rackItem.Rack, rackItem.Row, rackItem.Column, rackItem.Tags, rackItem.Wine));
+            Assert.AreEqual(RackItemContentAlignment.MiddleCenter, rackItem.ContentAlignment);
+            Assert.AreEqual(1, this.Load<Wine>("w2").Bottles);
+        }
+
+        [TestMethod]
+        [DataRow("\"row\": 0, \"column\": 0", "rack")]
+        [DataRow("\"rack\": \"none\", \"row\": 0, \"column\": 0", "rack")]
+        [DataRow("\"rack\": \"rack-a\", \"row\": 4, \"column\": 0", "row")]
+        [DataRow("\"rack\": \"rack-a\", \"row\": 0", "column")]
+        [DataRow("\"rack\": \"rack-a\", \"row\": 0, \"column\": 3", "column")]
+        [DataRow("\"rack\": \"rack-a\", \"row\": 0, \"column\": 0, \"shape\": \"box\"", "shape")]
+        [DataRow("\"rack\": \"rack-b\", \"row\": 0, \"column\": 0", "column")]
+        public async Task InvalidSlotsAreRejected(string fields, string parameter)
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, "rack-items", $"{{ {fields} }}", HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+        }
+
+        [TestMethod]
+        public async Task SlotDetailsAreWritable()
+        {
+            await this.UpdateAsync("rack-items", "ri2", "\"display\": \"small\", \"contentAlignment\": \"topLeft\", \"tags\": \"a,b\", \"qrCode\": \"QR\"");
+            RackItem rackItem = this.Load<RackItem>("ri2");
+            Assert.AreEqual((RackItemDisplayType.Small, RackItemContentAlignment.TopLeft, "a,b", "QR"), (rackItem.Display, rackItem.ContentAlignment, rackItem.Tags, rackItem.QrCode));
+            Assert.AreEqual(("w1", RackItemType.Hexagon), (rackItem.Wine, rackItem.Type));
+
+            await this.UpdateAsync("rack-items", "ri2", "\"moveTo\": \"ri4\", \"tags\": null, \"contentAlignment\": null");
+            rackItem = this.Load<RackItem>("ri2");
+            Assert.IsNull(rackItem.Wine);
+            Assert.IsTrue(string.IsNullOrEmpty(rackItem.Tags));
+            Assert.AreEqual(RackItemContentAlignment.MiddleCenter, rackItem.ContentAlignment);
+            Assert.AreEqual("w1", this.Load<RackItem>("ri4").Wine);
+        }
+
+        [TestMethod]
+        public async Task OnlyEmptySlotsAndRacksAreDeleted()
+        {
+            foreach (string query in new[] { "rack-items/ri2", "racks/rack-a" })
+            {
+                await this.AssertFailsAsync(HttpMethod.Delete, $"{query}?timestamp={await this.GetTimestampAsync(query)}", null, HttpStatusCode.Conflict, "slot_occupied", null);
+            }
+
+            await this.DeleteAsync("rack-items", "ri4");
+            Assert.IsNull(this.Load<RackItem>("ri4"));
+
+            await this.UpdateAsync("rack-items", "ri2", "\"wine\": null");
+            await this.UpdateAsync("rack-items", "ri3", "\"wine\": null");
+            JsonElement changes = await this.DeleteAsync("racks", "rack-a");
+
+            CollectionAssert.AreEquivalent(new[] { "rack-a", "ri2", "ri3" }, changes.GetProperty("deleted").EnumerateArray().Select(item => item.GetProperty("id").GetString()).ToArray());
+            Assert.IsNull(this.Load<Rack>("rack-a"));
+            Assert.IsNotNull(this.Load<Rack>("rack-b"));
+            Assert.IsNotNull(this.Load<RackItem>("ri1"));
+        }
+
+        [TestMethod]
+        public async Task BatchConsumesTheBottlesOfADeletedRack()
+        {
+            async Task<object> ConsumeAsync(string identifier) => new { action = "update", type = "rackItem", id = identifier, timestamp = await this.GetTimestampAsync($"rack-items/{identifier}"), data = new { wine = (string)null, order = new { } } };
+
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new[]
+                {
+                    await ConsumeAsync("ri2"),
+                    await ConsumeAsync("ri3"),
+                    new { action = "delete", type = "rack", id = "rack-a", timestamp = await this.GetTimestampAsync("racks/rack-a") }
+                }
+            });
+
+            CollectionAssert.AreEquivalent(new[] { "rack/rack-a", "rackItem/ri2", "rackItem/ri3", "rackItem/ri4" }, Deleted(changes));
+            Assert.IsFalse(changes.GetProperty("saved").EnumerateArray().Any(item => item.GetProperty("type").GetString() == "rackItem"));
+            Assert.IsNull(this.Load<Rack>("rack-a"));
+            Assert.IsNull(this.Load<RackItem>("ri2"));
+            Assert.AreEqual(0, this.Load<Wine>("w'3").Bottles);
+            Assert.AreEqual(4, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task DuplicatedRackHasNoWine()
+        {
+            await this.UpdateAsync("rack-items", "ri4", "\"tags\": \"a\", \"qrCode\": \"QR\", \"display\": \"large\", \"contentAlignment\": \"bottomRight\"");
+            await this.UpdateAsync("racks", "rack-a", "\"model\": \"M-1\", \"comments\": \"Au fond\"");
+            Execute(this.path, "update rack set sizemode = 2 where id = 'rack-a'");
+            this.Save<RackItem>("outside", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 4, 0));
+            this.Save<RackItem>("same-position", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column, rackItem.Type) = ("rack-a", 2, 1, RackItemType.Hexagon));
+            Dictionary<string, object> source = this.Row("rack", "rack-a");
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "racks/rack-a/duplicate", null, HttpStatusCode.Created);
+            string identifier = Saved(changes, "rack").GetProperty("id").GetString();
+            Dictionary<string, object> copy = this.Row("rack", identifier);
+            RackItem[] rackItems = new Cellar(this.path).GetAll<RackItem>().Where(rackItem => rackItem.Rack == identifier).ToArray();
+
+            Assert.AreEqual("Mur #2", this.Load<Rack>(identifier).Name);
+            CollectionAssert.IsSubsetOf(source.Keys.Where(name => !Equals(source[name], copy[name])).ToArray(), new[] { "id", "name", "tc", "tm", "tp", "sid" });
+            Assert.AreEqual(4, changes.GetProperty("saved").GetArrayLength());
+            CollectionAssert.AreEquivalent(new[] { (2, 5), (2, 1), (0, 3) }, rackItems.Select(rackItem => (rackItem.Row, rackItem.Column)).ToArray());
+            Assert.IsTrue(rackItems.All(rackItem => rackItem.Wine == null && rackItem.Tags == null && rackItem.QrCode == null && rackItem.Type == RackItemType.Hexagon));
+            Assert.AreEqual(RackItemDisplayType.Large, rackItems.Single(rackItem => rackItem.Row == 0).Display);
+            Assert.AreEqual(RackItemContentAlignment.BottomRight, rackItems.Single(rackItem => rackItem.Row == 0).ContentAlignment);
+            Assert.AreEqual(("M-1", "Au fond", RackSizeMode.Mooz), (this.Load<Rack>(identifier).Model, this.Load<Rack>(identifier).Comments, this.Load<Rack>(identifier).SizeMode));
+            Assert.AreEqual("w1", this.Load<RackItem>("ri2").Wine);
+            Assert.AreEqual("QR", this.Load<RackItem>("ri4").QrCode);
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task DuplicatedRacksAreNumbered()
+        {
+            async Task<Rack> DuplicateAsync(string identifier)
+            {
+                JsonElement changes = await this.WriteAsync(HttpMethod.Post, $"racks/{identifier}/duplicate", null, HttpStatusCode.Created);
+
+                return this.Load<Rack>(Saved(changes, "rack").GetProperty("id").GetString());
+            }
+
+            Rack second = await DuplicateAsync("rack-a");
+            Rack third = await DuplicateAsync("rack-a");
+            Rack fourth = await DuplicateAsync(second.Identifier);
+
+            CollectionAssert.AreEqual(new[] { "Mur #2", "Mur #3", "Mur #4" }, new[] { second.Name, third.Name, fourth.Name });
+        }
+
+        [TestMethod]
+        [DataRow("Mur", "", "Mur #2")]
+        [DataRow("Mur", "Mur|Mur #2|Mur #7", "Mur #8")]
+        [DataRow("Mur #2", "Mur #2", "Mur #3")]
+        [DataRow("Mur", "Mur|mur #2", "Mur #3")]
+        [DataRow("Mur", "Mur|Mur nord #5", "Mur #2")]
+        [DataRow("Mur #9999999", "Mur #9999999", "Mur #9999999 #2")]
+        [DataRow("Mur n°3", "Mur n°3", "Mur n°3 #2")]
+        [DataRow(null, "", "#2")]
+        [DataRow("#2", "#2", "#3")]
+        public void RackCopyNameIsNumbered(string name, string existingNames, string expected)
+        {
+            Assert.AreEqual(expected, RackCopyName.Next(name, existingNames.Split('|'), 255));
+        }
+
+        [TestMethod]
+        public void LongRackCopyNameIsShortened()
+        {
+            string name = new string('a', 255);
+            string second = string.Concat(new string('a', 252), " #2");
+
+            Assert.AreEqual(second, RackCopyName.Next(name, new[] { name }, 255));
+            Assert.AreEqual(string.Concat(new string('a', 252), " #3"), RackCopyName.Next(name, new[] { name, second }, 255));
+            Assert.AreEqual(string.Concat(new string('a', 251), " #10"), RackCopyName.Next(name, new[] { name, string.Concat(new string('a', 252), " #9") }, 255));
+            Assert.AreEqual(string.Concat(new string('a', 251), " #11"), RackCopyName.Next(name, new[] { name, string.Concat(new string('a', 251), " #10") }, 255));
+            Assert.AreEqual(string.Concat(new string('a', 250), " #100"), RackCopyName.Next(name, new[] { name, string.Concat(new string('a', 251), " #99") }, 255));
+            Assert.AreEqual(string.Concat(new string('a', 251), " #2"), RackCopyName.Next(string.Concat(new string('a', 251), " bbb"), Array.Empty<string>(), 255));
+        }
+
+        [TestMethod]
+        public async Task LongRackNameWithEmojisIsDuplicated()
+        {
+            string emojis = string.Concat(Enumerable.Repeat("\U0001F377", 127));
+            this.Save<Rack>("emojis", string.Concat("a", emojis), rack => (rack.Rows, rack.Columns) = (1, 1));
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "racks/emojis/duplicate", null, HttpStatusCode.Created);
+
+            Assert.AreEqual(string.Concat("a", emojis[..250], " #2"), Saved(changes, "rack").GetProperty("name").GetString());
+        }
+
+        [TestMethod]
+        public async Task PhonesReceiveDuplicatedRacks()
+        {
+            SyncService service = new SyncService(NullLogger<ISyncService>.Instance);
+            SyncSettings settings = new SyncSettings(Path.GetDirectoryName(this.path), this.path);
+            long lastSyncTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            this.time.Advance(TimeSpan.FromMinutes(1));
+            string identifier = Saved(await this.WriteAsync(HttpMethod.Post, "racks/rack-a/duplicate", null, HttpStatusCode.Created), "rack").GetProperty("id").GetString();
+            SyncResponse response = await service.SynchronizeAsync(new SyncRequest { Device = "device", LastSyncTime = lastSyncTime, Objects = new SyncObjects() }, settings);
+
+            CollectionAssert.AreEqual(new[] { identifier }, response.Objects.Racks.Select(rack => rack.Identifier).ToArray());
+            CollectionAssert.AreEquivalent(this.RackItems(identifier).Select(rackItem => rackItem.Identifier).ToArray(), response.Objects.RackItems.Select(rackItem => rackItem.Identifier).ToArray());
+            await this.server.StopAsync();
+            Assert.AreEqual(1, this.server.Ploc.Count(NotificationPath));
+        }
+
+        [TestMethod]
+        [DataRow(60, 70, "Grand", "Grand #2")]
+        [DataRow(0, 0, null, "#2")]
+        public async Task ExistingRacksOfAnySizeAreDuplicated(int rows, int columns, string name, string expected)
+        {
+            this.Save<Rack>("existing", name, rack => (rack.Rows, rack.Columns) = (rows, columns));
+            this.Save<RackItem>("corner", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("existing", 59, 69));
+            string identifier = Saved(await this.WriteAsync(HttpMethod.Post, "racks/existing/duplicate", null, HttpStatusCode.Created), "rack").GetProperty("id").GetString();
+            Rack rack = this.Load<Rack>(identifier);
+
+            Assert.AreEqual((rows, columns, expected), (rack.Rows, rack.Columns, rack.Name));
+            Assert.AreEqual(rows == 0 ? 0 : 1, this.RackItems(identifier).Length);
+        }
+
+        [TestMethod]
+        public async Task ReducedRackLosesTheDocumentsOfItsSlots()
+        {
+            this.Save<RackItem>("last", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 3, 0));
+            this.Save<Document>("photo", "photo", document => (document.Parent, document.ParentType) = ("last", (int)PloudObjectType.RackItem));
+
+            await this.AssertUpdateFailsAsync("racks", "rack-a", "\"rows\": 2", HttpStatusCode.Conflict, "slot_occupied", null);
+            Assert.IsNotNull(this.Load<Document>("photo"));
+
+            CollectionAssert.AreEquivalent(new[] { "rackItem/last", "document/photo" }, Deleted(await this.UpdateAsync("racks", "rack-a", "\"rows\": 3")));
+            Assert.IsNull(this.Load<Document>("photo"));
+        }
+
+        [TestMethod]
+        public async Task NullResetsTheSlotDetails()
+        {
+            await this.UpdateAsync("rack-items", "ri4", "\"display\": \"large\", \"qrCode\": \"QR\"");
+            await this.UpdateAsync("rack-items", "ri4", "\"display\": null, \"qrCode\": null");
+            RackItem rackItem = this.Load<RackItem>("ri4");
+
+            Assert.AreEqual(RackItemDisplayType.Default, rackItem.Display);
+            Assert.IsTrue(string.IsNullOrEmpty(rackItem.QrCode));
+        }
+
+        [TestMethod]
+        public async Task BatchUpdatesASlotCreatedWithItsRack()
+        {
+            await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "create", type = "rack", data = new { name = "Lot", rows = 1, columns = 1, rackItems = new[] { new { id = NewIdentifier, row = 0, column = 0 } } } },
+                    new { action = "update", type = "rackItem", id = NewIdentifier, timestamp = 0, data = new { wine = "w2" } }
+                }
+            });
+
+            Assert.AreEqual("w2", this.Load<RackItem>(NewIdentifier).Wine);
+        }
+
+        [TestMethod]
+        [DataRow("racks/none/duplicate", HttpStatusCode.NotFound, "object_not_found", null)]
+        [DataRow("racks/rack-a/duplicate?name=x", HttpStatusCode.BadRequest, "unknown_parameter", "name")]
+        public async Task InvalidDuplicationsAreRejected(string query, HttpStatusCode statusCode, string error, string parameter)
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, query, null, statusCode, error, parameter);
+        }
+
+        [TestMethod]
+        public async Task PhonesReceiveDeletedRacks()
+        {
+            SyncService service = new SyncService(NullLogger<ISyncService>.Instance);
+            SyncSettings settings = new SyncSettings(Path.GetDirectoryName(this.path), this.path);
+            await this.UpdateAsync("rack-items", "ri2", "\"wine\": null");
+            await this.UpdateAsync("rack-items", "ri3", "\"wine\": null");
+            await this.DeleteAsync("racks", "rack-a");
+            DeletedObject[] deletedObjects = new Cellar(this.path).GetAll<DeletedObject>().Where(deletedObject => deletedObject.DeviceIdentifier == "ploud-v2").ToArray();
+
+            CollectionAssert.AreEquivalent(
+                new[] { ("rack-a", PloudObjectType.Rack), ("ri2", PloudObjectType.RackItem), ("ri3", PloudObjectType.RackItem), ("ri4", PloudObjectType.RackItem) },
+                deletedObjects.Select(deletedObject => (deletedObject.Identifier, deletedObject.Type)).ToArray());
+
+            RackItem rackItem = new RackItem { Identifier = "ri2", Rack = "rack-a", DeviceIdentifier = "device", Timestamp = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds() };
+            SyncObjects objects = new SyncObjects { RackItems = new PloudObjectCollection<RackItem> { rackItem } };
+            SyncResponse response = await service.SynchronizeAsync(new SyncRequest { Device = "device", LastSyncTime = 1, Objects = objects }, settings);
+
+            Assert.IsNull(this.Load<RackItem>("ri2"));
+            CollectionAssert.IsSubsetOf(new[] { "rack-a", "ri2", "ri3", "ri4" }, response.Objects.DeletedObjects.Select(deletedObject => deletedObject.Identifier).ToArray());
+        }
+
+        [TestMethod]
+        public async Task DeletedRackIdentifiersAreNotReusable()
+        {
+            string slot = $"{{ \"id\": \"{NewIdentifier}\", \"rack\": \"rack-a\", \"row\": 0, \"column\": 0 }}";
+            string rack = $"{{ \"id\": \"{NewIdentifier}\", \"name\": \"a\", \"rows\": 1, \"columns\": 1, \"populateRackItems\": true }}";
+            string nested = $"{{ \"name\": \"a\", \"rows\": 1, \"columns\": 1, \"rackItems\": [{{ \"id\": \"{NewIdentifier}\", \"row\": 0, \"column\": 0 }}] }}";
+
+            await this.WriteAsync(HttpMethod.Post, "rack-items", JsonElement.Parse(slot), HttpStatusCode.Created);
+            await this.AssertFailsAsync(HttpMethod.Post, "racks", nested, HttpStatusCode.Conflict, "identifier_used", null);
+            await this.DeleteAsync("rack-items", NewIdentifier);
+            await this.AssertFailsAsync(HttpMethod.Post, "rack-items", slot, HttpStatusCode.Conflict, "identifier_used", null);
+            await this.AssertFailsAsync(HttpMethod.Post, "racks", nested, HttpStatusCode.Conflict, "identifier_used", null);
+
+            await this.WriteAsync(HttpMethod.Post, "racks", JsonElement.Parse(rack), HttpStatusCode.Created);
+            await this.DeleteAsync("racks", NewIdentifier);
+            await this.AssertFailsAsync(HttpMethod.Post, "racks", rack, HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        public async Task EnlargedRackKeepsItsSlots()
+        {
+            JsonElement changes = await this.UpdateAsync("racks", "rack-a", "\"rows\": 5, \"intervals\": [{ \"type\": \"row\", \"value\": 4 }, { \"type\": \"row\", \"value\": 2 }]");
+
+            Assert.AreEqual(5, Saved(changes, "rack").GetProperty("rows").GetInt32());
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("4-0;2-0;", this.Load<Rack>("rack-a").Intervals);
+            Assert.AreEqual(3, this.RackItems("rack-a").Length);
+        }
+
+        [TestMethod]
+        public async Task ResizedRackIsPopulated()
+        {
+            this.Save<RackItem>("last", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 3, 0));
+            JsonElement changes = await this.UpdateAsync("racks", "rack-a", "\"rows\": 3, \"columns\": 7, \"populateRackItems\": true");
+            RackItem[] rackItems = this.RackItems("rack-a");
+
+            CollectionAssert.AreEqual(new[] { "rackItem/last" }, Deleted(changes));
+            Assert.AreEqual(21, rackItems.Length);
+            Assert.AreEqual(21, rackItems.Select(rackItem => (rackItem.Row, rackItem.Column)).Distinct().Count());
+            Assert.IsTrue(rackItems.All(rackItem => rackItem.Row < 3 && rackItem.Column < 7));
+        }
+
+        [TestMethod]
+        public async Task RemovedColumnsLoseTheirSlots()
+        {
+            await this.UpdateAsync("rack-items", "ri2", "\"moveTo\": \"ri4\"");
+            JsonElement changes = await this.UpdateAsync("racks", "rack-a", "\"columns\": 4");
+
+            CollectionAssert.AreEqual(new[] { "rackItem/ri2" }, Deleted(changes));
+            Assert.AreEqual("w1", this.Load<RackItem>("ri4").Wine);
+            Assert.AreEqual(4, this.Load<Rack>("rack-a").Columns);
+        }
+
+        [TestMethod]
+        public async Task LargeExistingRackStaysEditable()
+        {
+            this.Save<Rack>("large", "Grand", rack => (rack.Rows, rack.Columns) = (60, 70));
+            await this.UpdateAsync("racks", "large", "\"name\": \"Immense\", \"rows\": 60, \"columns\": 70");
+            Assert.AreEqual("Immense", this.Load<Rack>("large").Name);
+
+            await this.AssertUpdateFailsAsync("racks", "large", "\"rows\": 61", HttpStatusCode.BadRequest, "invalid_parameter", "rows");
+            await this.AssertUpdateFailsAsync("racks", "large", "\"columns\": 71", HttpStatusCode.BadRequest, "invalid_parameter", "columns");
+        }
+
+        [TestMethod]
+        public async Task PopulateIgnoresInconsistentSlots()
+        {
+            this.Save<RackItem>("double", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 0, 3));
+            this.Save<RackItem>("outside", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 9, 9));
+            await this.UpdateAsync("racks", "rack-a", "\"populateRackItems\": true");
+            RackItem[] rackItems = this.RackItems("rack-a");
+
+            Assert.IsNotNull(this.Load<RackItem>("outside"));
+            Assert.AreEqual(26, rackItems.Length);
+            Assert.AreEqual(25, rackItems.Select(rackItem => (rackItem.Row, rackItem.Column)).Distinct().Count());
+        }
+
+        [TestMethod]
+        public async Task SlotOfALostWineIsOccupied()
+        {
+            this.Save<RackItem>("orphan", null, rackItem => (rackItem.Rack, rackItem.Wine) = ("rack-a", "gone"));
+            await this.AssertFailsAsync(HttpMethod.Delete, $"rack-items/orphan?timestamp={await this.GetTimestampAsync("rack-items/orphan")}", null, HttpStatusCode.Conflict, "slot_occupied", null);
+
+            await this.UpdateAsync("rack-items", "orphan", "\"wine\": null");
+            await this.DeleteAsync("rack-items", "orphan");
+            Assert.IsNull(this.Load<RackItem>("orphan"));
+        }
+
+        [TestMethod]
+        public async Task DeletedRackTakesItsDocumentsAway()
+        {
+            foreach ((string identifier, string parent, PloudObjectType type) in new[] { ("d1", "ri4", PloudObjectType.RackItem), ("d2", "ri1", PloudObjectType.RackItem), ("d3", "rack-b", PloudObjectType.Rack), ("d4", "rack-a", PloudObjectType.Rack) })
+            {
+                this.Save<Document>(identifier, identifier, document => (document.Parent, document.ParentType) = (parent, (int)type));
+            }
+
+            CollectionAssert.AreEquivalent(new[] { "document/d1", "rackItem/ri4" }, Deleted(await this.DeleteAsync("rack-items", "ri4")));
+            await this.UpdateAsync("rack-items", "ri1", "\"wine\": null");
+            CollectionAssert.AreEquivalent(new[] { "document/d2", "document/d3", "rackItem/ri1", "rack/rack-b" }, Deleted(await this.DeleteAsync("racks", "rack-b")));
+            Assert.IsNull(this.Load<Document>("d3"));
+            Assert.IsNotNull(this.Load<Document>("d4"));
+        }
+
+        [TestMethod]
+        [DataRow("order")]
+        [DataRow("moveTo")]
+        public async Task CreatedSlotOnlyAcceptsItsOwnFields(string field)
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, "rack-items", $"{{ \"rack\": \"rack-a\", \"row\": 0, \"column\": 0, \"wine\": \"w1\", \"{field}\": {{}} }}", HttpStatusCode.BadRequest, "unknown_parameter", field);
+        }
+
+        [TestMethod]
+        public async Task BatchChangesARackAndItsSlots()
+        {
+            this.Save<RackItem>("last", null, rackItem => (rackItem.Rack, rackItem.Row, rackItem.Column) = ("rack-a", 3, 0));
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "update", type = "rack", id = "rack-a", timestamp = await this.GetTimestampAsync("racks/rack-a"), data = new { rows = 3 } },
+                    new { action = "create", type = "rackItem", id = NewIdentifier, data = new { rack = "rack-a", row = 1, column = 1 } },
+                    new { action = "update", type = "rackItem", id = "ri2", timestamp = await this.GetTimestampAsync("rack-items/ri2"), data = new { tags = "garde" } },
+                    new { action = "delete", type = "rackItem", id = "ri4", timestamp = await this.GetTimestampAsync("rack-items/ri4") }
+                }
+            });
+
+            CollectionAssert.AreEquivalent(new[] { "rackItem/last", "rackItem/ri4" }, Deleted(changes));
+            CollectionAssert.AreEquivalent(new[] { "ri2", "ri3", NewIdentifier }, this.RackItems("rack-a").Select(rackItem => rackItem.Identifier).ToArray());
+            Assert.AreEqual(3, this.Load<Rack>("rack-a").Rows);
+            Assert.AreEqual("garde", this.Load<RackItem>("ri2").Tags);
+        }
+
+        [TestMethod]
+        public async Task BatchCompletesTheRackItJustCreated()
+        {
+            object[] Operations(int column) => new object[]
+            {
+                new { action = "create", type = "rack", id = NewIdentifier, data = new { name = "Lot", rows = 1, columns = 2, rackItems = new[] { new { row = 0, column = 0 } } } },
+                new { action = "create", type = "rackItem", data = new { rack = NewIdentifier, row = 0, column } }
+            };
+
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", JsonSerializer.Serialize(new { operations = Operations(0) }), HttpStatusCode.BadRequest, "invalid_parameter", "data.column");
+            Assert.AreEqual(1, response.GetProperty("operation").GetInt32());
+
+            await this.WriteAsync(HttpMethod.Post, "batch", new { operations = Operations(1) });
+            CollectionAssert.AreEquivalent(new[] { (0, 0), (0, 1) }, this.RackItems(NewIdentifier).Select(rackItem => (rackItem.Row, rackItem.Column)).ToArray());
+        }
+
+        [TestMethod]
+        public async Task OccupiedRackCancelsTheBatch()
+        {
+            string body = JsonSerializer.Serialize(new
+            {
+                operations = new object[]
+                {
+                    new { action = "delete", type = "rackItem", id = "ri4", timestamp = await this.GetTimestampAsync("rack-items/ri4") },
+                    new { action = "delete", type = "rack", id = "rack-a", timestamp = await this.GetTimestampAsync("racks/rack-a") }
+                }
+            });
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", body, HttpStatusCode.Conflict, "slot_occupied", null);
+
+            Assert.AreEqual(1, response.GetProperty("operation").GetInt32());
+            Assert.IsNotNull(this.Load<RackItem>("ri4"));
+        }
+
+        [TestMethod]
+        [DataRow("{ \"action\": \"create\", \"type\": \"rack\", \"data\": { \"name\": \"a\", \"rows\": 1, \"columns\": 1, \"rackItems\": [{ \"row\": 0, \"column\": 0 }] } }", "data.rackItems")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"rackItem\", \"data\": { \"rack\": \"rack-a\", \"row\": 0, \"column\": 0 } }", "data.rack")]
+        [DataRow("{ \"action\": \"update\", \"type\": \"rack\", \"id\": \"rack-a\", \"timestamp\": {0}, \"data\": { \"populateRackItems\": true } }", "data.populateRackItems")]
+        public async Task EveryCreatedSlotCountsInTheBatch(string operation, string parameter)
+        {
+            string full = $"{{ \"action\": \"create\", \"type\": \"rack\", \"data\": {{ \"name\": \"a\", \"rows\": {RackEditor.MaxRows}, \"columns\": {RackEditor.MaxColumns}, \"populateRackItems\": true }} }}";
+            string last = operation.Replace("{0}", (await this.GetTimestampAsync("racks/rack-a")).ToString());
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", $"{{ \"operations\": [{string.Join(", ", Enumerable.Repeat(full, 4))}, {last}] }}", HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+
+            Assert.AreEqual(4, response.GetProperty("operation").GetInt32());
+        }
+
+        private static string[] Deleted(JsonElement changes)
+        {
+            return changes.GetProperty("deleted").EnumerateArray().Select(item => string.Concat(item.GetProperty("type").GetString(), "/", item.GetProperty("id").GetString())).ToArray();
+        }
+
+        private RackItem[] RackItems(string rack)
+        {
+            return new Cellar(this.path).GetAll<RackItem>().Where(rackItem => rackItem.Rack == rack).ToArray();
         }
 
         [TestMethod]
@@ -1345,7 +2001,7 @@ namespace Ploc.Ploud.UnitTests.V2
             connection.Open();
             StringBuilder dump = new StringBuilder();
 
-            foreach (string table in new[] { "wine", "io", "rackitem", "ploud" })
+            foreach (string table in new[] { "wine", "io", "rack", "rackitem", "ploud" })
             {
                 using SQLiteCommand command = connection.CreateCommand();
                 command.CommandText = $"select * from {table} order by id";

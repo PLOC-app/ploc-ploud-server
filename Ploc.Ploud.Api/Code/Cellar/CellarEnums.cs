@@ -95,8 +95,8 @@ namespace Ploc.Ploud.Api
 
         private static readonly IReadOnlyDictionary<RackLegendType, string> RackLegends = new Dictionary<RackLegendType, string>
         {
-            [default] = "none",
             [RackLegendType.None] = "none",
+            [default] = "none",
             [RackLegendType.BothLetter] = "bothLetter",
             [RackLegendType.BothNumeric] = "bothNumeric",
             [RackLegendType.LetterOnXNumericOnY] = "xLetterYNumber",
@@ -163,6 +163,36 @@ namespace Ploc.Ploud.Api
         public static Meals? ParseMeal(string name)
         {
             return Find(MealNames, name);
+        }
+
+        public static RackItemType? ParseRackItemShape(string name)
+        {
+            return Find(RackItemShapes, name);
+        }
+
+        public static RackItemDisplayType? ParseRackItemDisplay(string name)
+        {
+            return Find(RackItemDisplays, name);
+        }
+
+        public static RackItemContentAlignment? ParseRackItemAlignment(string name)
+        {
+            return Find(RackItemAlignments, name);
+        }
+
+        public static RackLegendType? ParseRackLegend(string name)
+        {
+            return Find(RackLegends, name);
+        }
+
+        public static RackNamingType? ParseRackNaming(string name)
+        {
+            return Find(RackNamings, name);
+        }
+
+        public static RackIntervalType? ParseRackInterval(string name)
+        {
+            return Find(RackIntervalTypes, name);
         }
 
         public static bool IsMood(string name)

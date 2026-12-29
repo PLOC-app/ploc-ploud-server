@@ -40,6 +40,23 @@ namespace Ploc.Ploud.Api
             return this.TryTake(name, out JsonElement value) ? this.ParseObject(name, value) : null;
         }
 
+        public IReadOnlyList<CellarFields> TakeObjects(string name)
+        {
+            if (!this.TryTake(name, out JsonElement value))
+            {
+                return null;
+            }
+
+            if (value.ValueKind == JsonValueKind.Null)
+            {
+                return Array.Empty<CellarFields>();
+            }
+
+            return value.ValueKind == JsonValueKind.Array
+                ? value.EnumerateArray().Select((item, index) => this.ParseObject($"{name}[{index}]", item)).ToList()
+                : throw this.Invalid(name);
+        }
+
         public string TakeText(string name)
         {
             return this.TryTake(name, out JsonElement value) ? this.ReadText(name, value) : null;
@@ -98,6 +115,16 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public void RequiredInteger(string name, int minValue, int maxValue, Action<int> set)
+        {
+            if (!this.values.TryGetValue(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
+            {
+                throw this.Invalid(name);
+            }
+
+            this.Integer(name, minValue, maxValue, set);
+        }
+
         public void Number(string name, double minValue, double maxValue, Action<double> set)
         {
             if (!this.TryTake(name, out JsonElement value))
@@ -153,11 +180,11 @@ namespace Ploc.Ploud.Api
             set(utcDate > DateTime.UnixEpoch ? utcDate : throw this.Invalid(name));
         }
 
-        public void Choice<T>(string name, Func<string, T?> parse, Action<T> set) where T : struct
+        public void Choice<T>(string name, Func<string, T?> parse, Action<T> set, T defaultValue = default) where T : struct
         {
             if (this.TryTake(name, out JsonElement value))
             {
-                set(value.ValueKind == JsonValueKind.Null ? default : parse(this.ReadText(name, value)) ?? throw this.Invalid(name));
+                set(value.ValueKind == JsonValueKind.Null ? defaultValue : parse(this.ReadText(name, value)) ?? throw this.Invalid(name));
             }
         }
 

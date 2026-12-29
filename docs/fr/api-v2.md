@@ -857,13 +857,14 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`) et le contenu des emplacements (`rack-items`) peuvent être modifiés.
+Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`), les casiers (`racks`) et leurs emplacements (`rack-items`) peuvent être modifiés.
 
 | Route | Rôle |
 |---|---|
 | `POST /v2/cellar/{type}` | Crée un objet |
 | `PATCH /v2/cellar/{type}/{id}` | Modifie les champs envoyés |
 | `DELETE /v2/cellar/{type}/{id}` | Supprime un objet |
+| `POST /v2/cellar/racks/{id}/duplicate` | Duplique un casier, sans ses vins |
 | `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
 | `POST /v2/cellar/optimize` | [Réduit le fichier](#optimiser-le-fichier) de la cave |
 
@@ -889,7 +890,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `timestamp` est obligatoire : renvoyez celui que vous avez lu. Si l'objet a changé depuis, l'API répond `object_changed` et ne modifie rien. Relisez alors l'objet avant de recommencer.
-- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date` et `wine`. C'est aussi vrai pour `from` et `to` dans `drinkPeriod`, `apogee` et `service`. `location` demande toujours `latitude` et `longitude`.
+- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date`, `rows`, `columns` et le `wine` d'une entrée ou d'une sortie. Pour `gridLabel`, `gridDirection`, `display` et `contentAlignment`, `null` remet la valeur par défaut. C'est aussi vrai pour `from` et `to` dans `drinkPeriod`, `apogee` et `service`. `location` demande toujours `latitude` et `longitude`.
 
 ### Supprimer
 
@@ -921,7 +922,8 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 |---|---|
 | `wines` | `name` (obligatoire), `cuvee`, `vintage`, `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `grapes`, `inventoryMode`, `isFavorite`, `note`, `estimatePrice`, `degree`, `drinkPeriod`, `apogee`, `service`, `meals`, `comments`, `tags`, `reference`, `language`, `location` |
 | `orders` | `wine` (obligatoire, non modifiable ensuite), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
-| `rack-items` | `wine`, `moveTo`, `order` : voir [Ranger et consommer](#ranger-et-consommer) |
+| `racks` | `name`, `rows`, `columns` (obligatoires), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (à la création seulement) : voir [Créer un casier](#créer-un-casier) |
+| `rack-items` | `rack`, `row`, `column` (obligatoires, à la création seulement), `shape` (à la création seulement), `display`, `contentAlignment`, `tags`, `qrCode`, `wine` ; `moveTo` et `order` en modification : voir [Ranger et consommer](#ranger-et-consommer) |
 
 - **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes` ; 10 pour `language`.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
@@ -929,9 +931,74 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 - **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée ou une sortie est datée du moment de sa création.
 - **Devise :** code ISO à 3 lettres majuscules.
 
+### Créer un casier
+
+Un casier se crée avec ses emplacements, de l'une de ces deux façons :
+
+- `"populateRackItems": true` : le serveur crée un emplacement vide pour chaque case.
+- `rackItems` : vous envoyez la liste des emplacements.
+
+Il faut choisir l'une des deux, sinon l'API répond `invalid_parameter`.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "name": "Mur", "rows": 6, "columns": 8, "populateRackItems": true }' \
+  "$PLOUD/v2/cellar/racks"
+```
+
+Avec vos propres emplacements :
+
+```json
+{
+  "name": "Étagère",
+  "rows": 2,
+  "columns": 2,
+  "rackItems": [
+    { "row": 0, "column": 0, "wine": "w1" },
+    { "row": 0, "column": 1 }
+  ]
+}
+```
+
+- `rows` et `columns` vont de 1 à 50. Un casier existant plus grand garde sa taille, mais une dimension supérieure à 50 ne peut plus être augmentée.
+- Chaque emplacement demande `row` et `column`, à partir de 0. Il accepte aussi `id`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode` et `wine`. Deux emplacements ne peuvent pas avoir la même position.
+- Pour l'instant, `shape` n'accepte que `round`. Les autres formes sont refusées à la création.
+- `rackItems` peut ne pas couvrir toutes les cases, et les emplacements manquants peuvent être ajoutés plus tard.
+- `wine` range une bouteille sans créer d'entrée. Le stock du vin n'augmente que s'il est inférieur au nombre de bouteilles rangées.
+- Valeurs par défaut : `gridLabel` vaut `bothNumeric`, `gridDirection` `default`, `shape` `round`, `display` `default` et `contentAlignment` `middleCenter`.
+- `x` et `y` de `gridCustomNaming` vont de 0 à 200.
+- `intervals` accepte plusieurs espacements du même type, mais un seul par ligne ou par colonne. `value` doit se trouver dans la grille.
+- La réponse contient le casier et tous ses emplacements, avec leurs identifiants.
+
+### Modifier ou supprimer un casier
+
+`PATCH /v2/cellar/racks/{id}` modifie les champs envoyés. `rackItems` n'y est pas accepté : chaque emplacement se modifie avec sa propre route.
+
+- **Agrandir :** augmentez `rows` ou `columns`. Avec `"populateRackItems": true`, le serveur crée un emplacement vide pour chaque case qui n'en a pas. Sans lui, les nouvelles cases restent sans emplacement.
+- **Réduire :** les emplacements hors de la nouvelle grille sont supprimés, ainsi que leurs `intervals` si vous ne les envoyez pas. Les lignes et les colonnes sont retirées à la fin.
+- **Supprimer :** `DELETE /v2/cellar/racks/{id}` supprime aussi tous les emplacements du casier.
+
+Les documents liés à un casier ou à un emplacement supprimé sont supprimés avec lui.
+
+Pour ajouter un seul emplacement, utilisez `POST /v2/cellar/rack-items` avec `rack`, `row` et `column`. `DELETE /v2/cellar/rack-items/{id}` en supprime un.
+
+Un emplacement qui contient une bouteille n'est jamais supprimé : l'API répond `slot_occupied` et ne change rien, même si un seul emplacement du casier est occupé. Déplacez, retirez ou consommez d'abord les bouteilles. Dans un [lot](#écrire-en-lot), vous pouvez vider les emplacements puis supprimer ou réduire le casier.
+
+### Dupliquer un casier
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/racks/r1/duplicate"
+```
+
+La requête n'a pas de corps : s'il y en a un, il est ignoré. La copie reprend la grille, les étiquettes, les `intervals`, `model`, `comments` et l'aspect des emplacements. Les vins, les `tags` et les `qrCode` ne sont pas copiés.
+
+La copie porte le nom du casier suivi d'un numéro, à partir de 2 : `Mur` donne `Mur #2`, puis `Mur #3`. Dupliquer `Mur #2` donne aussi le numéro suivant, et non `Mur #2 #2`. Un nom trop long est raccourci pour ne pas dépasser 255 caractères.
+
+La réponse a le code 201 et contient le nouveau casier et ses emplacements. Chaque appel crée une copie : en cas de doute après une erreur réseau, relisez la liste des casiers avant de réessayer. La duplication n'est pas disponible dans un lot.
+
 ### Ranger et consommer
 
-Les emplacements se modifient avec `PATCH /v2/cellar/rack-items/{id}`. Ils ne peuvent être ni créés ni supprimés : une case absente de `rack-items` ne peut pas recevoir de bouteille.
+Les emplacements se modifient avec `PATCH /v2/cellar/rack-items/{id}`. Une case absente de `rack-items` ne peut pas recevoir de bouteille : créez d'abord son emplacement.
 
 | Action | Champs |
 |---|---|
@@ -970,11 +1037,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order` ou `rackItem`. Un `rackItem` accepte seulement `update`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack` ou `rackItem`.
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
+- Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
 - Un emplacement d'arrivée (`moveTo`) ne compte pas comme une opération sur cet emplacement. Pour le modifier ensuite dans le même lot, envoyez le `timestamp` lu avant le lot.
-- Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`.
+- Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`. Pour modifier un emplacement créé avec son casier dans le même lot, envoyez `"timestamp": 0`.
 - À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
 
 ```json
@@ -1090,11 +1158,11 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
 | 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
-| 405 | `type_not_writable` | Type en lecture seule, ou opération non acceptée par ce type |
+| 405 | `type_not_writable` | Type en lecture seule |
 | 405 | | Méthode non acceptée |
 | 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
 | 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
-| 409 | `slot_occupied` | L'emplacement contient déjà une bouteille |
+| 409 | `slot_occupied` | L'emplacement contient une bouteille : il ne peut ni en recevoir une autre, ni être supprimé |
 | 413 | `body_too_large` | Corps de plus de 1 Mo |
 | 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
 | 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |

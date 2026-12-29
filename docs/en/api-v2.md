@@ -857,13 +857,14 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`) and the content of slots (`rack-items`) can be changed.
+You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`), racks (`racks`) and their slots (`rack-items`) can be changed.
 
 | Route | Purpose |
 |---|---|
 | `POST /v2/cellar/{type}` | Creates an object |
 | `PATCH /v2/cellar/{type}/{id}` | Changes the fields you send |
 | `DELETE /v2/cellar/{type}/{id}` | Deletes an object |
+| `POST /v2/cellar/racks/{id}/duplicate` | Duplicates a rack, without its wines |
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
 | `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
@@ -889,7 +890,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `timestamp` is required: send back the one you read. If the object has changed since, the API answers `object_changed` and changes nothing. Read the object again before retrying.
-- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date` and `wine`. This also applies to `from` and `to` in `drinkPeriod`, `apogee` and `service`. `location` always needs both `latitude` and `longitude`.
+- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date`, `rows`, `columns` and the `wine` of an order. For `gridLabel`, `gridDirection`, `display` and `contentAlignment`, `null` restores the default value. This also applies to `from` and `to` in `drinkPeriod`, `apogee` and `service`. `location` always needs both `latitude` and `longitude`.
 
 ### Delete
 
@@ -921,7 +922,8 @@ Fields have the same names as when reading. A link to another object is written 
 |---|---|
 | `wines` | `name` (required), `cuvee`, `vintage`, `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `grapes`, `inventoryMode`, `isFavorite`, `note`, `estimatePrice`, `degree`, `drinkPeriod`, `apogee`, `service`, `meals`, `comments`, `tags`, `reference`, `language`, `location` |
 | `orders` | `wine` (required, cannot be changed afterwards), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
-| `rack-items` | `wine`, `moveTo`, `order`: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
+| `racks` | `name`, `rows`, `columns` (required), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (on creation only): see [Creating a rack](#creating-a-rack) |
+| `rack-items` | `rack`, `row`, `column` (required, on creation only), `shape` (on creation only), `display`, `contentAlignment`, `tags`, `qrCode`, `wine`; `moveTo` and `order` on update: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
 
 - **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`; 10 for `language`.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
@@ -929,9 +931,74 @@ Fields have the same names as when reading. A link to another object is written 
 - **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order is dated when it is created.
 - **Currency:** 3-letter ISO code, in capitals.
 
+### Creating a rack
+
+A rack is created with its slots, in one of two ways:
+
+- `"populateRackItems": true`: the server creates an empty slot for each position.
+- `rackItems`: you send the list of slots.
+
+You must choose one of the two, otherwise the API answers `invalid_parameter`.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "name": "Wall", "rows": 6, "columns": 8, "populateRackItems": true }' \
+  "$PLOUD/v2/cellar/racks"
+```
+
+With your own slots:
+
+```json
+{
+  "name": "Shelf",
+  "rows": 2,
+  "columns": 2,
+  "rackItems": [
+    { "row": 0, "column": 0, "wine": "w1" },
+    { "row": 0, "column": 1 }
+  ]
+}
+```
+
+- `rows` and `columns` go from 1 to 50. A larger existing rack keeps its size, but a dimension above 50 can no longer be increased.
+- Each slot needs `row` and `column`, starting at 0. It also accepts `id`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode` and `wine`. Two slots cannot have the same position.
+- For now, `shape` only accepts `round`. Other shapes are refused on creation.
+- `rackItems` does not have to cover every position, and the missing slots can be added later.
+- `wine` places a bottle without creating an order. The stock of the wine only goes up if it is lower than the number of bottles placed in racks.
+- Default values: `gridLabel` is `bothNumeric`, `gridDirection` is `default`, `shape` is `round`, `display` is `default` and `contentAlignment` is `middleCenter`.
+- `x` and `y` in `gridCustomNaming` go from 0 to 200.
+- `intervals` accepts several gaps of the same type, but only one per row or column. `value` must be within the grid.
+- The response holds the rack and all its slots, with their identifiers.
+
+### Changing or deleting a rack
+
+`PATCH /v2/cellar/racks/{id}` changes the fields you send. `rackItems` is not accepted here: each slot is changed with its own route.
+
+- **Enlarge:** increase `rows` or `columns`. With `"populateRackItems": true`, the server creates an empty slot for each position without one. Otherwise, the new positions have no slot.
+- **Reduce:** slots outside the new grid are deleted, and so are their `intervals` if you do not send any. Rows and columns are removed from the end.
+- **Delete:** `DELETE /v2/cellar/racks/{id}` also deletes all the slots of the rack.
+
+Documents linked to a deleted rack or slot are deleted with it.
+
+To add a single slot, use `POST /v2/cellar/rack-items` with `rack`, `row` and `column`. `DELETE /v2/cellar/rack-items/{id}` deletes one.
+
+A slot that holds a bottle is never deleted: the API answers `slot_occupied` and changes nothing, even if only one slot of the rack is occupied. Move, take out or drink the bottles first. In a [batch](#batches), you can empty the slots, then delete or reduce the rack.
+
+### Duplicating a rack
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/racks/r1/duplicate"
+```
+
+The request has no body: if you send one, it is ignored. The copy keeps the grid, the labels, the `intervals`, `model`, `comments` and the look of the slots. Wines, `tags` and `qrCode` are not copied.
+
+The copy is named after the rack, followed by a number starting at 2: `Wall` gives `Wall #2`, then `Wall #3`. Duplicating `Wall #2` also gives the next number, not `Wall #2 #2`. A name that is too long is shortened to at most 255 characters.
+
+The response has code 201 and holds the new rack and its slots. Each call creates a copy: if in doubt after a network error, read the list of racks before retrying. Duplication is not available in a batch.
+
 ### Placing and drinking bottles
 
-Slots are changed with `PATCH /v2/cellar/rack-items/{id}`. They can be neither created nor deleted: a position missing from `rack-items` cannot hold a bottle.
+Slots are changed with `PATCH /v2/cellar/rack-items/{id}`. A position missing from `rack-items` cannot hold a bottle: create its slot first.
 
 | Action | Fields |
 |---|---|
@@ -970,11 +1037,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order` or `rackItem`. A `rackItem` only accepts `update`.
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack` or `rackItem`.
 - For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
+- A batch can create at most 10,000 slots, across all its racks.
 - A destination slot (`moveTo`) does not count as an operation on that slot. To change it later in the same batch, send the `timestamp` read before the batch.
-- An operation can use an object created earlier in the batch, if you chose its `id`.
+- An operation can use an object created earlier in the batch, if you chose its `id`. To change a slot created with its rack in the same batch, send `"timestamp": 0`.
 - At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:
 
 ```json
@@ -1090,11 +1158,11 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
-| 405 | `type_not_writable` | Read-only type, or operation not accepted by this type |
+| 405 | `type_not_writable` | Read-only type |
 | 405 | | Method not accepted |
 | 409 | `object_changed` | Object changed since you read it: read it again |
 | 409 | `identifier_used` | Identifier already used, including by a deleted object |
-| 409 | `slot_occupied` | The slot already holds a bottle |
+| 409 | `slot_occupied` | The slot holds a bottle: it can neither receive another one nor be deleted |
 | 413 | `body_too_large` | Body larger than 1 MB |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
 | 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |

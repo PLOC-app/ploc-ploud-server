@@ -8,6 +8,8 @@ namespace Ploc.Ploud.Api
     {
         Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body);
 
+        Task<CellarChangesModel> DuplicateRackAsync(SyncSettings cellar, string identifier);
+
         Task<CellarChangesModel> UpdateAsync(SyncSettings cellar, string type, string identifier, JsonElement body);
 
         Task<CellarChangesModel> DeleteAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query);

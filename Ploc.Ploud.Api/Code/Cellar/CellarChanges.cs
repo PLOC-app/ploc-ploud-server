@@ -10,6 +10,8 @@ namespace Ploc.Ploud.Api
     {
         public const string DeviceIdentifier = "ploud-v2";
 
+        private const int MaxCreatedRackItems = 10000;
+
         private static readonly IReadOnlyDictionary<Type, PloudObjectType> ObjectTypes = Enum.GetValues<PloudObjectType>()
             .Where(type => type != PloudObjectType.Unknown)
             .ToDictionary(type => type.GetAttribute<MappingToAttribute>().Type);
@@ -20,6 +22,7 @@ namespace Ploc.Ploud.Api
         private readonly List<(Type Type, string Identifier)> deleted = new List<(Type, string)>();
         private readonly HashSet<string> winesToCount = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> placedWines = new HashSet<string>(StringComparer.Ordinal);
+        private int createdRackItems;
 
         public CellarChanges(ICellarWriter writer, DateTimeOffset now)
         {
@@ -86,6 +89,13 @@ namespace Ploc.Ploud.Api
                 DeviceIdentifier = DeviceIdentifier,
                 Timestamp = this.GetNextTimestamp(ploudObject)
             });
+        }
+
+        public bool TryReserveRackItems(int count)
+        {
+            this.createdRackItems += count;
+
+            return this.createdRackItems <= MaxCreatedRackItems;
         }
 
         public void CountBottles(string wine)

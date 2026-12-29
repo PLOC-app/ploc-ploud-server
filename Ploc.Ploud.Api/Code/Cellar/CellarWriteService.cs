@@ -20,6 +20,7 @@ namespace Ploc.Ploud.Api
         {
             new WineEditor(),
             new OrderEditor(),
+            new RackEditor(),
             new RackItemEditor()
         }.ToDictionary(editor => editor.ObjectType);
 
@@ -37,6 +38,11 @@ namespace Ploc.Ploud.Api
             string identifier = fields.TakeText(CellarWriteOperation.IdentifierField);
 
             return this.WriteAsync(cellar, new CellarWriteOperation(CellarWriteAction.Create, resource, identifier, null, fields));
+        }
+
+        public Task<CellarChangesModel> DuplicateRackAsync(SyncSettings cellar, string identifier)
+        {
+            return this.WriteAsync(cellar, changes => RackEditor.DuplicateAsync(changes, identifier));
         }
 
         public Task<CellarChangesModel> UpdateAsync(SyncSettings cellar, string type, string identifier, JsonElement body)
@@ -151,14 +157,8 @@ namespace Ploc.Ploud.Api
 
         private static ICellarEditor GetEditor(CellarWriteOperation operation)
         {
-            ICellarEditor editor = Editors.GetValueOrDefault(operation.Resource.ObjectType);
-
-            if (editor == null || (editor.IsUpdateOnly && operation.Action != CellarWriteAction.Update))
-            {
-                throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
-            }
-
-            return editor;
+            return Editors.GetValueOrDefault(operation.Resource.ObjectType)
+                ?? throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
         }
 
         private static long? ParseTimestamp(IQueryCollection query)
