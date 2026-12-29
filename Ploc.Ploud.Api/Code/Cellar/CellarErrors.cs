@@ -25,5 +25,7 @@ namespace Ploc.Ploud.Api
         public const string IdentifierUsed = "identifier_used";
 
         public const string ObjectChanged = "object_changed";
+
+        public const string SlotOccupied = "slot_occupied";
     }
 }

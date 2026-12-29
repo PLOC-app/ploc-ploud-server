@@ -787,7 +787,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. For now, only wines (`wines`) and bottles added and removed (`orders`) can be changed.
+You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`) and the content of slots (`rack-items`) can be changed.
 
 | Route | Purpose |
 |---|---|
@@ -850,12 +850,39 @@ Fields have the same names as when reading. A link to another object is written 
 |---|---|
 | `wines` | `name` (required), `cuvee`, `vintage`, `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `grapes`, `inventoryMode`, `isFavorite`, `note`, `estimatePrice`, `degree`, `drinkPeriod`, `apogee`, `service`, `meals`, `comments`, `tags`, `reference`, `language`, `location` |
 | `orders` | `wine` (required, cannot be changed afterwards), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
+| `rack-items` | `wine`, `moveTo`, `order`: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
 
 - **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`; 10 for `language`.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
 - **Stock:** `bottles` cannot be written. To add or remove bottles, create an order with `purchases` or `consumptions`. The server works out the stock again: purchases minus consumptions, but never less than the number of bottles placed in racks.
 - **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order is dated when it is created.
 - **Currency:** 3-letter ISO code, in capitals.
+
+### Placing and drinking bottles
+
+Slots are changed with `PATCH /v2/cellar/rack-items/{id}`. They can be neither created nor deleted: a position missing from `rack-items` cannot hold a bottle.
+
+| Action | Fields |
+|---|---|
+| Place a bottle | `"wine": "w1"` |
+| Place a bottle and create the purchase | `"wine": "w1", "order": { "purchases": 6, "unitPrice": 14.5 }` |
+| Move the bottle to another slot | `"moveTo": "ri2"` |
+| Take the bottle out without drinking it | `"wine": null` |
+| Drink the bottle and create the consumption | `"wine": null, "order": { "occasion": "enjoy" }` |
+
+For example, to drink a bottle:
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "timestamp": 1717264800000, "wine": null, "order": { "occasion": "enjoy" } }' \
+  "$PLOUD/v2/cellar/rack-items/ri1"
+```
+
+- `order` is optional. It accepts the fields of an order, except `wine`, which is the one of the slot. `purchases` (placing) or `consumptions` (taking out) is 1 by default: `"order": {}` is enough.
+- `order` requires placing or taking out a bottle in the same request. If `wine` is missing or does not change, the API answers `invalid_parameter`.
+- With `order`, the stock of the wine is worked out again. Without `order`, it does not change, unless it falls below the number of bottles placed in racks: it then takes that value. A bottle taken out without `order` and without a recorded purchase therefore leaves the stock the next time it is worked out.
+- The destination slot must be empty, otherwise the API answers `slot_occupied`. It must also be within the bounds of an existing rack.
+- `moveTo` is used alone, without `wine` or `order`. The `timestamp` is the one of the starting slot.
 
 ### Batches
 
@@ -865,15 +892,17 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
     "operations": [
       { "action": "update", "type": "wine", "id": "w1", "timestamp": 1717264800000, "data": { "note": 92 } },
       { "action": "create", "type": "order", "data": { "wine": "w1", "consumptions": 1, "occasion": "enjoy" } },
+      { "action": "update", "type": "rackItem", "id": "ri1", "timestamp": 1717264800000, "data": { "moveTo": "ri2" } },
       { "action": "delete", "type": "order", "id": "o1", "timestamp": 1714566600000 }
     ]
   }' \
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine` or `order`.
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order` or `rackItem`. A `rackItem` only accepts `update`.
 - For a creation, `id` goes next to `action`, not inside `data`.
-- A batch holds 1 to 200 operations, applied in order. The same object can only appear once.
+- A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
+- A destination slot (`moveTo`) does not count as an operation on that slot. To change it later in the same batch, send the `timestamp` read before the batch.
 - An operation can use an object created earlier in the batch, if you chose its `id`.
 - At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:
 
@@ -957,10 +986,11 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
-| 405 | `type_not_writable` | Read-only type |
+| 405 | `type_not_writable` | Read-only type, or operation not accepted by this type |
 | 405 | | Method not accepted |
 | 409 | `object_changed` | Object changed since you read it: read it again |
 | 409 | `identifier_used` | Identifier already used, including by a deleted object |
+| 409 | `slot_occupied` | The slot already holds a bottle |
 | 413 | `body_too_large` | Body larger than 1 MB |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |

@@ -787,7 +787,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Pour l'instant, seuls les vins (`wines`) et les entrées et sorties de bouteilles (`orders`) peuvent être modifiés.
+Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`) et le contenu des emplacements (`rack-items`) peuvent être modifiés.
 
 | Route | Rôle |
 |---|---|
@@ -850,12 +850,39 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 |---|---|
 | `wines` | `name` (obligatoire), `cuvee`, `vintage`, `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `grapes`, `inventoryMode`, `isFavorite`, `note`, `estimatePrice`, `degree`, `drinkPeriod`, `apogee`, `service`, `meals`, `comments`, `tags`, `reference`, `language`, `location` |
 | `orders` | `wine` (obligatoire, non modifiable ensuite), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
+| `rack-items` | `wine`, `moveTo`, `order` : voir [Ranger et consommer](#ranger-et-consommer) |
 
 - **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes` ; 10 pour `language`.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
 - **Stock :** `bottles` ne s'écrit pas. Pour ajouter ou retirer des bouteilles, créez une entrée (`purchases`) ou une sortie (`consumptions`). Le serveur recalcule le stock : entrées moins sorties, sans descendre sous le nombre de bouteilles rangées dans les casiers.
 - **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée ou une sortie est datée du moment de sa création.
 - **Devise :** code ISO à 3 lettres majuscules.
+
+### Ranger et consommer
+
+Les emplacements se modifient avec `PATCH /v2/cellar/rack-items/{id}`. Ils ne peuvent être ni créés ni supprimés : une case absente de `rack-items` ne peut pas recevoir de bouteille.
+
+| Action | Champs |
+|---|---|
+| Ranger une bouteille | `"wine": "w1"` |
+| Ranger une bouteille et créer l'achat | `"wine": "w1", "order": { "purchases": 6, "unitPrice": 14.5 }` |
+| Déplacer la bouteille vers un autre emplacement | `"moveTo": "ri2"` |
+| Retirer la bouteille sans la consommer | `"wine": null` |
+| Consommer la bouteille et créer la sortie | `"wine": null, "order": { "occasion": "enjoy" }` |
+
+Par exemple, pour consommer une bouteille :
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "timestamp": 1717264800000, "wine": null, "order": { "occasion": "enjoy" } }' \
+  "$PLOUD/v2/cellar/rack-items/ri1"
+```
+
+- `order` est facultatif. Il accepte les champs d'une entrée ou d'une sortie, sauf `wine`, qui est celui de l'emplacement. `purchases` (rangement) ou `consumptions` (sortie) vaut 1 par défaut : `"order": {}` suffit.
+- `order` demande de ranger ou de retirer une bouteille dans la même requête. Si `wine` est absent ou ne change pas, l'API répond `invalid_parameter`.
+- Avec `order`, le stock du vin est recalculé. Sans `order`, il ne change pas, sauf s'il devient inférieur au nombre de bouteilles rangées : il prend alors cette valeur. Une bouteille retirée sans `order` et sans achat enregistré disparaît donc du stock au prochain recalcul.
+- L'emplacement d'arrivée doit être vide, sinon l'API répond `slot_occupied`. Il doit aussi se trouver dans les limites d'un casier existant.
+- `moveTo` s'utilise seul, sans `wine` ni `order`. Le `timestamp` est celui de l'emplacement de départ.
 
 ### Écrire en lot
 
@@ -865,15 +892,17 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
     "operations": [
       { "action": "update", "type": "wine", "id": "w1", "timestamp": 1717264800000, "data": { "note": 92 } },
       { "action": "create", "type": "order", "data": { "wine": "w1", "consumptions": 1, "occasion": "enjoy" } },
+      { "action": "update", "type": "rackItem", "id": "ri1", "timestamp": 1717264800000, "data": { "moveTo": "ri2" } },
       { "action": "delete", "type": "order", "id": "o1", "timestamp": 1714566600000 }
     ]
   }' \
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine` ou `order`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order` ou `rackItem`. Un `rackItem` accepte seulement `update`.
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
-- Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois.
+- Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
+- Un emplacement d'arrivée (`moveTo`) ne compte pas comme une opération sur cet emplacement. Pour le modifier ensuite dans le même lot, envoyez le `timestamp` lu avant le lot.
 - Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`.
 - À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
 
@@ -957,10 +986,11 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
 | 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
-| 405 | `type_not_writable` | Type en lecture seule |
+| 405 | `type_not_writable` | Type en lecture seule, ou opération non acceptée par ce type |
 | 405 | | Méthode non acceptée |
 | 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
 | 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
+| 409 | `slot_occupied` | L'emplacement contient déjà une bouteille |
 | 413 | `body_too_large` | Corps de plus de 1 Mo |
 | 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |

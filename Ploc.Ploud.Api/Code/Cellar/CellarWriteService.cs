@@ -16,7 +16,8 @@ namespace Ploc.Ploud.Api
         private static readonly IReadOnlyDictionary<Type, ICellarEditor> Editors = new ICellarEditor[]
         {
             new WineEditor(),
-            new OrderEditor()
+            new OrderEditor(),
+            new RackItemEditor()
         }.ToDictionary(editor => editor.ObjectType);
 
         private readonly TimeProvider timeProvider;
@@ -126,7 +127,14 @@ namespace Ploc.Ploud.Api
 
         private static ICellarEditor GetEditor(CellarWriteOperation operation)
         {
-            return Editors.GetValueOrDefault(operation.Resource.ObjectType) ?? throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
+            ICellarEditor editor = Editors.GetValueOrDefault(operation.Resource.ObjectType);
+
+            if (editor == null || (editor.IsUpdateOnly && operation.Action != CellarWriteAction.Update))
+            {
+                throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
+            }
+
+            return editor;
         }
 
         private static long? ParseTimestamp(IQueryCollection query)

@@ -13,6 +13,8 @@ namespace Ploc.Ploud.Api
 
         public Type ObjectType => typeof(T);
 
+        public virtual bool IsUpdateOnly => false;
+
         public Task ApplyAsync(CellarChanges changes, CellarWriteOperation operation)
         {
             return operation.Action switch
