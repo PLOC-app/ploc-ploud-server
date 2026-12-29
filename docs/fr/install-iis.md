@@ -17,6 +17,8 @@ Lancez les commandes destinées au serveur dans **Windows PowerShell, en tant qu
 
 Sur un ordinateur équipé du SDK .NET 10, à la racine de ce dépôt :
 
+Au préalable, [téléchargez les textes](api-v2.md#télécharger-les-textes) si vous utilisez les traductions de l'API v2.
+
 ```powershell
 dotnet publish Ploc.Ploud.Api/Ploc.Ploud.Api.csproj -c Release -r win-x64 --self-contained false -o publish
 ```

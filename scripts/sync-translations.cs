@@ -1,3 +1,5 @@
+#:property PublishAot=false
+
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -15,10 +17,10 @@ try
     Dictionary<string, JsonElement> translations = Read(response.RootElement);
 
     Directory.CreateDirectory(output);
+    await Save(translations);
 
     foreach ((string language, JsonElement texts) in translations)
     {
-        await File.WriteAllBytesAsync(Path.Combine(output, $"{language}.json"), Format(texts));
         Console.WriteLine($"{language}: {texts.EnumerateObject().Count()} texts");
     }
 
@@ -68,6 +70,34 @@ Dictionary<string, JsonElement> Read(JsonElement root)
     }
 
     return translations;
+}
+
+async Task Save(Dictionary<string, JsonElement> translations)
+{
+    try
+    {
+        foreach ((string language, JsonElement texts) in translations)
+        {
+            await File.WriteAllBytesAsync(TemporaryPath(language), Format(texts));
+        }
+
+        foreach (string language in translations.Keys)
+        {
+            File.Move(TemporaryPath(language), Path.Combine(output, $"{language}.json"), overwrite: true);
+        }
+    }
+    finally
+    {
+        foreach (string language in translations.Keys)
+        {
+            File.Delete(TemporaryPath(language));
+        }
+    }
+}
+
+string TemporaryPath(string language)
+{
+    return Path.Combine(output, $"{language}.json.tmp");
 }
 
 byte[] Format(JsonElement texts)
