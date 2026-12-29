@@ -889,7 +889,7 @@ Avec vos propres emplacements :
 }
 ```
 
-- `rows` et `columns` vont de 1 à 50.
+- `rows` et `columns` vont de 1 à 50. Un casier existant plus grand garde sa taille, mais une dimension supérieure à 50 ne peut plus être augmentée.
 - Chaque emplacement demande `row` et `column`, à partir de 0. Il accepte aussi `id`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode` et `wine`. Deux emplacements ne peuvent pas avoir la même position.
 - Pour l'instant, `shape` n'accepte que `round`. Les autres formes sont refusées à la création.
 - `rackItems` peut ne pas couvrir toutes les cases, et les emplacements manquants peuvent être ajoutés plus tard.
@@ -919,9 +919,9 @@ Un emplacement qui contient une bouteille n'est jamais supprimé : l'API répond
 curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/racks/r1/duplicate"
 ```
 
-La requête n'a pas de corps. La copie reprend la grille, les étiquettes, les `intervals`, `model`, `comments` et l'aspect des emplacements. Les vins, les `tags` et les `qrCode` ne sont pas copiés.
+La requête n'a pas de corps : s'il y en a un, il est ignoré. La copie reprend la grille, les étiquettes, les `intervals`, `model`, `comments` et l'aspect des emplacements. Les vins, les `tags` et les `qrCode` ne sont pas copiés.
 
-La copie porte le nom du casier suivi d'un numéro, à partir de 2 : `Mur` donne `Mur #2`, puis `Mur #3`. Dupliquer `Mur #2` donne aussi le numéro suivant, et non `Mur #2 #2`.
+La copie porte le nom du casier suivi d'un numéro, à partir de 2 : `Mur` donne `Mur #2`, puis `Mur #3`. Dupliquer `Mur #2` donne aussi le numéro suivant, et non `Mur #2 #2`. Un nom trop long est raccourci pour ne pas dépasser 255 caractères.
 
 La réponse a le code 201 et contient le nouveau casier et ses emplacements. Chaque appel crée une copie : en cas de doute après une erreur réseau, relisez la liste des casiers avant de réessayer. La duplication n'est pas disponible dans un lot.
 
@@ -971,7 +971,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
 - Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
 - Un emplacement d'arrivée (`moveTo`) ne compte pas comme une opération sur cet emplacement. Pour le modifier ensuite dans le même lot, envoyez le `timestamp` lu avant le lot.
-- Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`.
+- Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`. Pour modifier un emplacement créé avec son casier dans le même lot, envoyez `"timestamp": 0`.
 - À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
 
 ```json

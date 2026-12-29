@@ -889,7 +889,7 @@ With your own slots:
 }
 ```
 
-- `rows` and `columns` go from 1 to 50.
+- `rows` and `columns` go from 1 to 50. A larger existing rack keeps its size, but a dimension above 50 can no longer be increased.
 - Each slot needs `row` and `column`, starting at 0. It also accepts `id`, `shape`, `display`, `contentAlignment`, `tags`, `qrCode` and `wine`. Two slots cannot have the same position.
 - For now, `shape` only accepts `round`. Other shapes are refused on creation.
 - `rackItems` does not have to cover every position, and the missing slots can be added later.
@@ -919,9 +919,9 @@ A slot that holds a bottle is never deleted: the API answers `slot_occupied` and
 curl -X POST -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/racks/r1/duplicate"
 ```
 
-The request has no body. The copy keeps the grid, the labels, the `intervals`, `model`, `comments` and the look of the slots. Wines, `tags` and `qrCode` are not copied.
+The request has no body: if you send one, it is ignored. The copy keeps the grid, the labels, the `intervals`, `model`, `comments` and the look of the slots. Wines, `tags` and `qrCode` are not copied.
 
-The copy is named after the rack, followed by a number starting at 2: `Wall` gives `Wall #2`, then `Wall #3`. Duplicating `Wall #2` also gives the next number, not `Wall #2 #2`.
+The copy is named after the rack, followed by a number starting at 2: `Wall` gives `Wall #2`, then `Wall #3`. Duplicating `Wall #2` also gives the next number, not `Wall #2 #2`. A name that is too long is shortened to at most 255 characters.
 
 The response has code 201 and holds the new rack and its slots. Each call creates a copy: if in doubt after a network error, read the list of racks before retrying. Duplication is not available in a batch.
 
@@ -971,7 +971,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
 - A batch can create at most 10,000 slots, across all its racks.
 - A destination slot (`moveTo`) does not count as an operation on that slot. To change it later in the same batch, send the `timestamp` read before the batch.
-- An operation can use an object created earlier in the batch, if you chose its `id`.
+- An operation can use an object created earlier in the batch, if you chose its `id`. To change a slot created with its rack in the same batch, send `"timestamp": 0`.
 - At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:
 
 ```json

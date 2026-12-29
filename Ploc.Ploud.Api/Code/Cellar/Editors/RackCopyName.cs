@@ -19,18 +19,29 @@ namespace Ploc.Ploud.Api
             string baseName = Split(name).Name;
             int number = existingNames
                 .Select(Split)
-                .Where(existing => string.Equals(existing.Name, baseName, StringComparison.OrdinalIgnoreCase))
+                .Where(existing => string.Equals(existing.Name, Shorten(baseName, existing.Number, maxLength), StringComparison.OrdinalIgnoreCase))
                 .Select(existing => existing.Number + 1)
                 .Append(FirstNumber)
                 .Max();
-            string suffix = string.Concat(NumberPrefix, number.ToString(CultureInfo.InvariantCulture));
 
-            if (baseName.Length + suffix.Length > maxLength)
+            return string.Concat(Shorten(baseName, number, maxLength), GetSuffix(number)).Trim();
+        }
+
+        private static string Shorten(string baseName, int number, int maxLength)
+        {
+            int length = maxLength - GetSuffix(number).Length;
+
+            if (baseName.Length <= length)
             {
-                baseName = baseName[..(maxLength - suffix.Length)];
+                return baseName;
             }
 
-            return string.Concat(baseName, suffix).Trim();
+            return baseName[..(char.IsHighSurrogate(baseName[length - 1]) ? length - 1 : length)].TrimEnd();
+        }
+
+        private static string GetSuffix(int number)
+        {
+            return string.Concat(NumberPrefix, number.ToString(CultureInfo.InvariantCulture));
         }
 
         private static (string Name, int Number) Split(string name)
