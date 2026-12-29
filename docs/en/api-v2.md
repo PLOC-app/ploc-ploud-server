@@ -857,7 +857,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`), racks (`racks`) and their slots (`rack-items`) can be changed.
+You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`), racks (`racks`), their slots (`rack-items`), owners (`owners`) and vendors (`vendors`) can be changed.
 
 | Route | Purpose |
 |---|---|
@@ -900,6 +900,8 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?tim
 
 Deleting a wine is permanent. It also deletes its orders, its tasting notes and its documents. Its slots stay in the racks, but empty.
 
+Deleting an owner or a vendor also deletes its documents. Its wines or orders are kept, but their `owner` or `vendor` becomes `null`: they are in the response too.
+
 ### Response
 
 The response holds every object changed or deleted, including the wine whose stock changed. `data` has the same format as when reading; it is shortened here. A creation answers with code 201. If your values are already those of the object, nothing is saved: `saved` is empty and the `timestamp` does not change.
@@ -924,8 +926,10 @@ Fields have the same names as when reading. A link to another object is written 
 | `orders` | `wine` (required, cannot be changed afterwards), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
 | `racks` | `name`, `rows`, `columns` (required), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (on creation only): see [Creating a rack](#creating-a-rack) |
 | `rack-items` | `rack`, `row`, `column` (required, on creation only), `shape` (on creation only), `display`, `contentAlignment`, `tags`, `qrCode`, `wine`; `moveTo` and `order` on update: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
+| `owners`, `vendors` | `name` (required), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
 
 - **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`; 10 for `language`.
+- **Contact details:** the format of `email`, `phone` and `website` is not checked. Check `website` before you make it a link.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
 - **Stock:** `bottles` cannot be written. To add or remove bottles, create an order with `purchases` or `consumptions`. The server works out the stock again: purchases minus consumptions, but never less than the number of bottles placed in racks.
 - **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order is dated when it is created.
@@ -1037,11 +1041,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack` or `rackItem`.
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `owner` or `vendor`.
 - For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
 - A batch can create at most 10,000 slots, across all its racks.
 - A destination slot (`moveTo`) does not count as an operation on that slot. To change it later in the same batch, send the `timestamp` read before the batch.
+- The same goes for the wines of a deleted owner and the orders of a deleted vendor.
 - An operation can use an object created earlier in the batch, if you chose its `id`. To change a slot created with its rack in the same batch, send `"timestamp": 0`.
 - At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:
 

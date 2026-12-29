@@ -857,7 +857,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`), les casiers (`racks`) et leurs emplacements (`rack-items`) peuvent être modifiés.
+Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`), les casiers (`racks`), leurs emplacements (`rack-items`), les domaines et propriétaires (`owners`) et les vendeurs (`vendors`) peuvent être modifiés.
 
 | Route | Rôle |
 |---|---|
@@ -900,6 +900,8 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?tim
 
 La suppression d'un vin est définitive. Elle supprime aussi ses entrées et sorties, ses notes de dégustation et ses documents. Ses emplacements restent dans les casiers, mais vides.
 
+La suppression d'un propriétaire ou d'un vendeur supprime aussi ses documents. Ses vins ou ses entrées et sorties sont conservés, mais leur `owner` ou leur `vendor` devient `null` : ils figurent aussi dans la réponse.
+
 ### Réponse
 
 La réponse contient tous les objets modifiés ou supprimés, y compris le vin dont le stock a changé. `data` a le même format qu'en lecture ; il est abrégé ici. Une création répond avec le code 201. Si vos valeurs sont déjà celles de l'objet, rien n'est enregistré : `saved` est vide et le `timestamp` ne change pas.
@@ -924,8 +926,10 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `orders` | `wine` (obligatoire, non modifiable ensuite), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
 | `racks` | `name`, `rows`, `columns` (obligatoires), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (à la création seulement) : voir [Créer un casier](#créer-un-casier) |
 | `rack-items` | `rack`, `row`, `column` (obligatoires, à la création seulement), `shape` (à la création seulement), `display`, `contentAlignment`, `tags`, `qrCode`, `wine` ; `moveTo` et `order` en modification : voir [Ranger et consommer](#ranger-et-consommer) |
+| `owners`, `vendors` | `name` (obligatoire), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
 
 - **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes` ; 10 pour `language`.
+- **Coordonnées :** le format de `email`, `phone` et `website` n'est pas vérifié. Contrôlez `website` avant d'en faire un lien.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
 - **Stock :** `bottles` ne s'écrit pas. Pour ajouter ou retirer des bouteilles, créez une entrée (`purchases`) ou une sortie (`consumptions`). Le serveur recalcule le stock : entrées moins sorties, sans descendre sous le nombre de bouteilles rangées dans les casiers.
 - **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée ou une sortie est datée du moment de sa création.
@@ -1037,11 +1041,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack` ou `rackItem`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `owner` ou `vendor`.
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
 - Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
 - Un emplacement d'arrivée (`moveTo`) ne compte pas comme une opération sur cet emplacement. Pour le modifier ensuite dans le même lot, envoyez le `timestamp` lu avant le lot.
+- Il en va de même pour les vins d'un propriétaire supprimé et pour les entrées et sorties d'un vendeur supprimé.
 - Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`. Pour modifier un emplacement créé avec son casier dans le même lot, envoyez `"timestamp": 0`.
 - À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
 
