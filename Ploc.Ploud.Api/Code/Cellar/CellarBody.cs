@@ -1,0 +1,61 @@
+using Microsoft.AspNetCore.Http;
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Ploc.Ploud.Api
+{
+    public static class CellarBody
+    {
+        public const int MaxLength = 1024 * 1024;
+
+        private const int BufferLength = 16 * 1024;
+
+        private static readonly JsonDocumentOptions Options = new JsonDocumentOptions
+        {
+            AllowDuplicateProperties = false
+        };
+
+        public static async Task<JsonElement> ReadAsync(HttpRequest request)
+        {
+            if (!request.HasJsonContentType())
+            {
+                throw new CellarException(StatusCodes.Status415UnsupportedMediaType, CellarErrors.InvalidBody);
+            }
+
+            using (MemoryStream body = new MemoryStream())
+            {
+                byte[] buffer = new byte[BufferLength];
+                int length;
+
+                while ((length = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
+                {
+                    if (body.Length + length > MaxLength)
+                    {
+                        throw new CellarException(StatusCodes.Status413PayloadTooLarge, CellarErrors.BodyTooLarge);
+                    }
+
+                    body.Write(buffer, 0, length);
+                }
+
+                return Parse(body.GetBuffer().AsMemory(0, (int)body.Length));
+            }
+        }
+
+        private static JsonElement Parse(ReadOnlyMemory<byte> body)
+        {
+            try
+            {
+                using (JsonDocument document = JsonDocument.Parse(body, Options))
+                {
+                    return document.RootElement.Clone();
+                }
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+            {
+                throw new CellarRequestException(CellarErrors.InvalidBody, null);
+            }
+        }
+    }
+}

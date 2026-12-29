@@ -20,6 +20,8 @@ namespace Ploc.Ploud.Api
 
         private const string RevokePath = "authorization/ploud/access/revoke";
 
+        private const string CellarChangedPath = "notifications/ploud/cellarchanged";
+
         private static readonly JsonSerializerOptions ResponseOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
@@ -116,6 +118,13 @@ namespace Ploc.Ploud.Api
             {
                 this.cache.Remove(token);
             }
+
+            return status;
+        }
+
+        public async Task<PloudAccessStatus> NotifyCellarChangedAsync(string token)
+        {
+            (PloudAccessStatus status, _) = await this.PostAsync<object>(CellarChangedPath, token, CancellationToken.None);
 
             return status;
         }

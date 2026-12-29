@@ -9,6 +9,10 @@ namespace Ploc.Ploud.Api
     {
         string Name { get; }
 
+        string SingularName { get; }
+
+        Type ObjectType { get; }
+
         IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; }
 
         IReadOnlyList<string> SearchColumns { get; }
@@ -18,5 +22,7 @@ namespace Ploc.Ploud.Api
         Task<CellarPageModel> ListAsync(ICellarReader reader, CellarRequest request);
 
         Task<object> GetAsync(ICellarReader reader, string identifier);
+
+        Task<IReadOnlyList<object>> GetAllAsync(ICellarReader reader, IEnumerable<string> identifiers);
     }
 }

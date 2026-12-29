@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using Ploc.Ploud.Library;
 using System;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api.Controllers.V2
@@ -13,36 +14,44 @@ namespace Ploc.Ploud.Api.Controllers.V2
     public class CellarController : V2ControllerBase
     {
         private readonly ICellarService cellarService;
+        private readonly ICellarWriteService cellarWriteService;
+        private readonly ICellarChangeNotifier cellarChangeNotifier;
         private readonly ILogger logger;
 
-        public CellarController(ICellarService cellarService, ILogger<CellarController> logger)
+        public CellarController(
+            ICellarService cellarService,
+            ICellarWriteService cellarWriteService,
+            ICellarChangeNotifier cellarChangeNotifier,
+            ILogger<CellarController> logger)
         {
             this.cellarService = cellarService;
+            this.cellarWriteService = cellarWriteService;
+            this.cellarChangeNotifier = cellarChangeNotifier;
             this.logger = logger;
         }
 
         [HttpGet]
         public Task<IActionResult> GetSummary()
         {
-            return this.ReadAsync(async () => Json(await this.cellarService.GetSummaryAsync(this.Cellar, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.GetSummaryAsync(this.Cellar, this.Request.Query)));
         }
 
         [HttpGet("{type}")]
         public Task<IActionResult> List(string type)
         {
-            return this.ReadAsync(async () => Json(await this.cellarService.ListAsync(this.Cellar, type, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.ListAsync(this.Cellar, type, this.Request.Query)));
         }
 
         [HttpGet("{type}/{id}")]
         public Task<IActionResult> Get(string type, string id)
         {
-            return this.ReadAsync(async () => Json(await this.cellarService.GetAsync(this.Cellar, type, id, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.GetAsync(this.Cellar, type, id, this.Request.Query)));
         }
 
         [HttpGet("documents/{id}/content")]
         public Task<IActionResult> GetDocumentContent(string id)
         {
-            return this.ReadAsync(async () =>
+            return this.HandleAsync(async () =>
             {
                 CellarDocumentContent content = await this.cellarService.GetDocumentContentAsync(this.Cellar, id, this.Request.Query);
                 this.Response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
@@ -51,23 +60,69 @@ namespace Ploc.Ploud.Api.Controllers.V2
             });
         }
 
-        private async Task<IActionResult> ReadAsync(Func<Task<IActionResult>> read)
+        [HttpPost("{type}")]
+        [PloudWrite]
+        public Task<IActionResult> Create(string type)
+        {
+            return this.WriteAsync(async () => await this.cellarWriteService.CreateAsync(this.Cellar, type, await this.ReadBodyAsync()), StatusCodes.Status201Created);
+        }
+
+        [HttpPatch("{type}/{id}")]
+        [PloudWrite]
+        public Task<IActionResult> Update(string type, string id)
+        {
+            return this.WriteAsync(async () => await this.cellarWriteService.UpdateAsync(this.Cellar, type, id, await this.ReadBodyAsync()));
+        }
+
+        [HttpDelete("{type}/{id}")]
+        [PloudWrite]
+        public Task<IActionResult> Delete(string type, string id)
+        {
+            return this.WriteAsync(() => this.cellarWriteService.DeleteAsync(this.Cellar, type, id, this.Request.Query));
+        }
+
+        [HttpPost("batch")]
+        [PloudWrite]
+        public Task<IActionResult> Batch()
+        {
+            return this.WriteAsync(async () => await this.cellarWriteService.ApplyBatchAsync(this.Cellar, await this.ReadBodyAsync()));
+        }
+
+        private Task<JsonElement> ReadBodyAsync()
+        {
+            CellarRequest.RejectParameters(this.Request.Query);
+
+            return CellarBody.ReadAsync(this.Request);
+        }
+
+        private Task<IActionResult> WriteAsync(Func<Task<CellarChangesModel>> write, int statusCode = StatusCodes.Status200OK)
+        {
+            return this.HandleAsync(async () =>
+            {
+                CellarChangesModel changes = await write();
+
+                if (!changes.IsEmpty)
+                {
+                    this.cellarChangeNotifier.Notify(this.Cellar, BearerToken.Read(this.Request));
+                }
+
+                return Json(changes, statusCode);
+            });
+        }
+
+        private async Task<IActionResult> HandleAsync(Func<Task<IActionResult>> handle)
         {
             try
             {
-                return await read();
+                return await handle();
             }
-            catch (CellarRequestException exception)
+            catch (CellarException exception)
             {
-                return this.Error(StatusCodes.Status400BadRequest, exception.Error, exception.Parameter);
-            }
-            catch (CellarNotFoundException exception)
-            {
-                return this.Error(StatusCodes.Status404NotFound, exception.Error);
+                return this.Error(exception.StatusCode, exception.Error, exception.Parameter, exception.Operation);
             }
             catch (CellarUnavailableException exception)
             {
-                this.logger.LogError("Cellar.Read(), Reason = {Reason}", exception.Reason);
+                this.logger.LogError("Cellar.{Action}(), Reason = {Reason}", HttpMethods.IsGet(this.Request.Method) ? "Read" : "Write", exception.Reason);
 
                 return this.Error(StatusCodes.Status503ServiceUnavailable, CellarErrors.CellarUnavailable);
             }

@@ -1,0 +1,152 @@
+using Microsoft.AspNetCore.Http;
+using Ploc.Ploud.Library;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Ploc.Ploud.Api
+{
+    public sealed class CellarWriteService : ICellarWriteService
+    {
+        public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(10);
+
+        private static readonly IReadOnlyDictionary<Type, ICellarEditor> Editors = new ICellarEditor[]
+        {
+            new WineEditor(),
+            new OrderEditor()
+        }.ToDictionary(editor => editor.ObjectType);
+
+        private readonly TimeProvider timeProvider;
+
+        public CellarWriteService(TimeProvider timeProvider)
+        {
+            this.timeProvider = timeProvider;
+        }
+
+        public Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body)
+        {
+            ICellarResource resource = CellarResources.Get(type);
+            CellarFields fields = CellarFields.Parse(body);
+            string identifier = fields.TakeText(CellarWriteOperation.IdentifierField);
+
+            return this.WriteAsync(cellar, new CellarWriteOperation(CellarWriteAction.Create, resource, identifier, null, fields));
+        }
+
+        public Task<CellarChangesModel> UpdateAsync(SyncSettings cellar, string type, string identifier, JsonElement body)
+        {
+            ICellarResource resource = CellarResources.Get(type);
+            CellarFields fields = CellarFields.Parse(body);
+            long? timestamp = fields.TakeTimestamp(CellarWriteOperation.TimestampField);
+
+            return this.WriteAsync(cellar, new CellarWriteOperation(CellarWriteAction.Update, resource, identifier, timestamp, fields));
+        }
+
+        public Task<CellarChangesModel> DeleteAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query)
+        {
+            ICellarResource resource = CellarResources.Get(type);
+
+            return this.WriteAsync(cellar, new CellarWriteOperation(CellarWriteAction.Delete, resource, identifier, ParseTimestamp(query), null));
+        }
+
+        public async Task<CellarChangesModel> ApplyBatchAsync(SyncSettings cellar, JsonElement body)
+        {
+            IReadOnlyList<CellarWriteOperation> operations = CellarWriteOperation.ParseBatch(body);
+
+            return await this.WriteAsync(cellar, async changes =>
+            {
+                HashSet<(ICellarResource, string)> targets = new HashSet<(ICellarResource, string)>();
+
+                for (int i = 0; i < operations.Count; i++)
+                {
+                    try
+                    {
+                        CellarWriteOperation operation = operations[i];
+
+                        if (operation.Identifier != null && !targets.Add((operation.Resource, operation.Identifier)))
+                        {
+                            throw new CellarRequestException(CellarErrors.InvalidParameter, CellarWriteOperation.IdentifierField);
+                        }
+
+                        await GetEditor(operation).ApplyAsync(changes, operation);
+                    }
+                    catch (CellarException exception)
+                    {
+                        exception.Operation = i;
+
+                        throw;
+                    }
+                }
+            });
+        }
+
+        private Task<CellarChangesModel> WriteAsync(SyncSettings cellar, CellarWriteOperation operation)
+        {
+            ICellarEditor editor = GetEditor(operation);
+
+            return this.WriteAsync(cellar, changes => editor.ApplyAsync(changes, operation));
+        }
+
+        private async Task<CellarChangesModel> WriteAsync(SyncSettings cellar, Func<CellarChanges, Task> apply)
+        {
+            using (IDisposable ploudLock = await PloudLocks.AcquireAsync(cellar.PloudFilePath, LockTimeout) ?? throw Locked())
+            {
+                if (!cellar.IsPloudEnabled)
+                {
+                    throw new CellarNotFoundException(CellarErrors.CellarNotFound);
+                }
+
+                SqliteLockFile lockFile = new SqliteLockFile(string.Concat(cellar.PloudFilePath, Library.Config.SqliteLockFileExtension));
+
+                if (!await lockFile.LockAsync(LockTimeout))
+                {
+                    throw Locked();
+                }
+
+                try
+                {
+                    using (ICellarWriter writer = await SqliteCellarWriter.BeginAsync(cellar.PloudFilePath))
+                    {
+                        CellarChanges changes = new CellarChanges(writer, this.timeProvider.GetUtcNow());
+                        await apply(changes);
+                        CellarChangesModel model = await changes.CompleteAsync();
+                        await writer.CommitAsync();
+
+                        return model;
+                    }
+                }
+                finally
+                {
+                    lockFile.Unlock();
+                }
+            }
+        }
+
+        private static ICellarEditor GetEditor(CellarWriteOperation operation)
+        {
+            return Editors.GetValueOrDefault(operation.Resource.ObjectType) ?? throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
+        }
+
+        private static long? ParseTimestamp(IQueryCollection query)
+        {
+            foreach (string name in query.Keys)
+            {
+                if (name != CellarWriteOperation.TimestampField)
+                {
+                    throw new CellarRequestException(CellarErrors.UnknownParameter, name);
+                }
+            }
+
+            string value = query[CellarWriteOperation.TimestampField];
+
+            return long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long timestamp) ? timestamp : null;
+        }
+
+        private static CellarUnavailableException Locked()
+        {
+            return new CellarUnavailableException(new TimeoutException());
+        }
+    }
+}

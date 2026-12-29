@@ -15,7 +15,7 @@ Lisez ensuite :
 
 - [Configuration](docs/fr/configuration.md) : clés, réseau et association avec PLOC
 - [Maintenance](docs/fr/maintenance.md) : sauvegardes, mises à jour et dépannage
-- [API v2](docs/fr/api-v2.md) : lire une cave depuis un client web ou un script
+- [API v2](docs/fr/api-v2.md) : lire et modifier une cave depuis un client web ou un script
 
 ## Avant de commencer
 

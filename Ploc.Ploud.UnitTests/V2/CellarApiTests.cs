@@ -26,7 +26,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
         private static readonly string[] InternalProperties =
         {
-            "deviceIdentifier", "sid", "timestamp", "tp", "app", "appChoppe", "appsku", "sku", "apppid", "wineNumber", "notification", "remoteNotification",
+            "deviceIdentifier", "sid", "tp", "app", "appChoppe", "appsku", "sku", "apppid", "wineNumber", "notification", "remoteNotification",
             "presheet", "sheetState", "lid", "localTemplateIdentifier", "pid", "plocIdentifier", "wpid", "winePlocIdentifier", "spid",
             "sourcePlocIdentifier", "occolor", "ocColor", "fields", "originalPath", "sizeMode", "content", "data", "url", "cellar"
         };
@@ -94,7 +94,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
 
             string[] names = item.EnumerateObject().Concat(detail.EnumerateObject()).Select(property => property.Name).ToArray();
-            CollectionAssert.IsSubsetOf(new[] { "id", "name", "timeCreated", "timeLastModified" }, names);
+            CollectionAssert.IsSubsetOf(new[] { "id", "name", "timeCreated", "timeLastModified", "timestamp" }, names);
             Assert.IsFalse(names.Intersect(InternalProperties, StringComparer.OrdinalIgnoreCase).Any(), string.Join(", ", names));
         }
 
@@ -408,7 +408,7 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(0.75, (await this.GetAsync("bottle-formats/7585")).GetProperty("volume").GetDouble());
 
             JsonElement document = await this.GetAsync("documents/svg");
-            Assert.AreEqual("{\"type\":\"tasting-note\",\"id\":\"t1\",\"name\":\"Première note\"}", document.GetProperty("parent").GetRawText());
+            Assert.AreEqual("{\"type\":\"tastingNote\",\"id\":\"t1\",\"name\":\"Première note\"}", document.GetProperty("parent").GetRawText());
             Assert.AreEqual("image", document.GetProperty("type").GetString());
             Assert.AreEqual("{\"type\":null,\"id\":\"w1\",\"name\":null}", (await this.GetAsync("documents/empty")).GetProperty("parent").GetRawText());
         }
@@ -419,7 +419,7 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement item = (await this.GetAsync("owners")).GetProperty("items")[0];
             JsonElement detail = await this.GetAsync("owners/owner");
 
-            CollectionAssert.AreEquivalent(new[] { "id", "name", "country", "website", "timeCreated", "timeLastModified" }, item.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "id", "name", "country", "website", "timeCreated", "timeLastModified", "timestamp" }, item.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual("France", item.GetProperty("country").GetProperty("name").GetString());
             Assert.AreEqual("owner@example.com", detail.GetProperty("email").GetString());
             Assert.AreEqual("Margaux", detail.GetProperty("city").GetString());
@@ -622,8 +622,8 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("POST", "v2/cellar/wines", HttpStatusCode.MethodNotAllowed)]
-        [DataRow("DELETE", "v2/cellar/wines/w1", HttpStatusCode.MethodNotAllowed)]
+        [DataRow("POST", "v2/cellar", HttpStatusCode.MethodNotAllowed)]
+        [DataRow("PUT", "v2/cellar/wines/w1", HttpStatusCode.MethodNotAllowed)]
         [DataRow("GET", "v2/unknown", HttpStatusCode.NotFound)]
         [DataRow("GET", "v2/cellar/wines/w1/orders", HttpStatusCode.NotFound)]
         public async Task OtherRoutesUseTheSameErrorFormat(string method, string path, HttpStatusCode statusCode)
@@ -849,16 +849,16 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow(PloudObjectType.Country, "2584", "country", "France")]
         [DataRow(PloudObjectType.Region, "2686", "region", "Bordeaux")]
         [DataRow(PloudObjectType.Appellation, "2719", "appellation", "Margaux")]
-        [DataRow(PloudObjectType.BottleFormat, "extra", "bottle-format", "Extra")]
+        [DataRow(PloudObjectType.BottleFormat, "extra", "bottleFormat", "Extra")]
         [DataRow(PloudObjectType.Owner, "owner", "owner", "Domaine")]
         [DataRow(PloudObjectType.Vendor, "vendor", "vendor", "Caviste")]
         [DataRow(PloudObjectType.Classification, "extra", "classification", "Extra")]
         [DataRow(PloudObjectType.Color, "extra", "color", "Extra")]
         [DataRow(PloudObjectType.Grapes, "extra", "grape", "Extra")]
         [DataRow(PloudObjectType.Rack, "rack-a", "rack", "Mur")]
-        [DataRow(PloudObjectType.RackItem, "ri1", "rack-item", null)]
+        [DataRow(PloudObjectType.RackItem, "ri1", "rackItem", null)]
         [DataRow(PloudObjectType.Order, "o1", "order", null)]
-        [DataRow(PloudObjectType.TastingNotes, "t1", "tasting-note", "Première note")]
+        [DataRow(PloudObjectType.TastingNotes, "t1", "tastingNote", "Première note")]
         [DataRow(PloudObjectType.Document, "png", "document", "Étiquette.png")]
         public async Task DocumentParentIsDescribed(PloudObjectType parentType, string parent, string type, string name)
         {

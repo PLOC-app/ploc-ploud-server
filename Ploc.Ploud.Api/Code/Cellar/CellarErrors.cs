@@ -15,5 +15,15 @@ namespace Ploc.Ploud.Api
         public const string ContentNotFound = "content_not_found";
 
         public const string CellarUnavailable = "cellar_unavailable";
+
+        public const string InvalidBody = "invalid_body";
+
+        public const string BodyTooLarge = "body_too_large";
+
+        public const string TypeNotWritable = "type_not_writable";
+
+        public const string IdentifierUsed = "identifier_used";
+
+        public const string ObjectChanged = "object_changed";
     }
 }

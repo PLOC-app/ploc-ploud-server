@@ -6,6 +6,8 @@ namespace Ploc.Ploud.Api
     {
         public override string Name => "bottle-formats";
 
+        public override string SingularName => "bottleFormat";
+
         protected override CellarObjectModel Map(BottleFormat bottleFormat)
         {
             return new BottleFormatModel(bottleFormat);

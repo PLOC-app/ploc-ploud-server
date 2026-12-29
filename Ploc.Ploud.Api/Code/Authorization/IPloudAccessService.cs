@@ -10,5 +10,7 @@ namespace Ploc.Ploud.Api
         Task<PloudAccessRenewal> RenewAsync(string token);
 
         Task<PloudAccessStatus> RevokeAsync(string token);
+
+        Task<PloudAccessStatus> NotifyCellarChangedAsync(string token);
     }
 }

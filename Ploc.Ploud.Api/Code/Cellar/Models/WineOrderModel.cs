@@ -12,5 +12,6 @@ namespace Ploc.Ploud.Api
         string Currency,
         string Occasion,
         ReferenceModel Vendor,
-        string Comments);
+        string Comments,
+        long Timestamp);
 }

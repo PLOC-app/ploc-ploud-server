@@ -10,6 +10,8 @@ namespace Ploc.Ploud.Api
     {
         public override string Name => "appellations";
 
+        public override string SingularName => "appellation";
+
         public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
         {
             ["region"] = CellarFilters.Identifier("parent"),

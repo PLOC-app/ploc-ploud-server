@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Library
 {
-    public sealed class SqliteCellarReader : ICellarReader
+    public class SqliteCellarReader : ICellarReader
     {
         public static readonly TimeSpan DefaultOpenTimeout = TimeSpan.FromSeconds(5);
 
@@ -24,13 +24,44 @@ namespace Ploc.Ploud.Library
         private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
 
         private readonly SQLiteConnection connection;
+        private readonly IsolationLevel isolationLevel;
         private readonly Dictionary<Type, IReadOnlySet<string>> storedColumns = new Dictionary<Type, IReadOnlySet<string>>();
         private SQLiteTransaction transaction;
         private AesCryptoProvider cryptoProvider;
 
-        private SqliteCellarReader(SQLiteConnection connection)
+        private SqliteCellarReader(string sqlitePath)
+            : this(sqlitePath, true, CommandTimeoutInSeconds, IsolationLevel.ReadCommitted)
         {
-            this.connection = connection;
+        }
+
+        protected SqliteCellarReader(string sqlitePath, bool isReadOnly, int commandTimeoutInSeconds, IsolationLevel isolationLevel)
+        {
+            this.connection = new SQLiteConnection(GetConnectionString(sqlitePath, isReadOnly, commandTimeoutInSeconds));
+            this.isolationLevel = isolationLevel;
+        }
+
+        protected SQLiteConnection Connection
+        {
+            get
+            {
+                return this.connection;
+            }
+        }
+
+        protected SQLiteTransaction Transaction
+        {
+            get
+            {
+                return this.transaction;
+            }
+        }
+
+        protected ICryptoProvider CryptoProvider
+        {
+            get
+            {
+                return this.cryptoProvider;
+            }
         }
 
         public static Task<ICellarReader> OpenAsync(string sqlitePath)
@@ -40,11 +71,16 @@ namespace Ploc.Ploud.Library
 
         public static async Task<ICellarReader> OpenAsync(string sqlitePath, TimeSpan timeout)
         {
+            return await OpenAsync(() => new SqliteCellarReader(sqlitePath), timeout);
+        }
+
+        protected static async Task<T> OpenAsync<T>(Func<T> create, TimeSpan timeout) where T : SqliteCellarReader
+        {
             Stopwatch stopwatch = Stopwatch.StartNew();
 
             while (true)
             {
-                SqliteCellarReader reader = new SqliteCellarReader(new SQLiteConnection(GetConnectionString(sqlitePath)));
+                T reader = create();
 
                 try
                 {
@@ -156,7 +192,7 @@ namespace Ploc.Ploud.Library
         private async Task InitializeAsync()
         {
             await this.connection.OpenAsync();
-            this.transaction = this.connection.BeginTransaction(IsolationLevel.ReadCommitted);
+            this.transaction = this.connection.BeginTransaction(this.isolationLevel);
             PloudSecret secret = await this.GetAsync<PloudSecret>(PloudSecret.GlobalIdentifier);
 
             if (secret == null)
@@ -167,7 +203,7 @@ namespace Ploc.Ploud.Library
             this.cryptoProvider = new AesCryptoProvider(secret.Key, secret.Iv);
         }
 
-        private async Task<IReadOnlySet<string>> GetStoredColumnsAsync<T>()
+        protected async Task<IReadOnlySet<string>> GetStoredColumnsAsync<T>()
         {
             if (!this.storedColumns.TryGetValue(typeof(T), out IReadOnlySet<string> columns))
             {
@@ -237,14 +273,14 @@ namespace Ploc.Ploud.Library
             return ploudObject;
         }
 
-        private static string GetConnectionString(string sqlitePath)
+        private static string GetConnectionString(string sqlitePath, bool isReadOnly, int commandTimeoutInSeconds)
         {
             return new SQLiteConnectionStringBuilder
             {
                 DataSource = sqlitePath,
-                ReadOnly = true,
+                ReadOnly = isReadOnly,
                 FailIfMissing = true,
-                DefaultTimeout = CommandTimeoutInSeconds
+                DefaultTimeout = commandTimeoutInSeconds
             }.ConnectionString;
         }
 
@@ -309,12 +345,12 @@ namespace Ploc.Ploud.Library
             return values.Where(value => !string.IsNullOrEmpty(value)).Distinct(StringComparer.Ordinal).ToArray();
         }
 
-        private static string GetTable(Type type)
+        protected static string GetTable(Type type)
         {
             return Quote(type.GetTableName());
         }
 
-        private static string Quote(string name)
+        protected static string Quote(string name)
         {
             return string.Concat("[", name, "]");
         }
@@ -324,7 +360,7 @@ namespace Ploc.Ploud.Library
             return string.Join(", ", Enumerable.Range(0, count).Select(GetPlaceholder));
         }
 
-        private static string GetPlaceholder(int index)
+        protected static string GetPlaceholder(int index)
         {
             return string.Concat("@p", index);
         }
@@ -336,7 +372,7 @@ namespace Ploc.Ploud.Library
             return sqliteException != null && (sqliteException.ResultCode & SQLiteErrorCode.NonExtendedMask) is SQLiteErrorCode.Busy or SQLiteErrorCode.Locked;
         }
 
-        private static CellarUnavailableException ToUnavailable(Exception exception)
+        protected static CellarUnavailableException ToUnavailable(Exception exception)
         {
             return exception as CellarUnavailableException ?? new CellarUnavailableException(exception);
         }

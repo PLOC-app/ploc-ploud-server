@@ -12,6 +12,10 @@ namespace Ploc.Ploud.Api
 
         public abstract string Name { get; }
 
+        public abstract string SingularName { get; }
+
+        public Type ObjectType => typeof(T);
+
         public virtual IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>();
 
         public virtual IReadOnlyList<string> SearchColumns { get; } = new[] { NameColumn };
@@ -53,6 +57,11 @@ namespace Ploc.Ploud.Api
             T ploudObject = await reader.GetAsync<T>(identifier);
 
             return ploudObject == null ? null : await this.MapDetailAsync(reader, ploudObject);
+        }
+
+        public async Task<IReadOnlyList<object>> GetAllAsync(ICellarReader reader, IEnumerable<string> identifiers)
+        {
+            return await this.MapAsync(reader, await reader.GetAllAsync<T>(identifiers), this.Includes);
         }
 
         protected abstract Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<T> ploudObjects, IReadOnlySet<string> includes);

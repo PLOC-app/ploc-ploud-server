@@ -1,6 +1,6 @@
 # API v2
 
-API v2 lets a web client, a script or an assistant read a cellar. It is **read-only** and returns JSON.
+API v2 lets a web client, a script or an assistant read and change a cellar. It returns JSON.
 
 The examples use a made-up server and token:
 
@@ -18,7 +18,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 ```
 
 - A token gives access to one cellar only: the one of its account.
-- Both `read` and `write` tokens can read.
+- Both `read` and `write` tokens can read. You need a `write` token to [write](#writing-to-the-cellar).
 
 | Route | Purpose |
 |---|---|
@@ -35,7 +35,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/{type}/{id}` | One object |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
-Types are always plural and lowercase:
+In the address, types are always plural and lowercase:
 
 | Type | Content | Filters | `q` | Order |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ curl -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=chateau margaux" "
 - **Reference:** `{ "id": "2584", "name": "France" }`. `name` is `null` if the object was deleted.
 - **Predefined text:** a value the server does not know is `null`.
 
-Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
+Every object has `id`, `name`, `timeCreated`, `timeLastModified` and `timestamp`. `timestamp` is the version of the object: it changes with every modification and is used to [write](#update).
 
 ### Wine
 
@@ -226,7 +226,8 @@ Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
       "currency": "EUR",
       "occasion": null,
       "vendor": { "id": "v1", "name": "Wine shop" },
-      "comments": null
+      "comments": null,
+      "timestamp": 1714566600000
     }
   ],
   "tastingNotes": [
@@ -245,7 +246,8 @@ Every object has `id`, `name`, `timeCreated` and `timeLastModified`.
     { "id": "d1", "type": "image", "size": 48213, "width": 800, "height": 600, "timeCreated": "2024-05-01T12:30:00Z" }
   ],
   "timeCreated": "2024-05-01T12:30:00Z",
-  "timeLastModified": "2024-06-01T18:00:00Z"
+  "timeLastModified": "2024-06-01T18:00:00Z",
+  "timestamp": 1717264800000
 }
 ```
 
@@ -349,7 +351,7 @@ Android stores these values in the language of the phone. The API converts them.
 
 `parent`, `type`, `contentType`, `size` in bytes, `width`, `height`, `order`, `keywords`, `tags`.
 
-- `parent`: `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Here, `type` is singular: `wine`, `rack`, `rack-item`, `tasting-note`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottle-format`, `owner`, `vendor`.
+- `parent`: `{ "type": "wine", "id": "w1", "name": "Château Exemple" }`. Here, `type` is singular: `wine`, `rack`, `rackItem`, `tastingNote`, `order`, `document`, `country`, `region`, `appellation`, `classification`, `color`, `grape`, `bottleFormat`, `owner`, `vendor`.
 - `type`: `word`, `excel`, `pdf`, `powerPoint`, `image`, `rtf`, `movie`, `html`, `text`, `sound`, `zip`, `folder`.
 
 The content is never part of a list or of a single object. To get it:
@@ -374,6 +376,108 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 | `colors` | `hex`, for example `#c9193a`, and `ocValue`, the color family |
 | `bottle-formats` | `volume` in liters |
 | `countries`, `classifications`, `grapes` | None |
+
+## Writing to the cellar
+
+You need a `write` token. For now, only wines (`wines`) and bottles added and removed (`orders`) can be changed.
+
+| Route | Purpose |
+|---|---|
+| `POST /v2/cellar/{type}` | Creates an object |
+| `PATCH /v2/cellar/{type}/{id}` | Changes the fields you send |
+| `DELETE /v2/cellar/{type}/{id}` | Deletes an object |
+| `POST /v2/cellar/batch` | Applies several operations, all or none |
+
+The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB.
+
+### Create
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "name": "Château Exemple", "vintage": 2018, "appellation": "2719" }' \
+  "$PLOUD/v2/cellar/wines"
+```
+
+- `id` is optional: it is a UUID, created by the server if you do not send one. Send it if you want to be able to retry safely: a second creation with the same `id` answers `identifier_used`.
+- The identifier of a deleted object cannot be used again.
+
+### Update
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "timestamp": 1717264800000, "note": 92, "comments": null }' \
+  "$PLOUD/v2/cellar/wines/w1"
+```
+
+- `timestamp` is required: send back the one you read. If the object has changed since, the API answers `object_changed` and changes nothing. Read the object again before retrying.
+- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date` and `wine`. This also applies to `from` and `to` in `drinkPeriod`, `apogee` and `service`. `location` always needs both `latitude` and `longitude`.
+
+### Delete
+
+```bash
+curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?timestamp=1714566600000"
+```
+
+Deleting a wine is permanent. It also deletes its orders, its tasting notes and its documents. Its slots stay in the racks, but empty.
+
+### Response
+
+The response holds every object changed or deleted, including the wine whose stock changed. `data` has the same format as when reading; it is shortened here. A creation answers with code 201. If your values are already those of the object, nothing is saved: `saved` is empty and the `timestamp` does not change.
+
+```json
+{
+  "saved": [
+    { "type": "order", "data": { "id": "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11", "consumptions": 1, "timestamp": 1717351200000 } },
+    { "type": "wine", "data": { "id": "w1", "bottles": 5, "timestamp": 1717351200000 } }
+  ],
+  "deleted": []
+}
+```
+
+### Fields
+
+Fields have the same names as when reading. A link to another object is written with its identifier alone: `"country": "2584"`.
+
+| Type | Fields you can write |
+|---|---|
+| `wines` | `name` (required), `cuvee`, `vintage`, `country`, `region`, `appellation`, `classification`, `color`, `bottleFormat`, `owner`, `grapes`, `inventoryMode`, `isFavorite`, `note`, `estimatePrice`, `degree`, `drinkPeriod`, `apogee`, `service`, `meals`, `comments`, `tags`, `reference`, `language`, `location` |
+| `orders` | `wine` (required, cannot be changed afterwards), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
+
+- **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`; 10 for `language`.
+- **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
+- **Stock:** `bottles` cannot be written. To add or remove bottles, create an order with `purchases` or `consumptions`. The server works out the stock again: purchases minus consumptions, but never less than the number of bottles placed in racks.
+- **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order is dated when it is created.
+- **Currency:** 3-letter ISO code, in capitals.
+
+### Batches
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{
+    "operations": [
+      { "action": "update", "type": "wine", "id": "w1", "timestamp": 1717264800000, "data": { "note": 92 } },
+      { "action": "create", "type": "order", "data": { "wine": "w1", "consumptions": 1, "occasion": "enjoy" } },
+      { "action": "delete", "type": "order", "id": "o1", "timestamp": 1714566600000 }
+    ]
+  }' \
+  "$PLOUD/v2/cellar/batch"
+```
+
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine` or `order`.
+- For a creation, `id` goes next to `action`, not inside `data`.
+- A batch holds 1 to 200 operations, applied in order. The same object can only appear once.
+- An operation can use an object created earlier in the batch, if you chose its `id`.
+- At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:
+
+```json
+{ "status": "error", "error": "invalid_parameter", "parameter": "data.wine", "operation": 1 }
+```
+
+### Synchronization
+
+PLOUD tells PLOC 5 seconds after the last write, and at most 30 seconds after the first one. Devices then synchronize. If PLOC does not answer, the write is still saved and devices receive it at their next synchronization.
+
+If a device changed the same object while offline, its version replaces the one from the API when it synchronizes.
 
 ## Translations
 
@@ -413,12 +517,14 @@ The texts are built into the published versions of PLOUD. If you build PLOUD you
 ```
 
 - `error` is only present when the server can tell the cause.
-- `parameter` is only present for 400 errors. It gives the name of the parameter at fault.
+- `parameter` is only present for 400 errors. It gives the name of the parameter or field at fault.
+- `operation` is only present for an error in a [batch](#batches).
 
 | Code | `error` | Cause |
 |---|---|---|
 | 400 | `unknown_parameter` | Unknown parameter, or not accepted by this type |
-| 400 | `invalid_parameter` | Value refused, or parameter given twice |
+| 400 | `invalid_parameter` | Value refused, required field missing, or parameter given twice |
+| 400 | `invalid_body` | Body missing or invalid JSON |
 | 401 | | Token missing, expired or refused |
 | 403 | | Not allowed by this token |
 | 404 | `unknown_type` | Unknown type |
@@ -427,7 +533,12 @@ The texts are built into the published versions of PLOUD. If you build PLOUD you
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
+| 405 | `type_not_writable` | Read-only type |
 | 405 | | Method not accepted |
+| 409 | `object_changed` | Object changed since you read it: read it again |
+| 409 | `identifier_used` | Identifier already used, including by a deleted object |
+| 413 | `body_too_large` | Body larger than 1 MB |
+| 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |
 
