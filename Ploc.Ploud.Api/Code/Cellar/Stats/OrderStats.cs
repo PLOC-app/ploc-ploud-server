@@ -34,12 +34,7 @@ namespace Ploc.Ploud.Api
 
         public static async Task<OrderStatsModel> GetAsync(ICellarReader reader, StatsRequest request)
         {
-            IReadOnlyList<Order> orders = await reader.GetPartialAsync<Order>(Columns);
-            IReadOnlyDictionary<string, Wine> wines = await WineStats.GetWinesAsync(reader, request);
-            List<StatsRow> rows = orders
-                .Select(order => CreateRow(order, wines, request))
-                .Where(row => IsInDirection(row, request.Direction) && request.IsInPeriod(row.LocalDate) && request.IsMatch(row))
-                .ToList();
+            IReadOnlyList<StatsRow> rows = await GetRowsAsync(reader, request);
             StatsResult result = await new StatsCalculator(request).GetResultAsync(reader, rows);
 
             return new OrderStatsModel(
@@ -49,6 +44,17 @@ namespace Ploc.Ploud.Api
                 result.Total,
                 result.GroupCount,
                 result.Groups);
+        }
+
+        public static async Task<IReadOnlyList<StatsRow>> GetRowsAsync(ICellarReader reader, StatsRequest request)
+        {
+            IReadOnlyList<Order> orders = await reader.GetPartialAsync<Order>(Columns);
+            IReadOnlyDictionary<string, Wine> wines = await WineStats.GetWinesAsync(reader, request);
+
+            return orders
+                .Select(order => CreateRow(order, wines, request))
+                .Where(row => IsInDirection(row, request.Direction) && request.IsInPeriod(row.LocalDate) && request.IsMatch(row))
+                .ToList();
         }
 
         private static StatsRow CreateRow(Order order, IReadOnlyDictionary<string, Wine> wines, StatsRequest request)
@@ -72,7 +78,7 @@ namespace Ploc.Ploud.Api
             return direction == null || row.Purchases > 0 || row.Consumptions > 0;
         }
 
-        private static IReadOnlyList<SpentModel> GetSpent(IReadOnlyCollection<StatsRow> rows)
+        public static IReadOnlyList<SpentModel> GetSpent(IReadOnlyCollection<StatsRow> rows)
         {
             return rows
                 .Select(row => (row.Purchases, Currency: CellarValues.Text(row.Order.Currency)?.Trim().ToUpperInvariant(), Amount: CellarValues.Amount(row.Order.UnitPrice, row.Purchases)))

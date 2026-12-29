@@ -38,13 +38,7 @@ namespace Ploc.Ploud.Api
 
         public static async Task<TastingNotesStatsModel> GetAsync(ICellarReader reader, StatsRequest request)
         {
-            IEnumerable<string> columns = request.Axes.Any(axis => axis.Columns.Contains(FieldsColumn)) ? Columns.Append(FieldsColumn) : Columns;
-            IReadOnlyList<TastingNotes> tastingNotes = await reader.GetPartialAsync<TastingNotes>(columns.ToList());
-            IReadOnlyDictionary<string, Wine> wines = await WineStats.GetWinesAsync(reader, request);
-            List<StatsRow> rows = tastingNotes
-                .Select(notes => CreateRow(notes, wines, request))
-                .Where(row => request.IsInPeriod(row.LocalDate) && request.IsMatch(row))
-                .ToList();
+            IReadOnlyList<StatsRow> rows = await GetRowsAsync(reader, request);
             StatsResult result = await new StatsCalculator(request).GetResultAsync(reader, rows);
 
             return new TastingNotesStatsModel(
@@ -54,6 +48,18 @@ namespace Ploc.Ploud.Api
                 result.Total,
                 result.GroupCount,
                 result.Groups);
+        }
+
+        public static async Task<IReadOnlyList<StatsRow>> GetRowsAsync(ICellarReader reader, StatsRequest request)
+        {
+            IEnumerable<string> columns = request.Axes.Any(axis => axis.Columns.Contains(FieldsColumn)) ? Columns.Append(FieldsColumn) : Columns;
+            IReadOnlyList<TastingNotes> tastingNotes = await reader.GetPartialAsync<TastingNotes>(columns.ToList());
+            IReadOnlyDictionary<string, Wine> wines = await WineStats.GetWinesAsync(reader, request);
+
+            return tastingNotes
+                .Select(notes => CreateRow(notes, wines, request))
+                .Where(row => request.IsInPeriod(row.LocalDate) && request.IsMatch(row))
+                .ToList();
         }
 
         private static StatsRow CreateRow(TastingNotes notes, IReadOnlyDictionary<string, Wine> wines, StatsRequest request)

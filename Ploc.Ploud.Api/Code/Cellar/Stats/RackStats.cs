@@ -35,29 +35,35 @@ namespace Ploc.Ploud.Api
 
         public static async Task<RackStatsModel> GetAsync(ICellarReader reader, StatsRequest request)
         {
-            IReadOnlyList<Rack> racks = await reader.GetPartialAsync<Rack>(RackColumns);
-            ILookup<string, RackItem> rackItems = (await reader.GetPartialAsync<RackItem>(RackItemColumns)).ToLookup(rackItem => rackItem.Rack ?? string.Empty, StringComparer.Ordinal);
-            IReadOnlyDictionary<string, Wine> wines = await WineStats.GetWinesAsync(reader, request);
-            HashSet<string> identifiers = racks.Select(rack => rack.Identifier).ToHashSet(StringComparer.Ordinal);
-            int phaseYear = request.Calendar.PhaseYear;
-            bool hasEmptySlots = HasEmptySlots(request);
-            List<StatsRow> rows = racks
-                .SelectMany(rack => GetSlots(rack, rackItems[rack.Identifier]))
-                .Concat(rackItems.Where(group => !identifiers.Contains(group.Key)).SelectMany(group => group).Select(rackItem => CreateSlot(rackItem, false)))
-                .Where(slot => hasEmptySlots || slot.Slot.IsOccupied)
-                .Select(slot => CreateRow(slot.Wine, slot.Slot, wines, phaseYear))
-                .Where(request.IsMatch)
-                .ToList();
+            IReadOnlyList<StatsRow> rows = await GetRowsAsync(reader, request);
             StatsResult result = await new StatsCalculator(request).GetResultAsync(reader, rows);
 
             return new RackStatsModel(
                 request.GroupBy.Select(axis => axis.Name).ToList(),
                 request.IsOverlapping,
                 request.Calendar.TimeZone.Id,
-                phaseYear,
+                request.Calendar.PhaseYear,
                 result.Total,
                 result.GroupCount,
                 result.Groups);
+        }
+
+        public static async Task<IReadOnlyList<StatsRow>> GetRowsAsync(ICellarReader reader, StatsRequest request)
+        {
+            IReadOnlyList<Rack> racks = await reader.GetPartialAsync<Rack>(RackColumns);
+            ILookup<string, RackItem> rackItems = (await reader.GetPartialAsync<RackItem>(RackItemColumns)).ToLookup(rackItem => rackItem.Rack ?? string.Empty, StringComparer.Ordinal);
+            IReadOnlyDictionary<string, Wine> wines = await WineStats.GetWinesAsync(reader, request);
+            HashSet<string> identifiers = racks.Select(rack => rack.Identifier).ToHashSet(StringComparer.Ordinal);
+            int phaseYear = request.Calendar.PhaseYear;
+            bool hasEmptySlots = HasEmptySlots(request);
+
+            return racks
+                .SelectMany(rack => GetSlots(rack, rackItems[rack.Identifier]))
+                .Concat(rackItems.Where(group => !identifiers.Contains(group.Key)).SelectMany(group => group).Select(rackItem => CreateSlot(rackItem, false)))
+                .Where(slot => hasEmptySlots || slot.Slot.IsOccupied)
+                .Select(slot => CreateRow(slot.Wine, slot.Slot, wines, phaseYear))
+                .Where(request.IsMatch)
+                .ToList();
         }
 
         private static bool HasEmptySlots(StatsRequest request)

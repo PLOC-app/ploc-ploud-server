@@ -7,5 +7,6 @@ namespace Ploc.Ploud.Api
         DateTime TimeLastModified,
         long Size,
         CellarCountsModel Counts,
+        CellarStatsModel Stats,
         LatestModel Latest);
 }

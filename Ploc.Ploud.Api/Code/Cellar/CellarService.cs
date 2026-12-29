@@ -21,7 +21,7 @@ namespace Ploc.Ploud.Api
 
         public Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query)
         {
-            CellarRequest.RejectParameters(query);
+            CellarStats stats = CellarStats.Parse(query, this.timeProvider);
 
             return ReadAsync(cellar, async reader =>
             {
@@ -32,6 +32,7 @@ namespace Ploc.Ploud.Api
                     CellarValues.Seconds(file.LastWriteTimeUtc),
                     file.Length,
                     await GetCountsAsync(reader),
+                    await stats.GetAsync(reader),
                     await CellarLatest.GetAsync(reader));
             });
         }

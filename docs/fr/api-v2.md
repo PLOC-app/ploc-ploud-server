@@ -88,6 +88,40 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "grapes": 711,
     "bottleFormats": 17
   },
+  "stats": {
+    "timeZone": "UTC",
+    "wines": {
+      "count": 168,
+      "bottles": 763,
+      "unracked": 567,
+      "value": 19700,
+      "pricedBottles": 610,
+      "phases": { "tooYoung": 210, "ready": 254, "peak": 164, "past": 38, "none": 97 }
+    },
+    "racks": { "occupied": 196, "capacity": 240, "free": 44 },
+    "purchases": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "orders": 0, "bottles": 0, "spent": [] },
+      "year": {
+        "from": "2024-01-01",
+        "to": "2024-06-15",
+        "orders": 9,
+        "bottles": 54,
+        "spent": [{ "currency": "EUR", "amount": 960, "bottles": 48, "averagePrice": 20 }]
+      },
+      "last12Months": {
+        "from": "2023-06-16",
+        "to": "2024-06-15",
+        "orders": 26,
+        "bottles": 132,
+        "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averagePrice": 20.67 }]
+      }
+    },
+    "tastingNotes": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "count": 1, "rated": 1, "averageNote": 92 },
+      "year": { "from": "2024-01-01", "to": "2024-06-15", "count": 14, "rated": 12, "averageNote": 87.25 },
+      "last12Months": { "from": "2023-06-16", "to": "2024-06-15", "count": 36, "rated": 31, "averageNote": 86.42 }
+    }
+  },
   "latest": {
     "wines": [
       {
@@ -153,6 +187,13 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 - `timeLastModified` : dernière modification de la cave sur le serveur. Si cette date n'a pas changé, inutile de tout relire.
 - `size` : taille du fichier de la cave sur le serveur, en octets.
 - `counts` : `wines` compte les fiches de vin, `bottles` additionne leurs bouteilles.
+- `stats` : les principaux chiffres de la cave. Pour les détailler, utilisez les routes de [statistiques](#statistiques).
+  - `wines` : seulement les vins qui ont au moins une bouteille. `count` compte ces vins, et `phases` leurs bouteilles par [phase de garde](#phase-de-garde). `none` : phase inconnue.
+  - `racks` : emplacements occupés, capacité et emplacements vides des [casiers](#casiers).
+  - `purchases` : achats. `bottles` compte toutes les bouteilles achetées, et `spent` seulement celles dont le prix est renseigné, par devise.
+  - `tastingNotes` : notes de dégustation de toutes les sources. `averageNote` est la moyenne des `rated` notes chiffrées, ou `null`.
+  - `month` et `year` : le mois et l'année en cours, jusqu'à aujourd'hui. `last12Months` : les 12 derniers mois. `from` et `to` sont inclus, et peuvent être passés à `/v2/cellar/stats/orders` et `/v2/cellar/stats/tasting-notes`.
+  - Les jours suivent `UTC`. Pour un autre fuseau horaire, ajoutez par exemple `?timeZone=Europe/Paris`. C'est le seul paramètre accepté.
 - `latest` : les 5 derniers objets de chaque type, le plus récent d'abord. Pour tout lire, utilisez les routes de la cave.
   - `wines` : les dernières fiches de vin créées.
   - `orders` : les dernières entrées et sorties de bouteilles, selon leur date.

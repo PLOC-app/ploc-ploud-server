@@ -37,25 +37,31 @@ namespace Ploc.Ploud.Api
 
         public static async Task<WineStatsModel> GetAsync(ICellarReader reader, StatsRequest request, string currency)
         {
-            IEnumerable<string> columns = request.Axes.SelectMany(axis => axis.Columns).Append(BottlesColumn).Append(EstimatePriceColumn);
-            IReadOnlyList<Wine> wines = await reader.GetPartialAsync<Wine>(columns.ToList());
-            ILookup<string, RackItem> rackItems = (await reader.GetPartialAsync<RackItem>(new[] { "wine" })).ToLookup(rackItem => rackItem.Wine);
-            int phaseYear = request.Calendar.PhaseYear;
-            List<StatsRow> rows = wines
-                .Select(wine => new StatsRow(wine, phaseYear) { RackedBottles = rackItems[wine.Identifier].Count() })
-                .Where(row => (request.InStock == null || request.InStock == row.Wine.Bottles > 0) && request.IsMatch(row))
-                .ToList();
+            IReadOnlyList<StatsRow> rows = await GetRowsAsync(reader, request);
             StatsResult result = await new StatsCalculator(request).GetResultAsync(reader, rows);
 
             return new WineStatsModel(
                 request.GroupBy.Select(axis => axis.Name).ToList(),
                 request.IsOverlapping,
                 request.Calendar.TimeZone.Id,
-                phaseYear,
+                request.Calendar.PhaseYear,
                 currency,
                 result.Total,
                 result.GroupCount,
                 result.Groups);
+        }
+
+        public static async Task<IReadOnlyList<StatsRow>> GetRowsAsync(ICellarReader reader, StatsRequest request)
+        {
+            IEnumerable<string> columns = request.Axes.SelectMany(axis => axis.Columns).Append(BottlesColumn).Append(EstimatePriceColumn);
+            IReadOnlyList<Wine> wines = await reader.GetPartialAsync<Wine>(columns.ToList());
+            ILookup<string, RackItem> rackItems = (await reader.GetPartialAsync<RackItem>(new[] { "wine" })).ToLookup(rackItem => rackItem.Wine);
+            int phaseYear = request.Calendar.PhaseYear;
+
+            return wines
+                .Select(wine => new StatsRow(wine, phaseYear) { RackedBottles = rackItems[wine.Identifier].Count() })
+                .Where(row => (request.InStock == null || request.InStock == row.Wine.Bottles > 0) && request.IsMatch(row))
+                .ToList();
         }
 
         public static async Task<IReadOnlyDictionary<string, Wine>> GetWinesAsync(ICellarReader reader, StatsRequest request)

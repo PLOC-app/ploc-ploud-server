@@ -88,6 +88,40 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
     "grapes": 711,
     "bottleFormats": 17
   },
+  "stats": {
+    "timeZone": "UTC",
+    "wines": {
+      "count": 168,
+      "bottles": 763,
+      "unracked": 567,
+      "value": 19700,
+      "pricedBottles": 610,
+      "phases": { "tooYoung": 210, "ready": 254, "peak": 164, "past": 38, "none": 97 }
+    },
+    "racks": { "occupied": 196, "capacity": 240, "free": 44 },
+    "purchases": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "orders": 0, "bottles": 0, "spent": [] },
+      "year": {
+        "from": "2024-01-01",
+        "to": "2024-06-15",
+        "orders": 9,
+        "bottles": 54,
+        "spent": [{ "currency": "EUR", "amount": 960, "bottles": 48, "averagePrice": 20 }]
+      },
+      "last12Months": {
+        "from": "2023-06-16",
+        "to": "2024-06-15",
+        "orders": 26,
+        "bottles": 132,
+        "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averagePrice": 20.67 }]
+      }
+    },
+    "tastingNotes": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "count": 1, "rated": 1, "averageNote": 92 },
+      "year": { "from": "2024-01-01", "to": "2024-06-15", "count": 14, "rated": 12, "averageNote": 87.25 },
+      "last12Months": { "from": "2023-06-16", "to": "2024-06-15", "count": 36, "rated": 31, "averageNote": 86.42 }
+    }
+  },
   "latest": {
     "wines": [
       {
@@ -153,6 +187,13 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 - `timeLastModified`: last change to the cellar on the server. If this date has not changed, there is no need to read everything again.
 - `size`: size of the cellar file on the server, in bytes.
 - `counts`: `wines` counts the wine records, `bottles` adds up their bottles.
+- `stats`: the main figures of the cellar. For details, use the [statistics](#statistics) routes.
+  - `wines`: only wines with at least one bottle. `count` counts these wines, and `phases` their bottles by [drinking phase](#drinking-phase). `none`: unknown phase.
+  - `racks`: occupied slots, capacity and empty slots of the [racks](#racks).
+  - `purchases`: purchases. `bottles` counts all the bottles bought, and `spent` only those with a price, by currency.
+  - `tastingNotes`: tasting notes from all sources. `averageNote` is the average of the `rated` notes with a score, or `null`.
+  - `month` and `year`: the current month and year, up to today. `last12Months`: the last 12 months. `from` and `to` are included, and can be passed to `/v2/cellar/stats/orders` and `/v2/cellar/stats/tasting-notes`.
+  - Days follow `UTC`. For another time zone, add for example `?timeZone=Europe/Paris`. It is the only parameter accepted.
 - `latest`: the 5 latest objects of each type, most recent first. To read everything, use the cellar routes.
   - `wines`: the wine records created most recently.
   - `orders`: the most recent bottles in and out, by date.

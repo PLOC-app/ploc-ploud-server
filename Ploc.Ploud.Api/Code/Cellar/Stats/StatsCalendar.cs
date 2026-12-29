@@ -17,11 +17,19 @@ namespace Ploc.Ploud.Api
 
         public TimeZoneInfo TimeZone { get; private set; } = TimeZoneInfo.Utc;
 
+        public DateOnly Today
+        {
+            get
+            {
+                return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(this.timeProvider.GetUtcNow(), this.TimeZone).DateTime);
+            }
+        }
+
         public int PhaseYear
         {
             get
             {
-                return this.phaseYear ?? TimeZoneInfo.ConvertTime(this.timeProvider.GetUtcNow(), this.TimeZone).Year;
+                return this.phaseYear ?? this.Today.Year;
             }
         }
 
