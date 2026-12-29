@@ -91,6 +91,17 @@ namespace Ploc.Ploud.Api
                 .ToList();
         }
 
+        public static IReadOnlyList<OccasionBottlesModel> GetOccasions(IReadOnlyCollection<StatsRow> rows)
+        {
+            return rows
+                .GroupBy(row => CellarEnums.Occasion(row.Order.Occasion))
+                .Select(group => new OccasionBottlesModel(group.Key, group.Sum(row => (double)row.Consumptions)))
+                .OrderBy(occasion => occasion.Occasion == null)
+                .ThenByDescending(occasion => occasion.Bottles)
+                .ThenBy(occasion => occasion.Occasion, StringComparer.Ordinal)
+                .ToList();
+        }
+
         private static SpentModel CreateSpent(string currency, double amount, long bottles)
         {
             return new SpentModel(currency, Math.Round(amount, 2), bottles, Math.Round(amount / bottles, 2));

@@ -44,7 +44,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 notes.Note = 70;
                 notes.Source = 1;
                 notes.When = new DateTime(2025, 12, 31, 23, 30, 0, DateTimeKind.Utc);
-                notes.Fields = GetFields("Lyon, quai 3", "[]", "[{\"n\":\"Cerise\"}]");
+                notes.Fields = GetFields("Lyon, quai 3", "[]", "[{\"n\":\"Cerise\"},{\"n\":\"Mûre, confite\"}]");
             });
             CellarFixture.Save<TastingNotes>(cellar, "t5", null, notes =>
             {
@@ -111,6 +111,12 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("?person=marc&source=professional", 1, 92d)]
         [DataRow("?aroma=cerise", 2, 77.5)]
         [DataRow("?aroma=cuir&person=anne", 1, 85d)]
+        [DataRow("?aroma=mure,%20confite", 1, 70d)]
+        [DataRow("?dish=AGNEAU", 1, 92d)]
+        [DataRow("?dish=gratin,agneau", 1, 92d)]
+        [DataRow("?dish=none", 4, 71.67)]
+        [DataRow("?phase=tooYoung", 1, 92d)]
+        [DataRow("?phase=ready", 1, 85d)]
         public async Task FiltersAreApplied(string query, int count, double? average)
         {
             JsonElement total = (await this.GetAsync(query)).GetProperty("total");
@@ -128,7 +134,12 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("?groupBy=place", "place", "Chez Paul|Lyon, quai 3|")]
         [DataRow("?groupBy=person", "person", "Anne|Marc|")]
         [DataRow("?groupBy=person&person=marc", "person", "Marc")]
-        [DataRow("?groupBy=aroma", "aroma", "Cerise|Cuir|")]
+        [DataRow("?groupBy=aroma", "aroma", "Cerise|Cuir|Mûre, confite|")]
+        [DataRow("?groupBy=dish", "dish", "Agneau|Gratin|")]
+        [DataRow("?groupBy=dish,wine&dish=gratin", "dish", "Gratin")]
+        [DataRow("?groupBy=month", "month", "2024-05|2025-12|2026-03|")]
+        [DataRow("?groupBy=month&timeZone=Europe/Paris", "month", "2024-05|2026-01|2026-03|")]
+        [DataRow("?groupBy=phase&wine=w1", "phase", "tooYoung|ready")]
         [DataRow("?groupBy=wine&sort=averageNote", "wine", "w1|w'3|deleted|w2")]
         [DataRow("?groupBy=wine&sort=averageNote&limit=1", "wine", "w1")]
         [DataRow("?groupBy=phase&wine=deleted", "phase", "")]
@@ -143,12 +154,83 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("UTC", "tooYoung")]
+        [DataRow("Europe/Paris", "ready")]
+        public async Task PhaseFollowsTheTimeZone(string timeZone, string expected)
+        {
+            CellarFixture.Save<TastingNotes>(new Cellar(this.path), "new-year", null, notes =>
+            {
+                notes.Wine = "w1";
+                notes.Mood = MoodType.Angry;
+                notes.When = new DateTime(2024, 12, 31, 23, 30, 0, DateTimeKind.Utc);
+            });
+
+            await this.GroupsAreOrdered($"?groupBy=phase&mood=angry&timeZone={timeZone}", "phase", expected);
+        }
+
+        [TestMethod]
         [DataRow("place", false)]
         [DataRow("person", true)]
+        [DataRow("dish", true)]
         [DataRow("aroma", true)]
         public async Task OnlySeveralValuesOverlap(string axis, bool isOverlapping)
         {
             Assert.AreEqual(isOverlapping, (await this.GetAsync(string.Concat("?groupBy=", axis))).GetProperty("overlapping").GetBoolean());
+        }
+
+        [TestMethod]
+        [DataRow("year")]
+        [DataRow("month")]
+        [DataRow("mood")]
+        [DataRow("source")]
+        [DataRow("template")]
+        [DataRow("tastedVintage")]
+        [DataRow("place")]
+        [DataRow("person")]
+        [DataRow("dish")]
+        [DataRow("aroma")]
+        [DataRow("wine")]
+        public async Task EveryGroupCanBeListed(string axis)
+        {
+            foreach (JsonElement group in (await this.GetAsync(string.Concat("?groupBy=", axis))).GetProperty("groups").EnumerateArray())
+            {
+                JsonElement key = group.GetProperty(axis);
+                string value = key.ValueKind switch
+                {
+                    JsonValueKind.Null => "none",
+                    JsonValueKind.Object => key.GetProperty("id").GetString(),
+                    _ => key.ToString()
+                };
+                string filter = string.Concat(axis, "=", Uri.EscapeDataString(value));
+
+                Assert.AreEqual(group.GetProperty("tastingNotes").GetInt32(), (await this.GetItemsAsync(filter)).Length, filter);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("person=anne", "t3|t1")]
+        [DataRow("dish=agneau", "t1")]
+        [DataRow("from=2024-05-02&to=2026-03-10", "t3|t4|t2")]
+        [DataRow("year=2026&timeZone=Europe/Paris", "t3|t4")]
+        [DataRow("q=note&source=professional", "t1")]
+        [DataRow("wine=w1,deleted", "t3|t1|t5")]
+        public async Task ListAcceptsTheSameFilters(string query, string expected)
+        {
+            Assert.AreEqual(expected, string.Join("|", await this.GetItemsAsync(query)));
+        }
+
+        [TestMethod]
+        [DataRow("limit=1", "unknown_parameter", "limit")]
+        [DataRow("sort=x", "unknown_parameter", "sort")]
+        [DataRow("groupBy=wine", "unknown_parameter", "groupBy")]
+        [DataRow("person=", "invalid_parameter", "person")]
+        [DataRow("direction=in", "unknown_parameter", "direction")]
+        public async Task ListRefusesInvalidParameters(string query, string error, string parameter)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/tasting-notes?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\",\"parameter\":\"{parameter}\"}}", await response.Content.ReadAsStringAsync());
         }
 
         [TestMethod]
@@ -159,6 +241,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("place=", "invalid_parameter", "place")]
         [DataRow("person=anne,", "invalid_parameter", "person")]
         [DataRow("groupBy=person,aroma", "invalid_parameter", "groupBy")]
+        [DataRow("groupBy=person,dish", "invalid_parameter", "groupBy")]
+        [DataRow("dish=", "invalid_parameter", "dish")]
         [DataRow("groupBy=person,grape", "invalid_parameter", "groupBy")]
         [DataRow("sort=orders", "invalid_parameter", "sort")]
         [DataRow("direction=in", "unknown_parameter", "direction")]
@@ -194,6 +278,15 @@ namespace Ploc.Ploud.UnitTests.V2
         private static string GetFields(string place, string people, string aromas)
         {
             return $"[{{\"t\":2048,\"v\":[\"{place}\"]}},{{\"t\":512,\"v\":{people}}},{{\"t\":16384,\"v\":{aromas}}}]";
+        }
+
+        private async Task<string[]> GetItemsAsync(string query)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/tasting-notes?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()).ToArray();
         }
 
         private void Execute(string sql)

@@ -82,7 +82,7 @@ namespace Ploc.Ploud.Api
 
             if (others > 0 || slots.Count == 0)
             {
-                slots.Add((null, new StatsSlot(rack.Identifier, null, false, others, others)));
+                slots.Add((null, new StatsSlot(null, rack.Identifier, null, false, others, others)));
             }
 
             return slots;
@@ -92,7 +92,7 @@ namespace Ploc.Ploud.Api
         {
             bool isOccupied = IsOccupied(rackItem);
 
-            return (rackItem.Wine, new StatsSlot(rackItem.Rack, rackItem.Tags, isOccupied, isCounted ? 1 : 0, isCounted && !isOccupied ? 1 : 0));
+            return (rackItem.Wine, new StatsSlot(rackItem.Identifier, rackItem.Rack, rackItem.Tags, isOccupied, isCounted ? 1 : 0, isCounted && !isOccupied ? 1 : 0));
         }
 
         private static StatsRow CreateRow(string identifier, StatsSlot slot, IReadOnlyDictionary<string, Wine> wines, int phaseYear)

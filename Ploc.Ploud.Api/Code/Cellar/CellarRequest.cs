@@ -22,14 +22,13 @@ namespace Ploc.Ploud.Api
         private const string IncludeParameter = "include";
 
         private readonly List<CellarCondition> conditions = new List<CellarCondition>();
-        private readonly List<StatsFilter> axisFilters = new List<StatsFilter>();
 
-        private CellarRequest(TimeProvider timeProvider)
+        private CellarRequest(ICellarResource resource, TimeProvider timeProvider)
         {
-            this.Calendar = new StatsCalendar(timeProvider);
+            this.Stats = resource.Stats == null ? null : new StatsRequest(resource.Stats, timeProvider);
         }
 
-        public StatsCalendar Calendar { get; }
+        public StatsRequest Stats { get; }
 
         public int Page { get; private set; } = 1;
 
@@ -47,22 +46,16 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        public IReadOnlyList<StatsFilter> AxisFilters
-        {
-            get
-            {
-                return this.axisFilters;
-            }
-        }
-
         public static CellarRequest Parse(ICellarResource resource, IQueryCollection query, TimeProvider timeProvider)
         {
-            CellarRequest request = new CellarRequest(timeProvider);
+            CellarRequest request = new CellarRequest(resource, timeProvider);
 
             foreach (string name in query.Keys)
             {
                 request.Read(resource, name, query[name].Count == 1 ? query[name][0] : null);
             }
+
+            request.Stats?.Validate();
 
             return request;
         }
@@ -97,9 +90,9 @@ namespace Ploc.Ploud.Api
             {
                 this.conditions.Add((string.IsNullOrWhiteSpace(value) ? null : filter(value)) ?? throw Invalid(name));
             }
-            else if (resource.Axes.Count == 0 || !this.Calendar.TryRead(name, value))
+            else if (this.Stats?.TryReadFilter(name, value) != true)
             {
-                this.axisFilters.Add(StatsFilter.Read(resource.Axes, name, value) ?? throw new CellarRequestException(CellarErrors.UnknownParameter, name));
+                throw new CellarRequestException(CellarErrors.UnknownParameter, name);
             }
         }
 

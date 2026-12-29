@@ -38,11 +38,20 @@ namespace Ploc.Ploud.Api
             },
             new StatsAxis
             {
+                Name = "dish",
+                Columns = new[] { TastingNotesStats.FieldsColumn },
+                GetKeys = row => StatsText.Split(row.TastingNotesFields.Meals),
+                ParseKey = StatsText.Parse,
+                GetLabelsAsync = StatsLabels.GetTextsAsync
+            },
+            new StatsAxis
+            {
                 Name = "aroma",
                 Columns = new[] { TastingNotesStats.FieldsColumn },
                 GetKeys = row => StatsText.Distinct(row.TastingNotesFields.Sheet?.Nose?.Aromas.Select(aroma => aroma.Name) ?? Array.Empty<string>()),
                 ParseKey = StatsText.Parse,
-                GetLabelsAsync = StatsLabels.GetTextsAsync
+                GetLabelsAsync = StatsLabels.GetTextsAsync,
+                HasCommas = true
             }
         }).ToList();
 

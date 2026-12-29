@@ -27,6 +27,13 @@ namespace Ploc.Ploud.UnitTests.V2
             template = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-rack-stats-", Guid.NewGuid(), ".co"));
             CellarFixture.Create(template);
             ICellar cellar = new Cellar(template);
+            CellarFixture.Save<Wine>(cellar, "tagged", "Tagged", wine =>
+            {
+                wine.Tags = "Offrir, noël";
+                wine.Meals = Meals.Game;
+                wine.DrinkPeriodFrom = 2026;
+                wine.DrinkPeriodTo = 2030;
+            });
             SaveRack(cellar, "rack-c", "Cave", 2, 3);
             SaveRack(cellar, "rack-d", "Vide", 2, 2);
             SaveItem(cellar, "c1", "rack-c", "w1", 0, 0, "Garde, haut");
@@ -140,6 +147,105 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("slotTag")]
+        [DataRow("wine")]
+        public async Task EveryGroupCanBeListed(string axis)
+        {
+            foreach (JsonElement group in (await this.GetAsync(string.Concat("?isFavorite=true,false&groupBy=", axis))).GetProperty("groups").EnumerateArray())
+            {
+                JsonElement key = group.GetProperty(axis);
+                string value = key.ValueKind switch
+                {
+                    JsonValueKind.Null => "none",
+                    JsonValueKind.Object => key.GetProperty("id").GetString(),
+                    _ => key.ToString()
+                };
+                string filter = string.Concat(axis, "=", Uri.EscapeDataString(value));
+
+                Assert.AreEqual(group.GetProperty("occupied").GetInt32(), (await this.GetItemsAsync(string.Concat(filter, "&isFavorite=true,false"))).Length, filter);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("rack=rack-c&slotTag=garde", "c1|c2|c3")]
+        [DataRow("rack=rack-c&slotTag=garde&wine=w1", "c1|c2")]
+        [DataRow("rack=rack-d", "")]
+        [DataRow("rack=gone,rack-b", "orphan|ri1")]
+        [DataRow("grape=syrah", "c4|c5")]
+        public async Task ListAcceptsTheSameFilters(string query, string expected)
+        {
+            Assert.AreEqual(expected, string.Join("|", await this.GetItemsAsync(query)));
+        }
+
+        [TestMethod]
+        [DataRow("limit=1", "unknown_parameter", "limit")]
+        [DataRow("sort=x", "unknown_parameter", "sort")]
+        [DataRow("groupBy=wine", "unknown_parameter", "groupBy")]
+        [DataRow("slotTag=", "invalid_parameter", "slotTag")]
+        [DataRow("from=2025-01-01", "unknown_parameter", "from")]
+        public async Task ListRefusesInvalidParameters(string query, string error, string parameter)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/rack-items?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\",\"parameter\":\"{parameter}\"}}", await response.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
+        [DataRow("?groupBy=tag&rack=rack-c", "tag", "noël|Offrir|")]
+        [DataRow("?groupBy=rack,tag&tag=offrir", "rack", "rack-c")]
+        [DataRow("?groupBy=rack&meal=game", "rack", "rack-c")]
+        [DataRow("?groupBy=meal&rack=rack-c&tag=noel", "meal", "game")]
+        [DataRow("?groupBy=phase&wine=tagged&phaseYear=2025", "phase", "tooYoung")]
+        [DataRow("?groupBy=phase&wine=tagged&phaseYear=2031", "phase", "past")]
+        public async Task WineAxesFollowTheRack(string query, string axis, string expected)
+        {
+            SaveItem(new Cellar(this.path), "tagged", "rack-c", "tagged", 1, 1, null);
+
+            await this.GroupsAreOrdered(query, axis, expected);
+        }
+
+        [TestMethod]
+        public async Task OccupiedItemHidesTheEmptyItemOfTheSameSlot()
+        {
+            ICellar cellar = new Cellar(this.path);
+            SaveItem(cellar, "a-empty", "rack-d", null, 0, 0, null);
+            SaveItem(cellar, "b-full", "rack-d", "w1", 0, 0, null);
+
+            AssertMeasures((await this.GetAsync("?rack=rack-d")).GetProperty("total"), 1, 1, 4, 3);
+        }
+
+        [TestMethod]
+        public async Task FullRackHasNoUntaggedSlots()
+        {
+            ICellar cellar = new Cellar(this.path);
+            SaveRack(cellar, "full", "Plein", 1, 1);
+            SaveItem(cellar, "full", "full", "w1", 0, 0, "seul");
+
+            await this.GroupsAreOrdered("?groupBy=slotTag&rack=full", "slotTag", "seul");
+        }
+
+        [TestMethod]
+        public async Task RackWithoutSizeIsStillListed()
+        {
+            SaveRack(new Cellar(this.path), "flat", "Plat", 0, 0);
+
+            await this.GroupsAreOrdered("?groupBy=rack&rack=flat", "rack", "flat");
+        }
+
+        [TestMethod]
+        [DataRow(-1, 0)]
+        [DataRow(0, -1)]
+        [DataRow(2, 0)]
+        [DataRow(0, 2)]
+        public async Task ItemsOutsideTheRackDoNotFillIt(int row, int column)
+        {
+            SaveItem(new Cellar(this.path), "outside", "rack-d", "w1", row, column, null);
+
+            AssertMeasures((await this.GetAsync("?rack=rack-d")).GetProperty("total"), 1, 1, 4, 4);
+        }
+
+        [TestMethod]
         [DataRow("groupBy=color&sort=free", "invalid_parameter", "sort")]
         [DataRow("sort=capacity&groupBy=rack&wine=w1", "invalid_parameter", "sort")]
         [DataRow("groupBy=slotTag,tag", "invalid_parameter", "groupBy")]
@@ -216,6 +322,15 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement value = measures.GetProperty(name);
 
             return value.ValueKind == JsonValueKind.Null ? null : value.GetDouble();
+        }
+
+        private async Task<string[]> GetItemsAsync(string query)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/rack-items?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()).ToArray();
         }
 
         private void Execute(string sql)

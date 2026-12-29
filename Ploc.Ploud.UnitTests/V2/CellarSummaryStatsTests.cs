@@ -33,6 +33,13 @@ namespace Ploc.Ploud.UnitTests.V2
             SaveWine(cellar, "young", 1, 2030, 2040, 10);
             SaveWine(cellar, "ready", 2, 2020, 2030, 20);
             SaveWine(cellar, "past", 4, 2010, 2020, 0);
+            CellarFixture.Save<Wine>(cellar, "peak", "peak", wine =>
+            {
+                wine.Bottles = 8;
+                wine.ApogeePeriodFrom = 2024;
+                wine.ApogeePeriodTo = 2026;
+            });
+            SaveWine(cellar, "unknown", 16, 0, 0, 0);
             SaveWine(cellar, "empty", 0, 2010, 2020, 50);
             SaveOrder(cellar, "today", new DateTime(2025, 12, 29, 9, 0, 0, DateTimeKind.Utc), 6, 0, 10, "EUR");
             SaveOrder(cellar, "month", new DateTime(2025, 11, 30, 23, 30, 0, DateTimeKind.Utc), 1, 0, 0, null);
@@ -41,6 +48,8 @@ namespace Ploc.Ploud.UnitTests.V2
             SaveOrder(cellar, "old", new DateTime(2024, 12, 29, 12, 0, 0, DateTimeKind.Utc), 50, 0, 20, "EUR");
             SaveOrder(cellar, "future", new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), 50, 0, 20, "EUR");
             SaveOrder(cellar, "out", new DateTime(2025, 12, 20, 12, 0, 0, DateTimeKind.Utc), 0, 5, 0, null);
+            SaveOrder(cellar, "out-enjoy", new DateTime(2025, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, 3, 0, null, OccasionType.Enjoy);
+            SaveOrder(cellar, "out-sale", new DateTime(2025, 11, 30, 22, 59, 0, DateTimeKind.Utc), 0, 2, 0, null, OccasionType.Sale);
             SaveOrder(cellar, "out-old", new DateTime(2024, 12, 29, 12, 0, 0, DateTimeKind.Utc), 0, 40, 0, null);
             SaveOrder(cellar, "out-future", new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), 0, 40, 0, null);
             SaveNotes(cellar, "n1", new DateTime(2025, 12, 24, 20, 0, 0, DateTimeKind.Utc), 90);
@@ -75,22 +84,25 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         public async Task ResponseFormatIsStable()
         {
-            this.Execute("delete from wine where id not in ('young', 'ready', 'past', 'empty')");
+            this.Execute("delete from wine where id not in ('young', 'ready', 'past', 'peak', 'unknown', 'empty')");
 
             Assert.AreEqual(
                 "{\"timeZone\":\"UTC\","
-                    + "\"wines\":{\"count\":3,\"bottles\":7,\"unracked\":7,\"value\":50,\"pricedBottles\":3,\"phases\":{\"tooYoung\":1,\"ready\":2,\"peak\":0,\"past\":4,\"none\":0}},"
+                    + "\"wines\":{\"count\":5,\"bottles\":31,\"unracked\":31,\"value\":50,\"pricedBottles\":3,\"phases\":{\"tooYoung\":1,\"ready\":2,\"peak\":8,\"past\":4,\"none\":16}},"
                     + "\"racks\":{\"occupied\":3,\"capacity\":24,\"free\":22},"
                     + "\"purchases\":{"
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":6,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averagePrice\":10}]},"
+                    + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"orders\":1,\"bottles\":1,\"spent\":[]},"
                     + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":9,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averagePrice\":10},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]},"
                     + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":12,\"spent\":[{\"currency\":\"EUR\",\"amount\":120,\"bottles\":9,\"averagePrice\":13.33},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]}},"
                     + "\"consumptions\":{"
-                    + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5},"
-                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5},"
-                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":2,\"bottles\":6}},"
+                    + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5,\"occasions\":[{\"occasion\":null,\"bottles\":5}]},"
+                    + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"orders\":2,\"bottles\":5,\"occasions\":[{\"occasion\":\"enjoy\",\"bottles\":3},{\"occasion\":\"sale\",\"bottles\":2}]},"
+                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":10,\"occasions\":[{\"occasion\":\"enjoy\",\"bottles\":3},{\"occasion\":\"sale\",\"bottles\":2},{\"occasion\":null,\"bottles\":5}]},"
+                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":11,\"occasions\":[{\"occasion\":\"enjoy\",\"bottles\":3},{\"occasion\":\"sale\",\"bottles\":2},{\"occasion\":null,\"bottles\":6}]}},"
                     + "\"tastingNotes\":{"
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"count\":2,\"rated\":1,\"averageNote\":90},"
+                    + "\"lastMonth\":{\"from\":\"2025-11-01\",\"to\":\"2025-11-30\",\"count\":0,\"rated\":0,\"averageNote\":null},"
                     + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"count\":3,\"rated\":2,\"averageNote\":85.5},"
                     + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"count\":4,\"rated\":3,\"averageNote\":77}}}",
                 (await this.GetStatsAsync(string.Empty)).GetRawText());
@@ -119,6 +131,9 @@ namespace Ploc.Ploud.UnitTests.V2
                 Assert.AreEqual("[]", purchases.GetProperty(period).GetProperty("spent").GetRawText());
             }
 
+            Assert.AreEqual("2025-12-01", purchases.GetProperty("lastMonth").GetProperty("from").GetString());
+            Assert.AreEqual("2025-12-31", purchases.GetProperty("lastMonth").GetProperty("to").GetString());
+            Assert.AreEqual(6, purchases.GetProperty("lastMonth").GetProperty("bottles").GetInt32());
             Assert.AreEqual("2025-01-02", purchases.GetProperty("last12Months").GetProperty("from").GetString());
         }
 
@@ -134,7 +149,7 @@ namespace Ploc.Ploud.UnitTests.V2
             AssertSame(racks, stats.GetProperty("racks"), "occupied", "capacity", "free");
             Assert.AreEqual(wines.GetProperty("bottles").GetDouble(), stats.GetProperty("wines").GetProperty("phases").EnumerateObject().Sum(phase => phase.Value.GetDouble()));
 
-            foreach (string period in new[] { "month", "year", "last12Months" })
+            foreach (string period in new[] { "month", "lastMonth", "year", "last12Months" })
             {
                 JsonElement purchases = stats.GetProperty("purchases").GetProperty(period);
                 JsonElement consumptions = stats.GetProperty("consumptions").GetProperty(period);
@@ -148,8 +163,27 @@ namespace Ploc.Ploud.UnitTests.V2
                 AssertSame(outgoing, consumptions, "orders");
                 Assert.AreEqual(incoming.GetProperty("purchases").GetRawText(), purchases.GetProperty("bottles").GetRawText());
                 Assert.AreEqual(outgoing.GetProperty("consumptions").GetRawText(), consumptions.GetProperty("bottles").GetRawText());
+                JsonElement occasions = (await this.GetAsync(string.Concat("/stats/orders?groupBy=occasion&direction=out&", dates))).GetProperty("groups");
+
+                Assert.AreEqual(
+                    string.Join("|", occasions.EnumerateArray().Select(group => $"{group.GetProperty("occasion")} {group.GetProperty("consumptions")}")),
+                    string.Join("|", consumptions.GetProperty("occasions").EnumerateArray().Select(group => $"{group.GetProperty("occasion")} {group.GetProperty("bottles")}")));
                 AssertSame(await this.GetTotalAsync(string.Concat("tasting-notes?", dates)), notes, "rated", "averageNote");
             }
+        }
+
+        [TestMethod]
+        public async Task EmptyCellarHasEmptyStats()
+        {
+            this.Execute("delete from wine; delete from rack; delete from rackitem; delete from io; delete from tastingnotes");
+
+            JsonElement stats = await this.GetStatsAsync(string.Empty);
+
+            Assert.AreEqual("{\"count\":0,\"bottles\":0,\"unracked\":0,\"value\":null,\"pricedBottles\":0,\"phases\":{\"tooYoung\":0,\"ready\":0,\"peak\":0,\"past\":0,\"none\":0}}", stats.GetProperty("wines").GetRawText());
+            Assert.AreEqual("{\"occupied\":0,\"capacity\":0,\"free\":0}", stats.GetProperty("racks").GetRawText());
+            Assert.AreEqual("{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":0,\"bottles\":0,\"spent\":[]}", stats.GetProperty("purchases").GetProperty("year").GetRawText());
+            Assert.AreEqual("{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":0,\"bottles\":0,\"occasions\":[]}", stats.GetProperty("consumptions").GetProperty("year").GetRawText());
+            Assert.AreEqual("{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"count\":0,\"rated\":0,\"averageNote\":null}", stats.GetProperty("tastingNotes").GetProperty("year").GetRawText());
         }
 
         [TestMethod]
@@ -177,7 +211,7 @@ namespace Ploc.Ploud.UnitTests.V2
             });
         }
 
-        private static void SaveOrder(ICellar cellar, string identifier, DateTime date, int purchases, int consumptions, float price, string currency)
+        private static void SaveOrder(ICellar cellar, string identifier, DateTime date, int purchases, int consumptions, float price, string currency, OccasionType occasion = OccasionType.None)
         {
             CellarFixture.Save<Order>(cellar, identifier, null, order =>
             {
@@ -187,6 +221,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 order.Consumptions = consumptions;
                 order.UnitPrice = price;
                 order.Currency = currency;
+                order.Occasion = occasion;
             });
         }
 

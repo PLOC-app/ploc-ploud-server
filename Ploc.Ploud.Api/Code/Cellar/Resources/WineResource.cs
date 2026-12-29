@@ -27,15 +27,15 @@ namespace Ploc.Ploud.Api
             ["inStock"] = CellarFilters.Positive("bottles")
         };
 
-        public override IReadOnlyList<StatsAxis> Axes { get; } = WineAxes.All;
+        public override StatsSource Stats => WineStats.Source;
 
         public override IReadOnlyList<string> SearchColumns { get; } = new[] { NameColumn, "cuvee" };
 
         public override IReadOnlySet<string> Includes { get; } = new HashSet<string> { RackItemsInclude, OrdersInclude, TastingNotesInclude, DocumentsInclude };
 
-        protected override Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, CellarRequest request)
+        protected override Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
         {
-            return WineStats.GetIdentifiersAsync(reader, request.AxisFilters, request.Calendar.PhaseYear);
+            return WineStats.GetIdentifiersAsync(reader, request.Filters, request.Calendar.PhaseYear);
         }
 
         protected override async Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<Wine> wines, IReadOnlySet<string> includes)

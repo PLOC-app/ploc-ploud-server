@@ -12,9 +12,11 @@ namespace Ploc.Ploud.Api
 
         private const string DateFormat = "yyyy-MM-dd";
 
+        private static readonly IReadOnlySet<string> GroupParameters = new HashSet<string> { StatsParameters.GroupBy, StatsParameters.Sort, StatsParameters.Limit };
+
         private readonly List<StatsFilter> filters = new List<StatsFilter>();
 
-        private StatsRequest(StatsSource source, TimeProvider timeProvider)
+        public StatsRequest(StatsSource source, TimeProvider timeProvider)
         {
             this.Source = source;
             this.Calendar = new StatsCalendar(timeProvider);
@@ -46,6 +48,14 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public bool HasFilters
+        {
+            get
+            {
+                return this.filters.Count > 0 || this.From != null || this.To != null || this.Direction != null;
+            }
+        }
+
         public IEnumerable<StatsAxis> Axes
         {
             get
@@ -71,12 +81,34 @@ namespace Ploc.Ploud.Api
                 request.Read(name, query[name].Count == 1 ? query[name][0] : null);
             }
 
-            if (request.From > request.To)
+            request.Validate();
+
+            return request;
+        }
+
+        public bool TryReadFilter(string name, string value)
+        {
+            if (GroupParameters.Contains(name))
+            {
+                return false;
+            }
+
+            this.Read(name, value);
+
+            return true;
+        }
+
+        public void Validate()
+        {
+            if (this.From > this.To)
             {
                 throw Invalid(StatsParameters.To);
             }
 
-            return request.Sort?.IsAvailable(request) == false ? throw Invalid(StatsParameters.Sort) : request;
+            if (this.Sort?.IsAvailable(this) == false)
+            {
+                throw Invalid(StatsParameters.Sort);
+            }
         }
 
         public bool IsMatch(StatsRow row)

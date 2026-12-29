@@ -18,7 +18,7 @@ namespace Ploc.Ploud.Api
 
         public virtual IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>();
 
-        public virtual IReadOnlyList<StatsAxis> Axes { get; } = Array.Empty<StatsAxis>();
+        public virtual StatsSource Stats => null;
 
         public virtual IReadOnlyList<string> SearchColumns { get; } = new[] { NameColumn };
 
@@ -30,9 +30,9 @@ namespace Ploc.Ploud.Api
         {
             IReadOnlyList<CellarEntry> entries = await reader.GetEntriesAsync<T>(request.Conditions, this.Orders, this.SearchColumns);
 
-            if (request.AxisFilters.Count > 0)
+            if (request.Stats?.HasFilters == true)
             {
-                IReadOnlySet<string> matches = await this.GetMatchesAsync(reader, request);
+                IReadOnlySet<string> matches = await this.GetMatchesAsync(reader, request.Stats);
                 entries = entries.Where(entry => matches.Contains(entry.Identifier)).ToList();
             }
 
@@ -74,7 +74,7 @@ namespace Ploc.Ploud.Api
 
         protected abstract Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<T> ploudObjects, IReadOnlySet<string> includes);
 
-        protected virtual Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, CellarRequest request)
+        protected virtual Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
         {
             throw new NotSupportedException();
         }

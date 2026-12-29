@@ -12,15 +12,16 @@ namespace Ploc.Ploud.Api
 
         public override string SingularName => "rackItem";
 
-        public override IReadOnlyDictionary<string, Func<string, CellarCondition>> Filters { get; } = new Dictionary<string, Func<string, CellarCondition>>
-        {
-            ["rack"] = CellarFilters.Identifier("rack"),
-            ["wine"] = CellarFilters.Identifier("wine")
-        };
+        public override StatsSource Stats => RackStats.Source;
 
         public override IReadOnlyList<string> SearchColumns { get; } = Array.Empty<string>();
 
         protected override IReadOnlyList<CellarOrder> Orders { get; } = new[] { new CellarOrder("rack"), new CellarOrder("row"), new CellarOrder("column") };
+
+        protected override async Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
+        {
+            return (await RackStats.GetRowsAsync(reader, request)).Select(row => row.Slot.RackItem).Where(identifier => identifier != null).ToHashSet(StringComparer.Ordinal);
+        }
 
         protected override async Task<IReadOnlyList<object>> MapAsync(ICellarReader reader, IReadOnlyList<RackItem> rackItems, IReadOnlySet<string> includes)
         {

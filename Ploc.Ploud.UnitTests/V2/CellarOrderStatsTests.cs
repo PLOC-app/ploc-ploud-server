@@ -89,6 +89,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("?vendor=domain", 3, 11, 0)]
         [DataRow("?vendor=none", 5, 0, 5)]
         [DataRow("?year=none", 2, 0, 2)]
+        [DataRow("?year=2024,2025", 8, 30, 6)]
+        [DataRow("?occasion=none&direction=out", 0, 0, 0)]
+        [DataRow("?occasion=none&direction=in", 5, 29, 0)]
         [DataRow("?month=2025-02", 3, 11, 0)]
         [DataRow("?month=2025-01,2025-03", 2, 13, 4)]
         [DataRow("?wine=deleted", 1, 0, 1)]
@@ -111,11 +114,13 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("?groupBy=year", "year", "2023|2024|2025|")]
         [DataRow("?groupBy=year&timeZone=Europe/Paris", "year", "2024|2025|")]
         [DataRow("?groupBy=month", "month", "2023-12|2024-05|2025-01|2025-02|2025-03|2025-04|")]
+        [DataRow("?groupBy=month&timeZone=Europe/Paris", "month", "2024-01|2024-05|2025-01|2025-02|2025-03|2025-04|")]
+        [DataRow("?groupBy=vendor,occasion&direction=in&sort=orders&limit=2", "vendor", "vendor|domain")]
         [DataRow("?groupBy=occasion&direction=out", "occasion", "gift|party|enjoy|ephemeralCovid")]
         [DataRow("?groupBy=vendor&sort=lastDate", "vendor", "vendor|domain|")]
         [DataRow("?groupBy=vendor&sort=purchases&limit=1", "vendor", "vendor")]
-        [DataRow("?groupBy=phase&direction=out", "phase", "tooYoung|ready|")]
-        [DataRow("?groupBy=phase&direction=out&timeZone=Europe/Paris", "phase", "tooYoung|ready|")]
+        [DataRow("?groupBy=phase&direction=out&wine=aged", "phase", "tooYoung|ready|")]
+        [DataRow("?groupBy=phase&direction=out&wine=aged&timeZone=Europe/Paris", "phase", "ready|")]
         [DataRow("?groupBy=isFavorite&wine=deleted", "isFavorite", "")]
         [DataRow("?groupBy=wine&direction=out", "wine", "aged|w1|deleted")]
         public async Task GroupsAreOrdered(string query, string axis, string expected)
@@ -155,6 +160,81 @@ namespace Ploc.Ploud.UnitTests.V2
                 .Sum(value => value.GetDouble());
 
             Assert.AreEqual(Math.Round(amount, 2), GetAmount((await this.GetAsync(string.Empty)).GetProperty("total")));
+        }
+
+        [TestMethod]
+        [DataRow("year")]
+        [DataRow("month")]
+        [DataRow("occasion")]
+        [DataRow("vendor")]
+        [DataRow("wine")]
+        [DataRow("color")]
+        public async Task EveryGroupCanBeListed(string axis)
+        {
+            foreach (JsonElement group in (await this.GetAsync(string.Concat("?groupBy=", axis))).GetProperty("groups").EnumerateArray())
+            {
+                JsonElement key = group.GetProperty(axis);
+                string value = key.ValueKind switch
+                {
+                    JsonValueKind.Null => "none",
+                    JsonValueKind.Object => key.GetProperty("id").GetString(),
+                    _ => key.ToString()
+                };
+                string filter = string.Concat(axis, "=", Uri.EscapeDataString(value));
+
+                Assert.AreEqual(group.GetProperty("orders").GetInt32(), (await this.GetItemsAsync(filter)).Length, filter);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("direction=out&from=2025-01-01", "orphan|mixed")]
+        [DataRow("direction=in&month=2025-02", "in-unpriced|in-none|in-chf")]
+        [DataRow("occasion=gift,enjoy&timeZone=Europe/Paris", "orphan|mixed")]
+        [DataRow("from=2024-01-01&to=2024-01-01&timeZone=Europe/Paris", "new-year")]
+        [DataRow("to=2023-12-31&timeZone=Europe/Paris", "")]
+        [DataRow("wine=aged,deleted&direction=out&year=2025", "orphan|mixed")]
+        [DataRow("direction=out&pageSize=1&page=2", "mixed")]
+        public async Task ListAcceptsTheSameFilters(string query, string expected)
+        {
+            Assert.AreEqual(expected, string.Join("|", await this.GetItemsAsync(query)));
+        }
+
+        [TestMethod]
+        [DataRow("limit=1", "unknown_parameter", "limit")]
+        [DataRow("sort=x", "unknown_parameter", "sort")]
+        [DataRow("groupBy=wine", "unknown_parameter", "groupBy")]
+        [DataRow("from=2025-02-01&to=2025-01-01", "invalid_parameter", "to")]
+        [DataRow("direction=both", "invalid_parameter", "direction")]
+        [DataRow("phaseYear=2025", "unknown_parameter", "phaseYear")]
+        public async Task ListRefusesInvalidParameters(string query, string error, string parameter)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/orders?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\",\"parameter\":\"{parameter}\"}}", await response.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
+        public async Task NegativeQuantitiesAreIgnored()
+        {
+            this.Execute("update io set \"in\" = -5 where id = 'mixed'; update io set \"out\" = -5 where id = 'in-chf'");
+
+            JsonElement total = (await this.GetAsync("?wine=aged")).GetProperty("total");
+
+            Assert.AreEqual((18, 7), (total.GetProperty("purchases").GetInt32(), total.GetProperty("consumptions").GetInt32()));
+        }
+
+        [TestMethod]
+        public async Task SpentIsRoundedAndMissingCurrencyIsLast()
+        {
+            ICellar cellar = new Cellar(this.path);
+            Save(cellar, "a", "spent", CellarFixture.Date, 1, 0, 0.1f, "EUR", null);
+            Save(cellar, "b", "spent", CellarFixture.Date, 1, 0, 0.2f, "EUR", null);
+            Save(cellar, "c", "spent", CellarFixture.Date, 9, 0, 1, null, null);
+
+            Assert.AreEqual(
+                "[{\"currency\":\"EUR\",\"amount\":0.3,\"bottles\":2,\"averagePrice\":0.15},{\"currency\":null,\"amount\":9,\"bottles\":9,\"averagePrice\":1}]",
+                (await this.GetAsync("?wine=spent")).GetProperty("total").GetProperty("spent").GetRawText());
         }
 
         [TestMethod]
@@ -229,6 +309,15 @@ namespace Ploc.Ploud.UnitTests.V2
         private static double GetAmount(JsonElement measures)
         {
             return measures.GetProperty("spent").EnumerateArray().Sum(spent => spent.GetProperty("amount").GetDouble());
+        }
+
+        private async Task<string[]> GetItemsAsync(string query)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, string.Concat("v2/cellar/orders?", query), Account);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()).ToArray();
         }
 
         private void Execute(string sql)

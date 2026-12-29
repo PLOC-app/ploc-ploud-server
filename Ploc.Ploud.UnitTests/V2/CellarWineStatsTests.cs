@@ -129,6 +129,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("wine")]
         [DataRow("country")]
         [DataRow("region")]
+        [DataRow("appellation")]
         [DataRow("classification")]
         [DataRow("color")]
         [DataRow("vintage")]
@@ -207,6 +208,89 @@ namespace Ploc.Ploud.UnitTests.V2
 
             Assert.AreEqual(year, stats.GetProperty("phaseYear").GetInt32());
             Assert.AreEqual(timeZone, stats.GetProperty("timeZone").GetString());
+        }
+
+        [TestMethod]
+        [DataRow("country")]
+        [DataRow("region")]
+        [DataRow("appellation")]
+        [DataRow("classification")]
+        [DataRow("color")]
+        [DataRow("bottleFormat")]
+        [DataRow("owner")]
+        public async Task EveryReferenceReadsItsOwnField(string axis)
+        {
+            this.Save("references", wine =>
+            {
+                wine.Country = "id-country";
+                wine.Region = "id-region";
+                wine.Appellation = "id-appellation";
+                wine.Classification = "id-classification";
+                wine.Color = "id-color";
+                wine.BottleFormat = "id-bottleFormat";
+                wine.Owner = "id-owner";
+            });
+
+            JsonElement group = (await this.GetAsync(string.Concat("stats/wines?wine=references&groupBy=", axis))).GetProperty("groups")[0];
+
+            Assert.AreEqual(string.Concat("id-", axis), group.GetProperty(axis).GetProperty("id").GetString());
+        }
+
+        [TestMethod]
+        public async Task InStockSplitsTheWines()
+        {
+            this.SaveSamples();
+
+            Assert.AreEqual((6, 1), (await this.GetWinesAsync("true"), await this.GetWinesAsync("false")));
+        }
+
+        [TestMethod]
+        public async Task TwoAxesCanBeSorted()
+        {
+            this.SaveSamples();
+            this.Execute("delete from wine where id in ('w1', 'w2', 'w''3', 'young')");
+
+            JsonElement stats = await this.GetAsync("stats/wines?groupBy=vintage,phase&sort=bottles&limit=2");
+
+            Assert.AreEqual(3, stats.GetProperty("groupCount").GetInt32());
+            Assert.AreEqual("2010 peak 8|2020 ready 7", string.Join("|", stats.GetProperty("groups").EnumerateArray().Select(group => $"{group.GetProperty("vintage")} {group.GetProperty("phase")} {group.GetProperty("bottles")}")));
+        }
+
+        [TestMethod]
+        [DataRow("wines", "2020|2010|2018|")]
+        [DataRow("unracked", "2020|2010|2018|")]
+        [DataRow("pricedBottles", "2020|2010|2018|")]
+        public async Task EveryMeasureCanSort(string sort, string expected)
+        {
+            this.SaveSamples();
+            this.SaveSample("more", Red, 2020, 30, 1, 0, 0);
+
+            Assert.AreEqual(expected, string.Join("|", await this.GetKeysAsync(string.Concat("stats/wines?groupBy=vintage&sort=", sort), "vintage")));
+        }
+
+        [TestMethod]
+        public async Task ValueIsRounded()
+        {
+            this.SaveSample("a", Red, 1990, 1, 0.1f, 0, 0);
+            this.SaveSample("b", Red, 1990, 1, 0.2f, 0, 0);
+
+            Assert.AreEqual("0.3", (await this.GetAsync("stats/wines?vintage=1990")).GetProperty("total").GetProperty("value").GetRawText());
+        }
+
+        [TestMethod]
+        public async Task UnrackedIsNeverNegative()
+        {
+            this.Execute("update wine set bottles = 1 where id = 'w1'");
+
+            Assert.AreEqual(0, (await this.GetAsync("stats/wines?wine=w1")).GetProperty("total").GetProperty("unracked").GetInt32());
+        }
+
+        [TestMethod]
+        public async Task PercentagesStayInTags()
+        {
+            this.Save("percentage", wine => wine.Tags = "Promo 20%, 50% off");
+
+            CollectionAssert.AreEquivalent(new[] { "Promo 20%", "50% off" }, await this.GetKeysAsync("stats/wines?wine=percentage&groupBy=tag", "tag"));
         }
 
         [TestMethod]
@@ -403,6 +487,11 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.GetAsync("stats/wines?groupBy=wine,color&phase=ready,none");
 
             CollectionAssert.AreEqual(content, File.ReadAllBytes(this.path));
+        }
+
+        private async Task<int> GetWinesAsync(string inStock)
+        {
+            return (await this.GetAsync(string.Concat("stats/wines?inStock=", inStock))).GetProperty("total").GetProperty("wines").GetInt32();
         }
 
         private void SaveSamples()

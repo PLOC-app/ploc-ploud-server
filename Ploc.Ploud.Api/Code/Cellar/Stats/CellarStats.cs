@@ -89,14 +89,17 @@ namespace Ploc.Ploud.Api
 
         private static CellarPeriodsModel<T> MapPeriods<T>(IReadOnlyList<StatsRow> rows, DateOnly today, Func<DateOnly, DateOnly, IReadOnlyList<StatsRow>, T> map)
         {
-            return new CellarPeriodsModel<T>(
-                Map(new DateOnly(today.Year, today.Month, 1)),
-                Map(new DateOnly(today.Year, 1, 1)),
-                Map(today.AddYears(-1).AddDays(1)));
+            DateOnly month = new DateOnly(today.Year, today.Month, 1);
 
-            T Map(DateOnly from)
+            return new CellarPeriodsModel<T>(
+                Map(month, today),
+                Map(month.AddMonths(-1), month.AddDays(-1)),
+                Map(new DateOnly(today.Year, 1, 1), today),
+                Map(today.AddYears(-1).AddDays(1), today));
+
+            T Map(DateOnly from, DateOnly to)
             {
-                return map(from, today, rows.Where(row => IsBetween(row.LocalDate, from, today)).ToList());
+                return map(from, to, rows.Where(row => IsBetween(row.LocalDate, from, to)).ToList());
             }
         }
 
@@ -112,7 +115,7 @@ namespace Ploc.Ploud.Api
 
         private static CellarConsumptionsModel MapConsumptions(DateOnly from, DateOnly to, IReadOnlyList<StatsRow> rows)
         {
-            return new CellarConsumptionsModel(from, to, rows.Count, OrderStats.Source.Compute("consumptions", rows));
+            return new CellarConsumptionsModel(from, to, rows.Count, OrderStats.Source.Compute("consumptions", rows), OrderStats.GetOccasions(rows));
         }
 
         private static CellarTastingNotesModel MapTastingNotes(DateOnly from, DateOnly to, IReadOnlyList<StatsRow> rows)
