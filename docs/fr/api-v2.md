@@ -116,6 +116,11 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
         "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averagePrice": 20.67 }]
       }
     },
+    "consumptions": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "orders": 3, "bottles": 4 },
+      "year": { "from": "2024-01-01", "to": "2024-06-15", "orders": 31, "bottles": 43 },
+      "last12Months": { "from": "2023-06-16", "to": "2024-06-15", "orders": 74, "bottles": 105 }
+    },
     "tastingNotes": {
       "month": { "from": "2024-06-01", "to": "2024-06-15", "count": 1, "rated": 1, "averageNote": 92 },
       "year": { "from": "2024-01-01", "to": "2024-06-15", "count": 14, "rated": 12, "averageNote": 87.25 },
@@ -191,6 +196,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
   - `wines` : seulement les vins qui ont au moins une bouteille. `count` compte ces vins, et `phases` leurs bouteilles par [phase de garde](#phase-de-garde). `none` : phase inconnue.
   - `racks` : emplacements occupés, capacité et emplacements vides des [casiers](#casiers).
   - `purchases` : achats. `bottles` compte toutes les bouteilles achetées, et `spent` seulement celles dont le prix est renseigné, par devise.
+  - `consumptions` : sorties. `orders` compte les mouvements et `bottles` les bouteilles sorties. Un mouvement qui a des entrées et des sorties compte aussi dans `purchases`.
   - `tastingNotes` : notes de dégustation de toutes les sources. `averageNote` est la moyenne des `rated` notes chiffrées, ou `null`.
   - `month` et `year` : le mois et l'année en cours, jusqu'à aujourd'hui. `last12Months` : les 12 derniers mois. `from` et `to` sont inclus, et peuvent être passés à `/v2/cellar/stats/orders` et `/v2/cellar/stats/tasting-notes`.
   - Les jours suivent `UTC`. Pour un autre fuseau horaire, ajoutez par exemple `?timeZone=Europe/Paris`. C'est le seul paramètre accepté.

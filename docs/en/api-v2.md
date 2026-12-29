@@ -116,6 +116,11 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
         "spent": [{ "currency": "EUR", "amount": 2480, "bottles": 120, "averagePrice": 20.67 }]
       }
     },
+    "consumptions": {
+      "month": { "from": "2024-06-01", "to": "2024-06-15", "orders": 3, "bottles": 4 },
+      "year": { "from": "2024-01-01", "to": "2024-06-15", "orders": 31, "bottles": 43 },
+      "last12Months": { "from": "2023-06-16", "to": "2024-06-15", "orders": 74, "bottles": 105 }
+    },
     "tastingNotes": {
       "month": { "from": "2024-06-01", "to": "2024-06-15", "count": 1, "rated": 1, "averageNote": 92 },
       "year": { "from": "2024-01-01", "to": "2024-06-15", "count": 14, "rated": 12, "averageNote": 87.25 },
@@ -191,6 +196,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
   - `wines`: only wines with at least one bottle. `count` counts these wines, and `phases` their bottles by [drinking phase](#drinking-phase). `none`: unknown phase.
   - `racks`: occupied slots, capacity and empty slots of the [racks](#racks).
   - `purchases`: purchases. `bottles` counts all the bottles bought, and `spent` only those with a price, by currency.
+  - `consumptions`: consumptions. `orders` counts the movements and `bottles` the bottles taken out. A movement with both purchases and consumptions also counts in `purchases`.
   - `tastingNotes`: tasting notes from all sources. `averageNote` is the average of the `rated` notes with a score, or `null`.
   - `month` and `year`: the current month and year, up to today. `last12Months`: the last 12 months. `from` and `to` are included, and can be passed to `/v2/cellar/stats/orders` and `/v2/cellar/stats/tasting-notes`.
   - Days follow `UTC`. For another time zone, add for example `?timeZone=Europe/Paris`. It is the only parameter accepted.

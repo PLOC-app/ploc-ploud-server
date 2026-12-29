@@ -12,14 +12,14 @@ namespace Ploc.Ploud.Api
     {
         private readonly StatsRequest wines;
         private readonly StatsRequest racks;
-        private readonly StatsRequest purchases;
+        private readonly StatsRequest orders;
         private readonly StatsRequest tastingNotes;
 
         private CellarStats(IQueryCollection query, TimeProvider timeProvider)
         {
             this.wines = CreateRequest(WineStats.Source, query, timeProvider, (StatsParameters.GroupBy, "phase"), (StatsParameters.InStock, "true"));
             this.racks = CreateRequest(RackStats.Source, query, timeProvider);
-            this.purchases = CreateRequest(OrderStats.Source, query, timeProvider, (StatsParameters.Direction, "in"));
+            this.orders = CreateRequest(OrderStats.Source, query, timeProvider);
             this.tastingNotes = CreateRequest(TastingNotesStats.Source, query, timeProvider);
         }
 
@@ -33,12 +33,14 @@ namespace Ploc.Ploud.Api
         public async Task<CellarStatsModel> GetAsync(ICellarReader reader)
         {
             DateOnly today = this.wines.Calendar.Today;
+            IReadOnlyList<StatsRow> orders = await OrderStats.GetRowsAsync(reader, this.orders);
 
             return new CellarStatsModel(
                 this.wines.Calendar.TimeZone.Id,
                 MapWines(await WineStats.GetRowsAsync(reader, this.wines)),
                 MapRacks(await RackStats.GetRowsAsync(reader, this.racks)),
-                MapPeriods(await OrderStats.GetRowsAsync(reader, this.purchases), today, MapPurchases),
+                MapPeriods(orders.Where(row => row.Purchases > 0).ToList(), today, MapPurchases),
+                MapPeriods(orders.Where(row => row.Consumptions > 0).ToList(), today, MapConsumptions),
                 MapPeriods(await TastingNotesStats.GetRowsAsync(reader, this.tastingNotes), today, MapTastingNotes));
         }
 
@@ -106,6 +108,11 @@ namespace Ploc.Ploud.Api
         private static CellarPurchasesModel MapPurchases(DateOnly from, DateOnly to, IReadOnlyList<StatsRow> rows)
         {
             return new CellarPurchasesModel(from, to, rows.Count, OrderStats.Source.Compute("purchases", rows), OrderStats.GetSpent(rows));
+        }
+
+        private static CellarConsumptionsModel MapConsumptions(DateOnly from, DateOnly to, IReadOnlyList<StatsRow> rows)
+        {
+            return new CellarConsumptionsModel(from, to, rows.Count, OrderStats.Source.Compute("consumptions", rows));
         }
 
         private static CellarTastingNotesModel MapTastingNotes(DateOnly from, DateOnly to, IReadOnlyList<StatsRow> rows)

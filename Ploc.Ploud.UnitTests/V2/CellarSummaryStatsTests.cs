@@ -37,10 +37,12 @@ namespace Ploc.Ploud.UnitTests.V2
             SaveOrder(cellar, "today", new DateTime(2025, 12, 29, 9, 0, 0, DateTimeKind.Utc), 6, 0, 10, "EUR");
             SaveOrder(cellar, "month", new DateTime(2025, 11, 30, 23, 30, 0, DateTimeKind.Utc), 1, 0, 0, null);
             SaveOrder(cellar, "year", new DateTime(2025, 1, 1, 12, 0, 0, DateTimeKind.Utc), 2, 0, 30, "CHF");
-            SaveOrder(cellar, "rolling", new DateTime(2024, 12, 30, 12, 0, 0, DateTimeKind.Utc), 3, 0, 20, "EUR");
+            SaveOrder(cellar, "rolling", new DateTime(2024, 12, 30, 12, 0, 0, DateTimeKind.Utc), 3, 1, 20, "EUR");
             SaveOrder(cellar, "old", new DateTime(2024, 12, 29, 12, 0, 0, DateTimeKind.Utc), 50, 0, 20, "EUR");
             SaveOrder(cellar, "future", new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), 50, 0, 20, "EUR");
             SaveOrder(cellar, "out", new DateTime(2025, 12, 20, 12, 0, 0, DateTimeKind.Utc), 0, 5, 0, null);
+            SaveOrder(cellar, "out-old", new DateTime(2024, 12, 29, 12, 0, 0, DateTimeKind.Utc), 0, 40, 0, null);
+            SaveOrder(cellar, "out-future", new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), 0, 40, 0, null);
             SaveNotes(cellar, "n1", new DateTime(2025, 12, 24, 20, 0, 0, DateTimeKind.Utc), 90);
             SaveNotes(cellar, "n2", new DateTime(2025, 12, 25, 20, 0, 0, DateTimeKind.Utc), 0);
             SaveNotes(cellar, "n3", new DateTime(2025, 6, 1, 20, 0, 0, DateTimeKind.Utc), 81);
@@ -83,6 +85,10 @@ namespace Ploc.Ploud.UnitTests.V2
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":6,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averagePrice\":10}]},"
                     + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":3,\"bottles\":9,\"spent\":[{\"currency\":\"EUR\",\"amount\":60,\"bottles\":6,\"averagePrice\":10},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]},"
                     + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":4,\"bottles\":12,\"spent\":[{\"currency\":\"EUR\",\"amount\":120,\"bottles\":9,\"averagePrice\":13.33},{\"currency\":\"CHF\",\"amount\":60,\"bottles\":2,\"averagePrice\":30}]}},"
+                    + "\"consumptions\":{"
+                    + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5},"
+                    + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"orders\":1,\"bottles\":5},"
+                    + "\"last12Months\":{\"from\":\"2024-12-30\",\"to\":\"2025-12-29\",\"orders\":2,\"bottles\":6}},"
                     + "\"tastingNotes\":{"
                     + "\"month\":{\"from\":\"2025-12-01\",\"to\":\"2025-12-29\",\"count\":2,\"rated\":1,\"averageNote\":90},"
                     + "\"year\":{\"from\":\"2025-01-01\",\"to\":\"2025-12-29\",\"count\":3,\"rated\":2,\"averageNote\":85.5},"
@@ -131,10 +137,17 @@ namespace Ploc.Ploud.UnitTests.V2
             foreach (string period in new[] { "month", "year", "last12Months" })
             {
                 JsonElement purchases = stats.GetProperty("purchases").GetProperty(period);
+                JsonElement consumptions = stats.GetProperty("consumptions").GetProperty(period);
                 JsonElement notes = stats.GetProperty("tastingNotes").GetProperty(period);
                 string dates = $"from={purchases.GetProperty("from").GetString()}&to={purchases.GetProperty("to").GetString()}";
 
-                AssertSame(await this.GetTotalAsync(string.Concat("orders?direction=in&", dates)), purchases, "orders", "spent");
+                JsonElement incoming = await this.GetTotalAsync(string.Concat("orders?direction=in&", dates));
+                JsonElement outgoing = await this.GetTotalAsync(string.Concat("orders?direction=out&", dates));
+
+                AssertSame(incoming, purchases, "orders", "spent");
+                AssertSame(outgoing, consumptions, "orders");
+                Assert.AreEqual(incoming.GetProperty("purchases").GetRawText(), purchases.GetProperty("bottles").GetRawText());
+                Assert.AreEqual(outgoing.GetProperty("consumptions").GetRawText(), consumptions.GetProperty("bottles").GetRawText());
                 AssertSame(await this.GetTotalAsync(string.Concat("tasting-notes?", dates)), notes, "rated", "averageNote");
             }
         }
