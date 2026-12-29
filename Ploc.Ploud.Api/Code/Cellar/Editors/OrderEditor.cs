@@ -8,9 +8,9 @@ namespace Ploc.Ploud.Api
     {
         private const int CurrencyLength = 3;
 
-        private const int MaxBottles = 100000;
+        public const int MaxBottles = 100000;
 
-        private const double MaxPrice = 10000000;
+        public const double MaxPrice = 10000000;
 
         private const string WineField = "wine";
 

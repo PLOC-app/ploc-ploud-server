@@ -58,6 +58,58 @@ namespace Ploc.Ploud.Library
             }
         }
 
+        public static IReadOnlyList<string> MapReadableDataToObject(this DbDataReader dataReader, IPloudObject obj, ICryptoProvider cryptoProvider, IReadOnlyList<(PropertyInfo Property, DataStoreAttribute Attribute)> columns)
+        {
+            List<string> unreadableProperties = new List<string>();
+
+            for (int i = 0; i < columns.Count; i++)
+            {
+                try
+                {
+                    if (dataReader.IsDBNull(i))
+                    {
+                        continue;
+                    }
+
+                    SetValue(obj, columns[i].Property, columns[i].Attribute, dataReader.GetValue(i), cryptoProvider);
+
+                    if (IsReplacedByDefault(dataReader, i, columns[i].Property.PropertyType))
+                    {
+                        unreadableProperties.Add(columns[i].Property.Name);
+                    }
+                }
+                catch (Exception exception) when (exception is not SQLiteException)
+                {
+                    unreadableProperties.Add(columns[i].Property.Name);
+                }
+            }
+
+            return unreadableProperties;
+        }
+
+        private static bool IsReplacedByDefault(DbDataReader dataReader, int ordinal, Type propertyType)
+        {
+            if (propertyType == typeof(string))
+            {
+                return false;
+            }
+
+            object rawValue = dataReader.GetValue(ordinal);
+
+            if (rawValue is not string && dataReader is SQLiteDataReader sqliteDataReader)
+            {
+                switch (sqliteDataReader.GetFieldAffinity(ordinal))
+                {
+                    case TypeAffinity.Blob:
+                        return true;
+                    case TypeAffinity.Text:
+                        return !string.IsNullOrWhiteSpace(sqliteDataReader.GetString(ordinal));
+                }
+            }
+
+            return propertyType == typeof(int) && Convert.ToInt64(rawValue) is < int.MinValue or > int.MaxValue;
+        }
+
         private static void SetValue(IPloudObject obj, PropertyInfo propertyInfo, DataStoreAttribute dataStoreAttribute, object rawValue, ICryptoProvider cryptoProvider)
         {
             if (propertyInfo.PropertyType.IsEnum)

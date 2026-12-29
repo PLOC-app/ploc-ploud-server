@@ -39,6 +39,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/stats/orders` | [Statistiques](#mouvements) sur les achats et les sorties |
 | `GET /v2/cellar/stats/racks` | [Statistiques](#casiers) sur le remplissage des casiers |
 | `GET /v2/cellar/stats/tasting-notes` | [Statistiques](#dégustations) sur les notes de dégustation |
+| `GET /v2/cellar/issues` | [Anomalies](#anomalies) de la cave |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
 Dans l'adresse, les types s'écrivent toujours au pluriel et en minuscules :
@@ -567,6 +568,75 @@ Avec qui vous dégustez le plus :
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/tasting-notes?groupBy=person&source=me"
 ```
+
+## Anomalies
+
+`GET /v2/cellar/issues` vérifie la cohérence de la cave et renvoie une [page](#pages) d'anomalies. Rien n'est modifié ni corrigé.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/issues?severity=error,warning&pageSize=2"
+```
+
+```json
+{
+  "items": [
+    {
+      "code": "missing-image",
+      "severity": "error",
+      "object": { "type": "wine", "id": "w1", "name": "Château Exemple", "vintage": 2018, "color": { "id": "8024", "name": "Rouge" } },
+      "details": { "field": "coverImage", "document": "d1" }
+    },
+    {
+      "code": "stock-mismatch",
+      "severity": "warning",
+      "object": { "type": "wine", "id": "w1", "name": "Château Exemple", "vintage": 2018, "color": { "id": "8024", "name": "Rouge" } },
+      "details": { "actual": 6, "expected": 5, "purchases": 6, "consumptions": 1, "racked": 2 }
+    }
+  ],
+  "page": 1,
+  "pageSize": 2,
+  "totalItems": 2,
+  "totalPages": 1
+}
+```
+
+`severity` vaut `error` (donnée perdue ou inutilisable), `warning` (donnée douteuse) ou `info`. Les anomalies sont classées dans cet ordre, puis par code.
+
+| `code` | `severity` | Anomalie | `details` |
+|---|---|---|---|
+| `invalid-stock` | `error` | Stock négatif, ou inférieur au nombre de bouteilles rangées | `bottles`, `racked` |
+| `stock-mismatch` | `warning` | Stock différent de celui que donnent les entrées, les sorties et les casiers | `actual`, `expected`, `purchases`, `consumptions`, `racked` |
+| `unsupported-inventory-mode` | `info` | Vin dont `inventoryMode` n'est pas `automatic` | `inventoryMode` |
+| `broken-reference` | `error` | Lien vers un objet qui n'existe pas | `field`, `id` |
+| `missing-parent` | `warning` | Entrée ou sortie sans vin, emplacement sans casier | `field` |
+| `empty-order` | `info` | Mouvement sans aucune bouteille entrée ni sortie | |
+| `missing-name` | `warning` | Vin sans nom | |
+| `missing-region` | `warning` | Appellation sans région, ou vin avec une appellation mais sans région | `field`, et `expected` pour un vin |
+| `missing-country` | `warning` | Région sans pays, ou vin avec une région mais sans pays | `field`, et `expected` pour un vin |
+| `place-mismatch` | `warning` | Vin dont la région n'est pas celle de l'appellation, ou dont le pays n'est pas celui de la région | `field`, `actual`, `expected` |
+| `missing-image` | `error` | `image` ou `coverImage` d'un vin, ou `image` d'une note de dégustation : le document n'existe pas | `field`, `document` |
+| `empty-image` | `error` | Même champ : le document n'a pas de contenu | `field`, `document` |
+| `invalid-image` | `warning` | Même champ : le document n'est pas une image | `field`, `document` |
+| `empty-document` | `warning` | Document sans contenu, sauf les dossiers | |
+| `duplicate-position` | `warning` | Plusieurs bouteilles à la même place d'un casier, sauf dans les emplacements `box` | `row`, `column`, `ids` |
+| `outside-rack` | `warning` | Emplacement hors des limites de son casier | `row`, `column`, `rows`, `columns` |
+| `unreadable-object` | `error` | Objet dont un champ est illisible. Il peut empêcher la lecture de toute sa liste (`cellar_unavailable`) | `fields` |
+| `deleted-object` | `error` | Objet présent mais marqué comme supprimé : la synchronisation ignore ses modifications | |
+| `ambiguous-identifier` | `warning` | Identifiants du même type qui ne diffèrent que par les majuscules | `ids` |
+| `invalid-value` | `warning` | Valeur hors limites, par exemple une note supérieure à 100, un prix négatif ou une devise incorrecte | `field`, `value` |
+| `reversed-period` | `warning` | `drinkPeriod`, `apogee` ou `service` dont le début dépasse la fin | `field`, `from`, `to` |
+| `future-timestamp` | `warning` | `timestamp` en avance de plus d'un jour | `timestamp` |
+| `unused` | `info` | Région ou appellation sans aucun vin, vendeur sans aucune entrée ni sortie. Le catalogue fourni par PLOC n'est pas signalé | |
+
+- `code`, `type` et `severity` filtrent les anomalies et acceptent plusieurs valeurs séparées par des virgules. `type` est au singulier, comme dans `object` : `type=wine,rackItem`.
+- `type` accepte aussi `globalParameter`, un réglage de la cave comme la devise. Illisible, il bloque le résumé et les statistiques des vins.
+- Pour un vin, `object` contient aussi `vintage`, le millésime, et `color`, la couleur. Ces deux propriétés sont absentes si elles ne sont pas renseignées, et pour les autres types. Le nom de `color` vaut `null` si la couleur n'existe plus.
+- Un même objet peut avoir plusieurs anomalies.
+- `fields` donne les noms internes des champs, qui peuvent différer de ceux de l'API.
+- Pour `stock-mismatch`, `expected` est le stock que PLOUD calcule à partir des mouvements et des casiers. C'est de cette valeur, et non de `actual`, que partira la prochaine entrée ou sortie créée par l'API. S'il est trop bas, il manque sans doute une entrée : ajoutez-la d'abord.
+- Pour `missing-region` et `missing-country`, `expected` est la région de l'appellation ou le pays de la région. Il vaut `null` s'il est inconnu.
+- Un stock sans aucune entrée ni sortie n'est pas un `stock-mismatch` : PLOUD le conserve.
+- `details` vaut `null` s'il n'y a rien à préciser.
 
 ## Format des réponses
 
