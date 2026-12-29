@@ -40,7 +40,7 @@ Dans l'adresse, les types s'écrivent toujours au pluriel et en minuscules :
 
 | Type | Contenu | Filtres | `q` | Ordre |
 |---|---|---|---|---|
-| `wines` | Vins | `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `inStock` | Oui | Nom |
+| `wines` | Vins | `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `grape`, `meal`, `tag`, `inStock` | Oui | Nom |
 | `racks` | Casiers | | Oui | Nom |
 | `rack-items` | Emplacements des casiers | `rack`, `wine` | Non | Identifiant du casier, ligne, colonne |
 | `tasting-notes` | Notes de dégustation | `wine` | Oui | Date, la plus récente d'abord |
@@ -189,6 +189,8 @@ Les filtres se combinent entre eux et avec `q`. Tous doivent être respectés.
 | `vintage` | Année, de 1 à 9999 |
 | `isFavorite` | `true` ou `false` |
 | `phase` | [Phase de garde](#phase-de-garde) : `tooYoung`, `ready`, `peak` ou `past` |
+| `grape`, `tag` | Nom du cépage ou du tag, sans tenir compte des accents ni des majuscules |
+| `meal` | Une valeur de [`meals`](#vin), par exemple `redMeat` |
 | `inStock` | `true` : au moins une bouteille ; `false` : aucune |
 
 Les vins rouges en stock d'une région, par exemple :
@@ -204,7 +206,7 @@ Pour la liste et les statistiques des vins :
 - `phaseYear` calcule `phase` pour une autre année que l'année en cours.
 - `timeZone` donne le fuseau horaire de l'année en cours, par exemple `Europe/Paris`. Valeur par défaut : `UTC`.
 
-Utilisez toujours l'identifiant, pas le nom. Pour le trouver, cherchez l'objet avec `q`. Un identifiant inconnu donne une liste vide.
+Pour les objets, utilisez toujours l'identifiant, pas le nom. Pour le trouver, cherchez l'objet avec `q`. Un identifiant inconnu donne une liste vide.
 
 ## Recherche
 
@@ -229,6 +231,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
 ```json
 {
   "groupBy": ["color"],
+  "overlapping": false,
   "timeZone": "UTC",
   "phaseYear": 2026,
   "currency": "EUR",
@@ -257,15 +260,18 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
 
 | Paramètre | Effet |
 |---|---|
-| `groupBy` | Un ou deux axes séparés par une virgule. Sans lui, seul `total` est rempli |
+| `groupBy` | Un ou deux axes séparés par une virgule, dont un seul parmi `grape`, `meal` et `tag`. Sans lui, seul `total` est rempli |
 | `sort` | Classe les groupes selon une mesure, de la plus grande à la plus petite |
 | `limit` | Nombre maximal de groupes. `groupCount` donne le nombre total |
 | `inStock`, `timeZone`, `phaseYear` | Comme les [filtres](#filtres) des vins |
 
-Axes : `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite` et `phase`. Chaque axe est aussi un filtre, avec les mêmes valeurs que pour la liste des vins. Pour afficher les vins d'un groupe, passez donc son `id` ou sa valeur à `/v2/cellar/wines`.
+Axes : `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `grape`, `meal` et `tag`. Chaque axe est aussi un filtre, avec les mêmes valeurs que pour la liste des vins. Pour afficher les vins d'un groupe, passez donc son `id` ou sa valeur à `/v2/cellar/wines`.
 
 - Un axe à `null` regroupe les vins où il n'est pas renseigné. Si l'objet a été supprimé, seul `id` est renseigné.
-- La somme des groupes est égale à `total`. Les groupes vides ne sont pas renvoyés.
+- La somme des groupes est égale à `total`, sauf si `overlapping` vaut `true`. Les groupes vides ne sont pas renvoyés.
+- `overlapping` vaut `true` avec `grape`, `meal` et `tag` : un vin qui a plusieurs cépages compte dans chacun d'eux, mais une seule fois dans `total`.
+- Si un axe est aussi utilisé comme filtre, seuls les groupes demandés sont renvoyés : `groupBy=tag&tag=garde` ne donne que `garde`.
+- `grape` et `tag` sont lus dans les textes `grapes` et `tags` du vin, séparés par des virgules. Les pourcentages des cépages sont ignorés. Si un nom est écrit de plusieurs façons, le groupe porte la plus fréquente.
 - Sans `sort`, les millésimes sont croissants, les phases vont de `tooYoung` à `past` et les autres axes sont classés par nombre de bouteilles. `null` est toujours en dernier.
 - `page`, `pageSize`, `q` et `include` ne sont pas acceptés.
 
@@ -285,6 +291,12 @@ Les bouteilles qui seront à leur apogée en 2028, par région :
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=region&phase=peak&phaseYear=2028&inStock=true"
+```
+
+Les accords des vins à boire maintenant :
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=meal&phase=ready,peak&inStock=true"
 ```
 
 ## Format des réponses

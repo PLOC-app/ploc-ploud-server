@@ -90,7 +90,7 @@ namespace Ploc.Ploud.Api
         {
             StatsAxis[] groupBy = (value ?? string.Empty).Split(',').Select(name => axes.FirstOrDefault(axis => axis.Name == name)).ToArray();
 
-            return groupBy.Length > MaxGroupBy || groupBy.Contains(null) || groupBy.Distinct().Count() != groupBy.Length ? null : groupBy;
+            return groupBy.Length > MaxGroupBy || groupBy.Contains(null) || groupBy.Distinct().Count() != groupBy.Length || groupBy.Count(axis => axis.IsMultiple) > 1 ? null : groupBy;
         }
 
         private static CellarRequestException Invalid(string name)

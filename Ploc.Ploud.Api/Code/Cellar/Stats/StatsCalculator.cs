@@ -9,12 +9,14 @@ namespace Ploc.Ploud.Api
     public sealed class StatsCalculator
     {
         private readonly IReadOnlyList<StatsAxis> axes;
+        private readonly IReadOnlyList<StatsFilter> filters;
         private readonly IReadOnlyList<StatsMeasure> measures;
         private readonly StatsMeasure mainMeasure;
 
-        public StatsCalculator(IReadOnlyList<StatsAxis> axes, IReadOnlyList<StatsMeasure> measures, StatsMeasure mainMeasure)
+        public StatsCalculator(IReadOnlyList<StatsAxis> axes, IReadOnlyList<StatsFilter> filters, IReadOnlyList<StatsMeasure> measures, StatsMeasure mainMeasure)
         {
             this.axes = axes;
+            this.filters = filters;
             this.measures = measures;
             this.mainMeasure = mainMeasure;
         }
@@ -42,7 +44,8 @@ namespace Ploc.Ploud.Api
             }
 
             IEnumerable<StatsGroup> groups = rows
-                .GroupBy(row => (First: this.axes[0].GetKey(row), Last: this.axes[^1].GetKey(row)))
+                .SelectMany(this.GetGroupKeys, (row, key) => (Row: row, Key: key))
+                .GroupBy(item => item.Key, item => item.Row)
                 .Select(group => new StatsGroup(values[0][group.Key.First].Single(), values[^1][group.Key.Last].Single(), group.ToList()));
 
             return Order(groups, sort).Select(this.Map).ToList();
@@ -52,8 +55,12 @@ namespace Ploc.Ploud.Api
         {
             Func<object, StatsLabel> getLabel = await axis.GetLabelsAsync(reader);
             var items = rows
-                .GroupBy(axis.GetKey)
-                .Select(group => (group.Key, Label: group.Key == null ? null : getLabel(group.Key), Quantity: this.mainMeasure.Compute(group.ToList())))
+                .SelectMany(row => this.GetKeys(axis, row), (row, key) => (Row: row, Key: key))
+                .GroupBy(item => item.Key)
+                .Select(group => (
+                    group.Key,
+                    Label: group.Key == null ? null : getLabel(GetMainKey(axis, group.Select(item => item.Key))),
+                    Quantity: this.mainMeasure.Compute(group.Select(item => item.Row).ToList())))
                 .OrderBy(item => item.Key == null);
             var orderedItems = axis.IsOrdered
                 ? items.ThenBy(item => item.Key)
@@ -64,6 +71,27 @@ namespace Ploc.Ploud.Api
                     .ThenBy(item => item.Key?.ToString(), StringComparer.Ordinal);
 
             return orderedItems.Select((item, position) => (item.Key, Value: new StatsValue(item.Label, position))).ToLookup(item => item.Key, item => item.Value);
+        }
+
+        private IEnumerable<(object First, object Last)> GetGroupKeys(StatsRow row)
+        {
+            return this.axes.Count == 1
+                ? this.GetKeys(this.axes[0], row).Select(key => (key, key))
+                : this.GetKeys(this.axes[0], row).SelectMany(first => this.GetKeys(this.axes[1], row), (first, last) => (first, last));
+        }
+
+        private IEnumerable<object> GetKeys(StatsAxis axis, StatsRow row)
+        {
+            StatsFilter filter = this.filters.FirstOrDefault(filter => filter.Axis == axis);
+
+            return filter == null ? axis.Read(row) : axis.Read(row).Where(filter.Contains);
+        }
+
+        private static object GetMainKey(StatsAxis axis, IEnumerable<object> keys)
+        {
+            return axis.IsMultiple
+                ? keys.GroupBy(key => key.ToString(), StringComparer.Ordinal).OrderByDescending(group => group.Count()).ThenBy(group => group.Key, StringComparer.Ordinal).First().First()
+                : keys.First();
         }
 
         private static IEnumerable<StatsGroup> Order(IEnumerable<StatsGroup> groups, StatsMeasure sort)

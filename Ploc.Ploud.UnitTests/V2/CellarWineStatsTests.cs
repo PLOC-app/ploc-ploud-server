@@ -89,7 +89,7 @@ namespace Ploc.Ploud.UnitTests.V2
             });
 
             Assert.AreEqual(
-                "{\"groupBy\":[\"color\"],\"timeZone\":\"UTC\",\"phaseYear\":2025,\"currency\":\"EUR\","
+                "{\"groupBy\":[\"color\"],\"overlapping\":false,\"timeZone\":\"UTC\",\"phaseYear\":2025,\"currency\":\"EUR\","
                     + "\"total\":{\"wines\":4,\"bottles\":21,\"unracked\":18,\"value\":126,\"pricedBottles\":12},\"groupCount\":3,\"groups\":["
                     + "{\"color\":{\"id\":\"8024\",\"name\":\"Red\",\"hex\":\"#c9193a\",\"ocValue\":\"red\"},\"wines\":2,\"bottles\":14,\"unracked\":14,\"value\":126,\"pricedBottles\":12},"
                     + "{\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":" + await this.GetHexAsync("8019") + ",\"ocValue\":\"misc\"},\"wines\":1,\"bottles\":6,\"unracked\":4,\"value\":null,\"pricedBottles\":0},"
@@ -136,6 +136,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("owner")]
         [DataRow("isFavorite")]
         [DataRow("phase")]
+        [DataRow("grape")]
+        [DataRow("meal")]
+        [DataRow("tag")]
         public async Task EveryGroupCanBeListed(string axis)
         {
             this.SaveSamples();
@@ -265,6 +268,10 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("stats/wines?q=margaux", "unknown_parameter", "q")]
         [DataRow("stats/wines?include=orders", "unknown_parameter", "include")]
         [DataRow("wines?groupBy=color", "unknown_parameter", "groupBy")]
+        [DataRow("stats/wines?groupBy=grape,tag", "invalid_parameter", "groupBy")]
+        [DataRow("stats/wines?meal=pizza", "invalid_parameter", "meal")]
+        [DataRow("stats/wines?tag=", "invalid_parameter", "tag")]
+        [DataRow("wines?grape=Merlot,", "invalid_parameter", "grape")]
         [DataRow("wines?phase=old", "invalid_parameter", "phase")]
         [DataRow("racks?timeZone=UTC", "unknown_parameter", "timeZone")]
         [DataRow("racks?color=8024", "unknown_parameter", "color")]
@@ -274,6 +281,75 @@ namespace Ploc.Ploud.UnitTests.V2
 
             Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.AreEqual($"{{\"status\":\"error\",\"error\":\"{error}\",\"parameter\":\"{parameter}\"}}", await response.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
+        [DataRow("87% Cabernet sauvignon, 12.5% Merlot, Petit verdot", "Cabernet sauvignon|Merlot|Petit verdot")]
+        [DataRow("87,5% Merlot,12,5% Syrah", "Merlot|Syrah")]
+        [DataRow("Merlot 60%, Syrah (40 %)", "Merlot|Syrah")]
+        [DataRow("100% Merlot, merlot,  , 50%", "Merlot")]
+        [DataRow("Cabernet   franc\nbio", "Cabernet franc bio")]
+        [DataRow(" , ", "")]
+        [DataRow(null, "")]
+        public async Task GrapesAreReadFromTheText(string grapes, string expected)
+        {
+            this.Save("grapes", wine => wine.Grapes = grapes);
+
+            Assert.AreEqual(expected, string.Join("|", (await this.GetKeysAsync("stats/wines?groupBy=grape&wine=grapes", "grape"))));
+        }
+
+        [TestMethod]
+        public async Task SeveralValuesAreCountedInEachGroupButOnceInTheTotal()
+        {
+            this.Execute("delete from wine");
+            this.SaveTags("a", 5, "Garde, cadeau");
+            this.SaveTags("b", 3, "garde");
+            this.SaveTags("c", 2, "garde,GARDE");
+            this.SaveTags("d", 1, null);
+
+            JsonElement stats = await this.GetAsync("stats/wines?groupBy=tag");
+
+            Assert.IsTrue(stats.GetProperty("overlapping").GetBoolean());
+            Assert.AreEqual(4, stats.GetProperty("total").GetProperty("wines").GetInt32());
+            Assert.AreEqual(11, stats.GetProperty("total").GetProperty("bottles").GetInt32());
+            CollectionAssert.AreEqual(new[] { "garde", "cadeau", "" }, await this.GetKeysAsync("stats/wines?groupBy=tag", "tag"));
+            CollectionAssert.AreEqual(new[] { 10, 5, 1 }, stats.GetProperty("groups").EnumerateArray().Select(group => group.GetProperty("bottles").GetInt32()).ToArray());
+        }
+
+        [TestMethod]
+        public async Task FilteredAxisOnlyReturnsTheRequestedGroups()
+        {
+            this.Execute("delete from wine");
+            this.SaveTags("a", 5, "garde, cadeau");
+            this.SaveTags("b", 3, "à boire");
+            this.SaveTags("c", 1, null);
+
+            CollectionAssert.AreEqual(new[] { "garde" }, await this.GetKeysAsync("stats/wines?groupBy=tag&tag=GARDE", "tag"));
+            CollectionAssert.AreEqual(new[] { "garde", "à boire" }, await this.GetKeysAsync("stats/wines?groupBy=tag&tag=garde,a%20boire", "tag"));
+            CollectionAssert.AreEqual(new[] { "" }, await this.GetKeysAsync("stats/wines?groupBy=tag&tag=none", "tag"));
+            await this.AssertWinesAsync("tag=garde,none", "a", "c");
+        }
+
+        [TestMethod]
+        public async Task TextsIgnoreCaseAccentsAndApostrophes()
+        {
+            this.Execute("delete from wine");
+            this.SaveTags("a", 1, "Coup de cœur, L\u2019été, \ud83c\udf77");
+            this.SaveTags("b", 1, "l'ete, \ud83c\udf81");
+
+            CollectionAssert.AreEquivalent(new[] { "Coup de cœur", "L\u2019été", "\ud83c\udf77", "\ud83c\udf81" }, await this.GetKeysAsync("stats/wines?groupBy=tag", "tag"));
+            await this.AssertWinesAsync("tag=L'ETE", "a", "b");
+        }
+
+        [TestMethod]
+        public async Task MealsCanBeCrossedWithAnotherAxis()
+        {
+            JsonElement[] groups = (await this.GetAsync("stats/wines?groupBy=meal,isFavorite&meal=redMeat,cheese")).GetProperty("groups").EnumerateArray().ToArray();
+
+            CollectionAssert.AreEqual(new[] { "cheese", "redMeat" }, groups.Select(group => group.GetProperty("meal").GetString()).ToArray());
+            Assert.IsTrue(groups.All(group => group.GetProperty("isFavorite").GetBoolean() && group.GetProperty("bottles").GetInt32() == 6));
+            await this.AssertWinesAsync("meal=redMeat&grape=petit%20verdot", "w1");
+            await this.AssertWinesAsync("meal=none", "w'3", "w2");
         }
 
         [TestMethod]
@@ -350,6 +426,15 @@ namespace Ploc.Ploud.UnitTests.V2
                 wine.DrinkPeriodTo = drinkTo;
                 wine.ApogeePeriodFrom = apogeeFrom;
                 wine.ApogeePeriodTo = apogeeTo;
+            });
+        }
+
+        private void SaveTags(string identifier, int bottles, string tags)
+        {
+            this.Save(identifier, wine =>
+            {
+                wine.Bottles = bottles;
+                wine.Tags = tags;
             });
         }
 

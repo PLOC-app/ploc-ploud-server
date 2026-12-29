@@ -47,7 +47,12 @@ namespace Ploc.Ploud.Api
 
         public bool IsMatch(StatsRow row)
         {
-            return this.keys.Contains(this.Axis.GetKey(row));
+            return this.Axis.Read(row).Any(this.Contains);
+        }
+
+        public bool Contains(object key)
+        {
+            return this.keys.Contains(key);
         }
     }
 }

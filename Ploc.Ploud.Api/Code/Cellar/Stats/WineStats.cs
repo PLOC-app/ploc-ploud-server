@@ -37,11 +37,12 @@ namespace Ploc.Ploud.Api
                 .Select(wine => new StatsRow(wine, phaseYear, rackItems[wine.Identifier].Count()))
                 .Where(row => (request.InStock == null || request.InStock == row.Wine.Bottles > 0) && request.Filters.All(filter => filter.IsMatch(row)))
                 .ToList();
-            StatsCalculator calculator = new StatsCalculator(request.GroupBy, Measures, Bottles);
+            StatsCalculator calculator = new StatsCalculator(request.GroupBy, request.Filters, Measures, Bottles);
             IReadOnlyList<IReadOnlyDictionary<string, object>> groups = await calculator.GetGroupsAsync(reader, rows, request.Sort);
 
             return new WineStatsModel(
                 request.GroupBy.Select(axis => axis.Name).ToList(),
+                request.GroupBy.Any(axis => axis.IsMultiple),
                 request.Calendar.TimeZone.Id,
                 phaseYear,
                 currency,

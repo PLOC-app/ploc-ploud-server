@@ -4,6 +4,7 @@ namespace Ploc.Ploud.Api
 {
     public sealed record WineStatsModel(
         IReadOnlyList<string> GroupBy,
+        bool Overlapping,
         string TimeZone,
         int PhaseYear,
         string Currency,

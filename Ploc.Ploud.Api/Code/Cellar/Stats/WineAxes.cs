@@ -67,6 +67,30 @@ namespace Ploc.Ploud.Api
                 ParseKey = value => Phases.GetValueOrDefault(value),
                 GetLabelsAsync = reader => Task.FromResult<Func<object, StatsLabel>>(key => new StatsLabel(GetPhaseName((WinePhase)key), null)),
                 IsOrdered = true
+            },
+            new StatsAxis
+            {
+                Name = "grape",
+                Columns = new[] { "composition" },
+                GetKeys = row => StatsText.SplitGrapes(row.Wine.Grapes),
+                ParseKey = StatsText.Parse,
+                GetLabelsAsync = GetTextLabelsAsync
+            },
+            new StatsAxis
+            {
+                Name = "meal",
+                Columns = new[] { "food" },
+                GetKeys = row => CellarEnums.MealsOf(row.Wine.Meals),
+                ParseKey = value => CellarEnums.ParseMeal(value) == null ? null : value,
+                GetLabelsAsync = GetTextLabelsAsync
+            },
+            new StatsAxis
+            {
+                Name = "tag",
+                Columns = new[] { "tags" },
+                GetKeys = row => StatsText.Split(row.Wine.Tags),
+                ParseKey = StatsText.Parse,
+                GetLabelsAsync = GetTextLabelsAsync
             }
         };
 
@@ -95,6 +119,11 @@ namespace Ploc.Ploud.Api
         private static Task<Func<object, StatsLabel>> GetValueLabelsAsync(ICellarReader reader)
         {
             return Task.FromResult<Func<object, StatsLabel>>(key => new StatsLabel(key, null));
+        }
+
+        private static Task<Func<object, StatsLabel>> GetTextLabelsAsync(ICellarReader reader)
+        {
+            return Task.FromResult<Func<object, StatsLabel>>(key => new StatsLabel(key.ToString(), key.ToString()));
         }
 
         private static async Task<Func<object, StatsLabel>> GetReferenceLabelsAsync<T>(ICellarReader reader) where T : PloudObject, new()

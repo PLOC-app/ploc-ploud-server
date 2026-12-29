@@ -40,7 +40,7 @@ In the address, types are always plural and lowercase:
 
 | Type | Content | Filters | `q` | Order |
 |---|---|---|---|---|
-| `wines` | Wines | `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `inStock` | Yes | Name |
+| `wines` | Wines | `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `grape`, `meal`, `tag`, `inStock` | Yes | Name |
 | `racks` | Racks | | Yes | Name |
 | `rack-items` | Rack slots | `rack`, `wine` | No | Rack identifier, row, column |
 | `tasting-notes` | Tasting notes | `wine` | Yes | Date, most recent first |
@@ -189,6 +189,8 @@ Filters can be combined with each other and with `q`. All of them must match.
 | `vintage` | Year, from 1 to 9999 |
 | `isFavorite` | `true` or `false` |
 | `phase` | [Drinking phase](#drinking-phase): `tooYoung`, `ready`, `peak` or `past` |
+| `grape`, `tag` | Name of the grape or tag, ignoring accents and case |
+| `meal` | A value of [`meals`](#wine), for example `redMeat` |
 | `inStock` | `true`: at least one bottle; `false`: none |
 
 For example, the red wines in stock from one region:
@@ -204,7 +206,7 @@ For the list and the statistics of wines:
 - `phaseYear` computes `phase` for a year other than the current one.
 - `timeZone` gives the time zone of the current year, for example `Europe/Paris`. Default: `UTC`.
 
-Always use the identifier, not the name. To find it, search for the object with `q`. An unknown identifier returns an empty list.
+For objects, always use the identifier, not the name. To find it, search for the object with `q`. An unknown identifier returns an empty list.
 
 ## Search
 
@@ -229,6 +231,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
 ```json
 {
   "groupBy": ["color"],
+  "overlapping": false,
   "timeZone": "UTC",
   "phaseYear": 2026,
   "currency": "EUR",
@@ -257,15 +260,18 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=col
 
 | Parameter | Effect |
 |---|---|
-| `groupBy` | One or two axes separated by a comma. Without it, only `total` is filled in |
+| `groupBy` | One or two axes separated by a comma, with only one of `grape`, `meal` and `tag`. Without it, only `total` is filled in |
 | `sort` | Orders the groups by a measure, from largest to smallest |
 | `limit` | Maximum number of groups. `groupCount` gives the total number |
 | `inStock`, `timeZone`, `phaseYear` | Same as the wine [filters](#filters) |
 
-Axes: `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite` and `phase`. Every axis is also a filter, with the same values as for the list of wines. To show the wines of a group, pass its `id` or value to `/v2/cellar/wines`.
+Axes: `wine`, `country`, `region`, `appellation`, `classification`, `color`, `vintage`, `bottleFormat`, `owner`, `isFavorite`, `phase`, `grape`, `meal` and `tag`. Every axis is also a filter, with the same values as for the list of wines. To show the wines of a group, pass its `id` or value to `/v2/cellar/wines`.
 
 - An axis set to `null` groups the wines where it is not filled in. If the object was deleted, only `id` is filled in.
-- The groups add up to `total`. Empty groups are not returned.
+- The groups add up to `total`, unless `overlapping` is `true`. Empty groups are not returned.
+- `overlapping` is `true` with `grape`, `meal` and `tag`: a wine with several grapes counts in each of them, but only once in `total`.
+- If an axis is also used as a filter, only the requested groups are returned: `groupBy=tag&tag=keep` only gives `keep`.
+- `grape` and `tag` are read from the `grapes` and `tags` texts of the wine, separated by commas. Grape percentages are ignored. If a name is written in several ways, the group uses the most frequent one.
 - Without `sort`, vintages are in ascending order, phases go from `tooYoung` to `past` and the other axes are ordered by number of bottles. `null` always comes last.
 - `page`, `pageSize`, `q` and `include` are not accepted.
 
@@ -285,6 +291,12 @@ The bottles that will be at their peak in 2028, by region:
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=region&phase=peak&phaseYear=2028&inStock=true"
+```
+
+The food pairings of the wines to drink now:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/stats/wines?groupBy=meal&phase=ready,peak&inStock=true"
 ```
 
 ## Response format
