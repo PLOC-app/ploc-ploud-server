@@ -11,6 +11,18 @@ PLOUD="https://ploud.example.com"
 TOKEN="fake-token"
 ```
 
+## Postman
+
+The [openapi-v2.yaml](../openapi-v2.yaml) file describes every route in the OpenAPI format. Postman, Bruno and Insomnia can import it.
+
+In Postman:
+
+1. Choose **Import**, then the file, then **Postman Collection**.
+2. In the import settings, choose **Example** for the parameters and **Tags** for the folders, and turn off optional parameters. Otherwise, Postman sends every filter at once.
+3. In the variables of the collection, set `baseUrl` to the address of your server and `bearerToken` to your token.
+
+Identifiers such as `w1` are examples: replace them with those of your cellar. Write requests change your real cellar.
+
 ## Authentication
 
 Send your PLOUD token in the `Authorization` header of every request, except for [translations](#translations). It is not accepted anywhere else, neither in the address nor in a cookie.

@@ -16,6 +16,7 @@ Then read:
 - [Configuration](docs/en/configuration.md): keys, network and connecting PLOC
 - [Maintenance](docs/en/maintenance.md): backups, updates and troubleshooting
 - [API v2](docs/en/api-v2.md): read and change a cellar from a web client or a script
+- [OpenAPI file](docs/openapi-v2.yaml): import API v2 into [Postman](docs/en/api-v2.md#postman), Bruno or Insomnia
 
 ## Before you start
 
