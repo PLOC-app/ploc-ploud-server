@@ -11,6 +11,18 @@ PLOUD="https://ploud.example.com"
 TOKEN="token-fictif"
 ```
 
+## Postman
+
+Le fichier [openapi-v2.yaml](../openapi-v2.yaml) décrit toutes les routes au format OpenAPI, en anglais. Postman, Bruno et Insomnia savent l'importer.
+
+Dans Postman :
+
+1. Choisissez **Import**, puis le fichier, puis **Postman Collection**.
+2. Dans les réglages d'import, choisissez **Example** pour les paramètres et **Tags** pour les dossiers, et désactivez les paramètres facultatifs. Sinon, Postman envoie tous les filtres à la fois.
+3. Dans les variables de la collection, mettez l'adresse de votre serveur dans `baseUrl` et votre token dans `bearerToken`.
+
+Les identifiants comme `w1` sont des exemples : remplacez-les par ceux de votre cave. Les requêtes d'écriture modifient votre vraie cave.
+
 ## Authentification
 
 Envoyez votre token PLOUD dans l'en-tête `Authorization` de chaque requête, sauf pour les [traductions](#traductions). Il n'est accepté nulle part ailleurs, ni dans l'adresse ni dans un cookie.

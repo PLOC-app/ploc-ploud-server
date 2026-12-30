@@ -16,6 +16,7 @@ Lisez ensuite :
 - [Configuration](docs/fr/configuration.md) : clés, réseau et association avec PLOC
 - [Maintenance](docs/fr/maintenance.md) : sauvegardes, mises à jour et dépannage
 - [API v2](docs/fr/api-v2.md) : lire et modifier une cave depuis un client web ou un script
+- [Fichier OpenAPI](docs/openapi-v2.yaml) : importer l'API v2 dans [Postman](docs/fr/api-v2.md#postman), Bruno ou Insomnia
 
 ## Avant de commencer
 
