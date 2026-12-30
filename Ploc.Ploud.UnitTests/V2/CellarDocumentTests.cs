@@ -243,6 +243,59 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task FirstImageOfTastingNotesIsUsed()
+        {
+            this.Save<TastingNotes>("t1", "Note", notes => notes.Image = null);
+            await this.PostAsync("documents", NewDocument("tastingNote", "t1", file: SampleFiles.Pdf), HttpStatusCode.Created);
+            Assert.IsNull(this.Load<TastingNotes>("t1").Image);
+
+            JsonObject first = NewDocument("tastingNote", "t1");
+            first["id"] = FirstIdentifier;
+            JsonElement changes = await this.PostAsync("documents", first, HttpStatusCode.Created);
+            TastingNotes notes = this.Load<TastingNotes>("t1");
+
+            CollectionAssert.AreEquivalent(new[] { "tastingNote/t1", string.Concat("document/", FirstIdentifier) }, Saved(changes));
+            Assert.AreEqual((FirstIdentifier, 800, 600), (notes.Image, notes.ImageWidth, notes.ImageHeight));
+
+            JsonObject second = NewDocument("tastingNote", "t1");
+            second["id"] = SecondIdentifier;
+            changes = await this.PostAsync("documents", second, HttpStatusCode.Created);
+
+            CollectionAssert.AreEqual(new[] { string.Concat("document/", SecondIdentifier) }, Saved(changes));
+            Assert.AreEqual(FirstIdentifier, this.Load<TastingNotes>("t1").Image);
+        }
+
+        [TestMethod]
+        public async Task FirstImageOfAWineIsOnlyAttached()
+        {
+            this.Save<Wine>("w2", "Autre", wine => (wine.Image, wine.CoverImage) = (null, null));
+            JsonElement changes = await this.PostAsync("documents", NewDocument("wine", "w2"), HttpStatusCode.Created);
+
+            Assert.AreEqual(1, Saved(changes).Length);
+            Assert.IsNull(this.Load<Wine>("w2").Image);
+        }
+
+        [TestMethod]
+        public async Task NextImageOfTastingNotesIsUsed()
+        {
+            this.Save<Document>("a", "a", document => (document.Parent, document.ParentType, document.Type, document.Order, document.Width, document.Height) = ("t2", (int)PloudObjectType.TastingNotes, 5, 12, 30, 40));
+            this.Save<Document>("b", "b", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("t2", (int)PloudObjectType.TastingNotes, 5, 10));
+            this.Save<Document>("c", "c", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("t2", (int)PloudObjectType.TastingNotes, 1, 1));
+            this.Save<Document>("d", "d", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("t2", (int)PloudObjectType.Wine, 5, 2));
+            this.Save<Document>("e", "e", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("t2", (int)PloudObjectType.TastingNotes, 5, 11));
+            this.Save<TastingNotes>("t2", "Note", notes => (notes.Image, notes.ImageWidth, notes.ImageHeight) = ("b", 1, 2));
+
+            CollectionAssert.AreEqual(new[] { "tastingNote/t2" }, Saved(await this.DeleteAsync("documents", "b")));
+            Assert.AreEqual("e", this.Load<TastingNotes>("t2").Image);
+            await this.PostAsync("batch", Batch(await this.DeletionAsync("e"), await this.DeletionAsync("c")));
+            TastingNotes notes = this.Load<TastingNotes>("t2");
+            Assert.AreEqual(("a", 30, 40), (notes.Image, notes.ImageWidth, notes.ImageHeight));
+            await this.DeleteAsync("documents", "a");
+            notes = this.Load<TastingNotes>("t2");
+            Assert.AreEqual((null, 0, 0), (notes.Image, notes.ImageWidth, notes.ImageHeight));
+        }
+
+        [TestMethod]
         public async Task NewDocumentsAreAddedLast()
         {
             this.Save<Document>("last", "last", document => (document.Parent, document.ParentType, document.Order) = ("w2", (int)PloudObjectType.Wine, 4));
@@ -601,7 +654,7 @@ namespace Ploc.Ploud.UnitTests.V2
             Wine second = this.Load<Wine>("w2");
             Assert.AreEqual(("html", null), (second.Image, second.CoverImage));
             TastingNotes notes = this.Load<TastingNotes>("t1");
-            Assert.AreEqual((null, 0, 0), (notes.Image, notes.ImageWidth, notes.ImageHeight));
+            Assert.AreEqual(("svg", 0, 0), (notes.Image, notes.ImageWidth, notes.ImageHeight));
             Assert.AreEqual(1, this.CountDeletedObjects("png"));
         }
 
@@ -929,6 +982,11 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(error, result.GetProperty("error").GetString());
             Assert.AreEqual(parameter, result.TryGetProperty("parameter", out JsonElement value) ? value.GetString() : null);
             Assert.AreEqual(before, this.Dump());
+        }
+
+        private async Task<JsonObject> DeletionAsync(string identifier)
+        {
+            return new JsonObject { ["action"] = "delete", ["type"] = "document", ["id"] = identifier, ["timestamp"] = await this.GetTimestampAsync(string.Concat("documents/", identifier)) };
         }
 
         private async Task<JsonElement> DeleteAsync(string type, string identifier)

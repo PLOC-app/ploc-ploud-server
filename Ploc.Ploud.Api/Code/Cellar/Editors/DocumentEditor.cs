@@ -47,11 +47,15 @@ namespace Ploc.Ploud.Api
             {
                 throw fields.Invalid(UsageField);
             }
-            else if (usage == DocumentUsage.Image)
+            else if (document.Type == CellarEnums.ImageDocumentType)
             {
                 TastingNotes tastingNotes = await changes.Reader.GetAsync<TastingNotes>(document.Parent);
-                (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (document.Identifier, document.Width, document.Height);
-                await changes.UpdateAsync(tastingNotes);
+
+                if (usage == DocumentUsage.Image || string.IsNullOrEmpty(tastingNotes.Image))
+                {
+                    SetImage(tastingNotes, document);
+                    await changes.UpdateAsync(tastingNotes);
+                }
             }
         }
 

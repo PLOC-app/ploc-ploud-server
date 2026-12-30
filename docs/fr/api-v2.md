@@ -913,7 +913,7 @@ Pour les autres types, les vins sont toujours conservés :
 
 Les documents des objets supprimés sont supprimés avec eux. Supprimer un pays du catalogue fourni par PLOC peut supprimer des centaines d'appellations : elles sont toutes dans `deleted`, et leurs identifiants ne sont pas réutilisables.
 
-La suppression d'un document l'enlève aussi des vins et des notes de dégustation qui l'utilisent : leur `image` ou leur `coverImage` devient `null`, et ils figurent dans la réponse. C'est aussi le cas quand le document est supprimé avec son vin ou un autre objet. Supprimer un dossier supprime aussi les documents qu'il contient.
+La suppression d'un document l'enlève aussi des vins et des notes de dégustation qui l'utilisent : leur `image` ou leur `coverImage` devient `null`, et ils figurent dans la réponse. Si une note de dégustation a d'autres images, la première la remplace. C'est aussi le cas quand le document est supprimé avec son vin ou un autre objet. Supprimer un dossier supprime aussi les documents qu'il contient.
 
 ### Réponse
 
@@ -1080,6 +1080,7 @@ Ou donnez son adresse dans `url`, et PLOUD le télécharge :
 ```
 
 - `parent.type` vaut `wine` ou `tastingNote`.
+- La première image ajoutée à une note de dégustation en devient l'`image`, même sans `usage`. Un vin n'utilise une image que si `usage` le demande.
 - `usage` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un document ne peut pas être les deux à la fois. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
 - Donnez un seul fichier : `file`, `content` ou `url`.
 - Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.

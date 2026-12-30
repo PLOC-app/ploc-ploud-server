@@ -913,7 +913,7 @@ For the other types, wines are always kept:
 
 The documents of deleted objects are deleted with them. Deleting a country from the catalog supplied by PLOC can delete hundreds of appellations: they are all in `deleted`, and their identifiers cannot be reused.
 
-Deleting a document also removes it from the wines and tasting notes that use it: their `image` or `coverImage` becomes `null`, and they are in the response. This also applies when the document is deleted with its wine or another object. Deleting a folder also deletes the documents it contains.
+Deleting a document also removes it from the wines and tasting notes that use it: their `image` or `coverImage` becomes `null`, and they are in the response. If a tasting note has other images, the first one replaces it. This also applies when the document is deleted with its wine or another object. Deleting a folder also deletes the documents it contains.
 
 ### Response
 
@@ -1080,6 +1080,7 @@ Or give its address in `url`, and PLOUD downloads it:
 ```
 
 - `parent.type` is `wine` or `tastingNote`.
+- The first image added to a tasting note becomes its `image`, even without `usage`. A wine only uses an image if `usage` asks for it.
 - `usage` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A document can't be both. The file must be an image. The previous image is no longer used, but its document is kept.
 - Give only one file: `file`, `content` or `url`.
 - The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.

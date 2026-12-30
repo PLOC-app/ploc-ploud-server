@@ -1,6 +1,7 @@
 using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -22,6 +23,8 @@ namespace Ploc.Ploud.Api
         private const string ImageColumn = "image";
 
         private const string CoverImageColumn = "coverimage";
+
+        private static readonly IReadOnlyList<CellarOrder> DocumentOrders = new[] { new CellarOrder("ordr", false) };
 
         public Type ObjectType => typeof(T);
 
@@ -151,7 +154,25 @@ namespace Ploc.Ploud.Api
         {
             await UpdateLinkedAsync<Wine>(changes, ImageColumn, documents, wine => (wine.Image, wine.ImageWidth, wine.ImageHeight) = (null, 0, 0));
             await UpdateLinkedAsync<Wine>(changes, CoverImageColumn, documents, wine => (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (null, 0, 0));
-            await UpdateLinkedAsync<TastingNotes>(changes, ImageColumn, documents, tastingNotes => (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (null, 0, 0));
+
+            foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(ImageColumn, documents, Array.Empty<CellarOrder>()))
+            {
+                IReadOnlyList<Document> remainingDocuments = await changes.Reader.GetAllAsync<Document>(ParentColumn, new[] { tastingNotes.Identifier }, DocumentOrders);
+                SetImage(tastingNotes, remainingDocuments.FirstOrDefault(document => document.Type == CellarEnums.ImageDocumentType && IsChildOf(document, PloudObjectType.TastingNotes)));
+                await changes.UpdateAsync(tastingNotes);
+            }
+        }
+
+        protected static void SetImage(TastingNotes tastingNotes, Document document)
+        {
+            (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
+        }
+
+        private static bool IsChildOf(Document document, PloudObjectType expectedType)
+        {
+            PloudObjectType parentType = (PloudObjectType)document.ParentType;
+
+            return parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType);
         }
 
         protected static async Task<T> NewAsync(CellarChanges changes, string identifier, CellarRequestException invalidIdentifier)
@@ -180,9 +201,7 @@ namespace Ploc.Ploud.Api
 
             foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
             {
-                PloudObjectType parentType = (PloudObjectType)document.ParentType;
-
-                if (parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType))
+                if (IsChildOf(document, expectedType))
                 {
                     await changes.DeleteAsync(document);
                     identifiers.Add(document.Identifier);
