@@ -10,8 +10,6 @@ namespace Ploc.Ploud.Api
     {
         public const string GlobalParameterType = "globalParameter";
 
-        private const int ImageDocumentType = 5;
-
         private const int FolderDocumentType = 12;
 
         private const string ImageContentType = "image/";
@@ -241,7 +239,7 @@ namespace Ploc.Ploud.Api
             {
                 code = CellarIssueCodes.EmptyImage;
             }
-            else if (document.Type != ImageDocumentType && document.ContentType?.StartsWith(ImageContentType, StringComparison.OrdinalIgnoreCase) != true)
+            else if (document.Type != CellarEnums.ImageDocumentType && document.ContentType?.StartsWith(ImageContentType, StringComparison.OrdinalIgnoreCase) != true)
             {
                 code = CellarIssueCodes.InvalidImage;
             }

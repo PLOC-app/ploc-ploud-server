@@ -420,7 +420,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("PATCH", "wines/none", "{ \"timestamp\": 1 }", HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("DELETE", "wines/none?timestamp=1", null, HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("POST", "unknown", "{}", HttpStatusCode.NotFound, "unknown_type", null)]
-        [DataRow("POST", "documents", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("POST", "countries", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("PATCH", "documents/png", "{ \"timestamp\": 1 }", HttpStatusCode.MethodNotAllowed, "type_not_editable", null)]
         [DataRow("DELETE", "racks/rack-a?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("DELETE", "countries/2584?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
@@ -458,6 +459,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "vendors")]
         [DataRow("PATCH", "vendors/vendor")]
         [DataRow("DELETE", "vendors/vendor")]
+        [DataRow("POST", "documents")]
+        [DataRow("DELETE", "documents/png")]
         [DataRow("POST", "owners")]
         [DataRow("PATCH", "owners/owner")]
         [DataRow("DELETE", "owners/owner")]
@@ -1061,7 +1064,7 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("POST", "documents")]
+        [DataRow("POST", "countries")]
         [DataRow("DELETE", "countries/2584?timestamp=1")]
         public async Task ReadOnlyTypesAreRejectedWithoutACellar(string method, string query)
         {

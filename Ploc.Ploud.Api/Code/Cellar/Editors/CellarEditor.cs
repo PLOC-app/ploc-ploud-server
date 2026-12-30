@@ -17,7 +17,13 @@ namespace Ploc.Ploud.Api
 
         private const string ParentColumn = "parent";
 
+        private const string ImageColumn = "image";
+
+        private const string CoverImageColumn = "coverimage";
+
         public Type ObjectType => typeof(T);
+
+        public virtual bool CanUpdate => true;
 
         public Task ApplyAsync(CellarChanges changes, CellarWriteOperation operation)
         {
@@ -50,11 +56,20 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        protected virtual void OnCreating(CellarWriteOperation operation, T ploudObject)
+        {
+        }
+
         protected virtual void OnSaved(CellarChanges changes, T ploudObject)
         {
         }
 
         protected virtual Task OnDeletingAsync(CellarChanges changes, T ploudObject)
+        {
+            return Task.CompletedTask;
+        }
+
+        protected virtual Task OnDeletedAsync(CellarChanges changes, T ploudObject)
         {
             return Task.CompletedTask;
         }
@@ -94,15 +109,33 @@ namespace Ploc.Ploud.Api
         protected static async Task DeleteDocumentsAsync<TParent>(CellarChanges changes, IEnumerable<string> parents) where TParent : IPloudObject
         {
             PloudObjectType expectedType = CellarChanges.GetObjectType<TParent>();
+            IReadOnlyList<string> identifiers = await DeleteChildDocumentsAsync(changes, expectedType, parents);
 
-            foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
+            while (identifiers.Count > 0)
             {
-                PloudObjectType parentType = (PloudObjectType)document.ParentType;
+                await UnlinkDocumentsAsync(changes, identifiers);
+                identifiers = await DeleteChildDocumentsAsync(changes, PloudObjectType.Document, identifiers);
+            }
+        }
 
-                if (parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType))
-                {
-                    await changes.DeleteAsync(document);
-                }
+        protected static async Task UnlinkDocumentsAsync(CellarChanges changes, IReadOnlyList<string> documents)
+        {
+            foreach (Wine wine in await changes.Reader.GetAllAsync<Wine>(ImageColumn, documents, Array.Empty<CellarOrder>()))
+            {
+                (wine.Image, wine.ImageWidth, wine.ImageHeight) = (null, 0, 0);
+                await changes.UpdateAsync(wine);
+            }
+
+            foreach (Wine wine in await changes.Reader.GetAllAsync<Wine>(CoverImageColumn, documents, Array.Empty<CellarOrder>()))
+            {
+                (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (null, 0, 0);
+                await changes.UpdateAsync(wine);
+            }
+
+            foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(ImageColumn, documents, Array.Empty<CellarOrder>()))
+            {
+                (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (null, 0, 0);
+                await changes.UpdateAsync(tastingNotes);
             }
         }
 
@@ -126,9 +159,28 @@ namespace Ploc.Ploud.Api
             return new T { Identifier = identifier };
         }
 
+        private static async Task<IReadOnlyList<string>> DeleteChildDocumentsAsync(CellarChanges changes, PloudObjectType expectedType, IEnumerable<string> parents)
+        {
+            List<string> identifiers = new List<string>();
+
+            foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
+            {
+                PloudObjectType parentType = (PloudObjectType)document.ParentType;
+
+                if (parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType))
+                {
+                    await changes.DeleteAsync(document);
+                    identifiers.Add(document.Identifier);
+                }
+            }
+
+            return identifiers;
+        }
+
         private async Task CreateAsync(CellarChanges changes, CellarWriteOperation operation)
         {
             T ploudObject = await NewAsync(changes, operation.Identifier, InvalidOperation(CellarWriteOperation.IdentifierField));
+            this.OnCreating(operation, ploudObject);
             await this.InsertAsync(changes, operation.Fields, ploudObject);
         }
 
@@ -143,6 +195,7 @@ namespace Ploc.Ploud.Api
             T ploudObject = await GetCurrentAsync(changes, operation);
             await this.OnDeletingAsync(changes, ploudObject);
             await changes.DeleteAsync(ploudObject);
+            await this.OnDeletedAsync(changes, ploudObject);
         }
 
         private static async Task<T> GetCurrentAsync(CellarChanges changes, CellarWriteOperation operation)

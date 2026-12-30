@@ -857,7 +857,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`), racks (`racks`), their slots (`rack-items`), owners (`owners`) and vendors (`vendors`) can be changed.
+You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`), racks (`racks`), their slots (`rack-items`), owners (`owners`), vendors (`vendors`) and documents (`documents`) can be changed. A [document](#adding-a-document) can be created and deleted, but not edited.
 
 | Route | Purpose |
 |---|---|
@@ -868,7 +868,7 @@ You need a `write` token. For now, only wines (`wines`), bottles added and remov
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
 | `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
-The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB. `DELETE` and `optimize` have no body.
+The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB, or 29 MB for `POST /v2/cellar/documents` and `batch`. `DELETE` and `optimize` have no body.
 
 ### Create
 
@@ -902,6 +902,8 @@ Deleting a wine is permanent. It also deletes its orders, its tasting notes and 
 
 Deleting an owner or a vendor also deletes its documents. Its wines or orders are kept, but their `owner` or `vendor` becomes `null`: they are in the response too.
 
+Deleting a document also removes it from the wines and tasting notes that use it: their `image` or `coverImage` becomes `null`, and they are in the response. This also applies when the document is deleted with its wine or another object. Deleting a folder also deletes the documents it contains.
+
 ### Response
 
 The response holds every object changed or deleted, including the wine whose stock changed. `data` has the same format as when reading; it is shortened here. A creation answers with code 201. If your values are already those of the object, nothing is saved: `saved` is empty and the `timestamp` does not change.
@@ -927,8 +929,9 @@ Fields have the same names as when reading. A link to another object is written 
 | `racks` | `name`, `rows`, `columns` (required), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (on creation only): see [Creating a rack](#creating-a-rack) |
 | `rack-items` | `rack`, `row`, `column` (required, on creation only), `shape` (on creation only), `display`, `contentAlignment`, `tags`, `qrCode`, `wine`; `moveTo` and `order` on update: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
 | `owners`, `vendors` | `name` (required), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
+| `documents` | On creation only: `name`, `parent` (required), `content` or `url`, `contentType`, `usages`, `keywords`, `tags`: see [Adding a document](#adding-a-document) |
 
-- **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`; 10 for `language`.
+- **Text:** at most 255 characters; 10,000 for `comments`, `tags`, `keywords` and `grapes`; 10 for `language`.
 - **Contact details:** the format of `email`, `phone` and `website` is not checked. Check `website` before you make it a link.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
 - **Stock:** `bottles` cannot be written. To add or remove bottles, create an order with `purchases` or `consumptions`. The server works out the stock again: purchases minus consumptions, but never less than the number of bottles placed in racks.
@@ -1026,6 +1029,54 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - The destination slot must be empty, otherwise the API answers `slot_occupied`. It must also be within the bounds of an existing rack.
 - `moveTo` is used alone, without `wine` or `order`. The `timestamp` is the one of the starting slot.
 
+### Adding a document
+
+A document is linked to a wine or a tasting note. Send its file as base64 in `content`:
+
+```bash
+{ printf '{ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"], "content": "'; base64 < label.jpg | tr -d '\n'; printf '" }'; } |
+  curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary @- "$PLOUD/v2/cellar/documents"
+```
+
+Or give its address in `url`, and PLOUD downloads it:
+
+```json
+{
+  "name": "Label",
+  "parent": { "type": "tastingNote", "id": "t1" },
+  "url": "https://example.com/label.jpg"
+}
+```
+
+- `parent.type` is `wine` or `tastingNote`.
+- `usages` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A wine accepts both at once: `["image", "coverImage"]`. The file must be an image. The previous image is no longer used, but its document is kept.
+- Send `content` or `url`, not both.
+- The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.
+- JPEG, PNG, WebP, GIF and HEIC images and PDFs are recognized from their content. The server also reads `width` and `height` from the image, ignoring its rotation.
+- For any other file, give `contentType`. With `url`, it is optional if the site sends the right type.
+
+| Resulting `type` | Accepted `contentType` |
+|---|---|
+| `word` | `application/msword`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| `excel` | `application/vnd.ms-excel`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `powerPoint` | `application/vnd.ms-powerpoint`, `application/vnd.openxmlformats-officedocument.presentationml.presentation` |
+| `rtf` | `application/rtf`, `text/rtf` |
+| `movie` | `video/mp4`, `video/quicktime` |
+| `html` | `text/html` |
+| `text` | `text/plain` |
+| `sound` | `audio/mpeg`, `audio/mp4`, `audio/wav` |
+| `zip` | `application/zip` |
+
+Any other file is rejected with `invalid_parameter` on `contentType`.
+
+`url` accepts `http` and `https`, without credentials in the address. PLOUD follows at most 5 redirects and refuses private addresses and those of the server's IPv6 network. With Docker, the container can't always see that IPv6 network. All the downloads of a request must finish within 30 seconds. If one fails, the API returns `download_failed` and nothing is saved.
+
+In a batch, all the files are read and downloaded before the first operation. An error on a file is therefore reported before one in an earlier operation.
+
+If a reverse proxy sits in front of PLOUD, it must accept 29 MB bodies.
+
+A document can't be edited: `PATCH` returns `type_not_editable`. To replace it, delete it and create another one, for example in the same batch.
+
 ### Batches
 
 ```bash
@@ -1041,7 +1092,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `owner` or `vendor`.
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `owner`, `vendor` or `document` (without `update`).
 - For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
 - A batch can create at most 10,000 slots, across all its racks.
@@ -1154,6 +1205,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 |---|---|---|
 | 400 | `unknown_parameter` | Unknown parameter, or not accepted by this type |
 | 400 | `invalid_parameter` | Value refused, required field missing, or parameter given twice |
+| 400 | `download_failed` | The file at `url` could not be downloaded |
 | 400 | `invalid_body` | Body missing or invalid JSON |
 | 401 | | Token missing, expired or refused |
 | 403 | | Not allowed by this token |
@@ -1164,11 +1216,13 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
 | 405 | `type_not_writable` | Read-only type |
+| 405 | `type_not_editable` | A document can't be edited: delete it and create another one |
 | 405 | | Method not accepted |
 | 409 | `object_changed` | Object changed since you read it: read it again |
 | 409 | `identifier_used` | Identifier already used, including by a deleted object |
 | 409 | `slot_occupied` | The slot holds a bottle: it can neither receive another one nor be deleted |
-| 413 | `body_too_large` | Body larger than 1 MB |
+| 413 | `body_too_large` | Body larger than 1 MB, or 29 MB for `documents` and `batch` |
+| 413 | `document_too_large` | More than 20 MB of files in the request |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
 | 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |

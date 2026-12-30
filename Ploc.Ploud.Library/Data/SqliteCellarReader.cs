@@ -153,6 +153,12 @@ namespace Ploc.Ploud.Library
             }
 
             IReadOnlySet<string> existingColumns = await this.GetStoredColumnsAsync<T>();
+
+            if (!existingColumns.Contains(column))
+            {
+                return Array.Empty<T>();
+            }
+
             string select = string.Join(", ", GetAttributes(typeof(T)).Select(attribute => attribute.Name).Where(existingColumns.Contains).Select(Quote));
             string sql = $"select {select} from {GetTable(typeof(T))} where {filteredColumn} in ({GetPlaceholders(parameters.Length)}){GetOrderBy(typeof(T), orders)}";
 

@@ -857,7 +857,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`), les casiers (`racks`), leurs emplacements (`rack-items`), les domaines et propriétaires (`owners`) et les vendeurs (`vendors`) peuvent être modifiés.
+Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`), les casiers (`racks`), leurs emplacements (`rack-items`), les domaines et propriétaires (`owners`), les vendeurs (`vendors`) et les documents (`documents`) peuvent être modifiés. Un [document](#ajouter-un-document) se crée et se supprime, mais ne se modifie pas.
 
 | Route | Rôle |
 |---|---|
@@ -868,7 +868,7 @@ Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées
 | `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
 | `POST /v2/cellar/optimize` | [Réduit le fichier](#optimiser-le-fichier) de la cave |
 
-Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo. `DELETE` et `optimize` n'en ont pas.
+Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo, ou 29 Mo pour `POST /v2/cellar/documents` et `batch`. `DELETE` et `optimize` n'en ont pas.
 
 ### Créer
 
@@ -902,6 +902,8 @@ La suppression d'un vin est définitive. Elle supprime aussi ses entrées et sor
 
 La suppression d'un propriétaire ou d'un vendeur supprime aussi ses documents. Ses vins ou ses entrées et sorties sont conservés, mais leur `owner` ou leur `vendor` devient `null` : ils figurent aussi dans la réponse.
 
+La suppression d'un document l'enlève aussi des vins et des notes de dégustation qui l'utilisent : leur `image` ou leur `coverImage` devient `null`, et ils figurent dans la réponse. C'est aussi le cas quand le document est supprimé avec son vin ou un autre objet. Supprimer un dossier supprime aussi les documents qu'il contient.
+
 ### Réponse
 
 La réponse contient tous les objets modifiés ou supprimés, y compris le vin dont le stock a changé. `data` a le même format qu'en lecture ; il est abrégé ici. Une création répond avec le code 201. Si vos valeurs sont déjà celles de l'objet, rien n'est enregistré : `saved` est vide et le `timestamp` ne change pas.
@@ -927,8 +929,9 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `racks` | `name`, `rows`, `columns` (obligatoires), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (à la création seulement) : voir [Créer un casier](#créer-un-casier) |
 | `rack-items` | `rack`, `row`, `column` (obligatoires, à la création seulement), `shape` (à la création seulement), `display`, `contentAlignment`, `tags`, `qrCode`, `wine` ; `moveTo` et `order` en modification : voir [Ranger et consommer](#ranger-et-consommer) |
 | `owners`, `vendors` | `name` (obligatoire), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
+| `documents` | À la création seulement : `name`, `parent` (obligatoires), `content` ou `url`, `contentType`, `usages`, `keywords`, `tags` : voir [Ajouter un document](#ajouter-un-document) |
 
-- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes` ; 10 pour `language`.
+- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags`, `keywords` et `grapes` ; 10 pour `language`.
 - **Coordonnées :** le format de `email`, `phone` et `website` n'est pas vérifié. Contrôlez `website` avant d'en faire un lien.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
 - **Stock :** `bottles` ne s'écrit pas. Pour ajouter ou retirer des bouteilles, créez une entrée (`purchases`) ou une sortie (`consumptions`). Le serveur recalcule le stock : entrées moins sorties, sans descendre sous le nombre de bouteilles rangées dans les casiers.
@@ -1026,6 +1029,54 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - L'emplacement d'arrivée doit être vide, sinon l'API répond `slot_occupied`. Il doit aussi se trouver dans les limites d'un casier existant.
 - `moveTo` s'utilise seul, sans `wine` ni `order`. Le `timestamp` est celui de l'emplacement de départ.
 
+### Ajouter un document
+
+Un document est lié à un vin ou à une note de dégustation. Envoyez son fichier en base64 dans `content` :
+
+```bash
+{ printf '{ "name": "Étiquette", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"], "content": "'; base64 < etiquette.jpg | tr -d '\n'; printf '" }'; } |
+  curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary @- "$PLOUD/v2/cellar/documents"
+```
+
+Ou donnez son adresse dans `url`, et PLOUD le télécharge :
+
+```json
+{
+  "name": "Étiquette",
+  "parent": { "type": "tastingNote", "id": "t1" },
+  "url": "https://example.com/etiquette.jpg"
+}
+```
+
+- `parent.type` vaut `wine` ou `tastingNote`.
+- `usages` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un vin accepte les deux à la fois : `["image", "coverImage"]`. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
+- Envoyez `content` ou `url`, pas les deux.
+- Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.
+- Les images JPEG, PNG, WebP, GIF et HEIC et les PDF sont reconnus d'après leur contenu. Le serveur lit aussi `width` et `height` dans l'image, sans tenir compte de sa rotation.
+- Pour un autre fichier, indiquez `contentType`. Avec `url`, il est facultatif si le site donne le bon type.
+
+| `type` obtenu | `contentType` accepté |
+|---|---|
+| `word` | `application/msword`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| `excel` | `application/vnd.ms-excel`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `powerPoint` | `application/vnd.ms-powerpoint`, `application/vnd.openxmlformats-officedocument.presentationml.presentation` |
+| `rtf` | `application/rtf`, `text/rtf` |
+| `movie` | `video/mp4`, `video/quicktime` |
+| `html` | `text/html` |
+| `text` | `text/plain` |
+| `sound` | `audio/mpeg`, `audio/mp4`, `audio/wav` |
+| `zip` | `application/zip` |
+
+Tout autre fichier est refusé avec `invalid_parameter` sur `contentType`.
+
+`url` accepte `http` et `https`, sans identifiants dans l'adresse. PLOUD suit 5 redirections au maximum et refuse les adresses privées ainsi que celles du réseau IPv6 du serveur. Avec Docker, ce réseau IPv6 n'est pas toujours visible du conteneur. Tous les téléchargements d'une requête doivent se terminer en 30 secondes. En cas d'échec, l'API répond `download_failed` et rien n'est enregistré.
+
+Dans un lot, tous les fichiers sont lus et téléchargés avant la première opération. Une erreur sur un fichier est donc signalée avant celle d'une opération précédente.
+
+Si un proxy inverse est placé devant PLOUD, il doit accepter des corps de 29 Mo.
+
+Un document ne se modifie pas : `PATCH` répond `type_not_editable`. Pour le remplacer, supprimez-le et créez-en un autre, par exemple dans un même lot.
+
 ### Écrire en lot
 
 ```bash
@@ -1041,7 +1092,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `owner` ou `vendor`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `owner`, `vendor` ou `document` (sans `update`).
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
 - Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
@@ -1154,6 +1205,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 |---|---|---|
 | 400 | `unknown_parameter` | Paramètre inconnu, ou non accepté par ce type |
 | 400 | `invalid_parameter` | Valeur refusée, champ obligatoire absent ou paramètre répété |
+| 400 | `download_failed` | Le fichier de `url` n'a pas pu être téléchargé |
 | 400 | `invalid_body` | Corps absent ou JSON incorrect |
 | 401 | | Token absent, expiré ou refusé |
 | 403 | | Droit insuffisant |
@@ -1164,11 +1216,13 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
 | 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
 | 405 | `type_not_writable` | Type en lecture seule |
+| 405 | `type_not_editable` | Un document ne se modifie pas : supprimez-le et créez-en un autre |
 | 405 | | Méthode non acceptée |
 | 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
 | 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
 | 409 | `slot_occupied` | L'emplacement contient une bouteille : il ne peut ni en recevoir une autre, ni être supprimé |
-| 413 | `body_too_large` | Corps de plus de 1 Mo |
+| 413 | `body_too_large` | Corps de plus de 1 Mo, ou de plus de 29 Mo pour `documents` et `batch` |
+| 413 | `document_too_large` | Plus de 20 Mo de fichiers dans la requête |
 | 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
 | 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |

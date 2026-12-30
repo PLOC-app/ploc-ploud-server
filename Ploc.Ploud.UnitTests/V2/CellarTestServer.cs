@@ -10,6 +10,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.UnitTests.V2
@@ -40,7 +41,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
         }
 
-        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null, TimeProvider timeProvider = null)
+        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null, TimeProvider timeProvider = null, HttpMessageHandler downloads = null)
         {
             System.IO.Directory.CreateDirectory(this.Directory);
             await this.ploc.StartAsync();
@@ -62,6 +63,11 @@ namespace Ploc.Ploud.UnitTests.V2
                 .ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
                 {
                     services.AddHttpClient(PloudAccessService.HttpClientName, http => http.BaseAddress = this.ploc.BaseAddress);
+
+                    if (downloads != null)
+                    {
+                        services.AddHttpClient(DocumentDownloader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => downloads);
+                    }
 
                     if (translations != null)
                     {
@@ -98,7 +104,7 @@ namespace Ploc.Ploud.UnitTests.V2
             return Path.Combine(directory, "cellar.co");
         }
 
-        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null, IDictionary<string, string> headers = null, HttpContent content = null)
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string account, string access = PloudAccess.Read, string acceptLanguage = null, IDictionary<string, string> headers = null, HttpContent content = null, CancellationToken cancellationToken = default)
         {
             using HttpRequestMessage request = new HttpRequestMessage(method, path) { Content = content };
 
@@ -118,7 +124,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 request.Headers.TryAddWithoutValidation(header.Key, header.Value);
             }
 
-            return await this.client.SendAsync(request);
+            return await this.client.SendAsync(request, cancellationToken);
         }
 
         public Task StopAsync()

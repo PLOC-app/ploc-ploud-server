@@ -1,0 +1,842 @@
+using Microsoft.ApplicationInsights.Channel;
+using Microsoft.ApplicationInsights.DataContracts;
+using Microsoft.ApplicationInsights.Extensibility;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Ploc.Ploud.Api;
+using Ploc.Ploud.Library;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Data.SQLite;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Ploc.Ploud.UnitTests.V2
+{
+    [TestClass]
+    public class CellarDocumentTests
+    {
+        private const string Account = "account";
+
+        private const string NotificationPath = "/v1/notifications/ploud/cellarchanged";
+
+        private const string FirstIdentifier = "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c11";
+
+        private const string SecondIdentifier = "0b0e7c1e-6f55-4a53-9d0f-2f4f6a6f2c12";
+
+        private const string Url = "https://example.com/label.png?token=secret";
+
+        private static string template;
+        private FakeDownloads downloads;
+        private CellarTestServer server;
+        private string path;
+
+        [ClassInitialize]
+        public static void ClassInitialize(TestContext context)
+        {
+            template = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-documents-", Guid.NewGuid(), ".co"));
+            CellarFixture.Create(template);
+        }
+
+        [ClassCleanup(ClassCleanupBehavior.EndOfClass)]
+        public static void ClassCleanup()
+        {
+            File.Delete(template);
+        }
+
+        [TestInitialize]
+        public async Task TestInitialize()
+        {
+            this.downloads = new FakeDownloads { Respond = _ => Respond(SampleFiles.Png, "image/png") };
+            await this.StartAsync(this.downloads);
+        }
+
+        [TestCleanup]
+        public async Task TestCleanup()
+        {
+            await this.server.DisposeAsync();
+        }
+
+        [TestMethod]
+        public async Task PostedDocumentIsReadable()
+        {
+            JsonObject body = NewDocument("wine", "w1");
+            body["id"] = FirstIdentifier;
+            body["keywords"] = "dos";
+            body["tags"] = "a,b";
+            JsonElement changes = await this.PostAsync("documents", body, HttpStatusCode.Created);
+            JsonElement document = await this.GetAsync(string.Concat("documents/", FirstIdentifier));
+
+            CollectionAssert.AreEqual(new[] { string.Concat("document/", FirstIdentifier) }, Saved(changes));
+            Assert.AreEqual("Étiquette", document.GetProperty("name").GetString());
+            Assert.AreEqual("{\"type\":\"wine\",\"id\":\"w1\",\"name\":\"Château Margaux\"}", JsonSerializer.Serialize(document.GetProperty("parent"), Unescaped));
+            Assert.AreEqual("image", document.GetProperty("type").GetString());
+            Assert.AreEqual("image/png", document.GetProperty("contentType").GetString());
+            Assert.AreEqual(SampleFiles.Png.Length, document.GetProperty("size").GetInt32());
+            Assert.AreEqual(800, document.GetProperty("width").GetInt32());
+            Assert.AreEqual(600, document.GetProperty("height").GetInt32());
+            Assert.AreEqual("dos", document.GetProperty("keywords").GetString());
+            Assert.AreEqual("a,b", document.GetProperty("tags").GetString());
+            Assert.AreEqual("ploud-v2", this.Load<Document>(FirstIdentifier).DeviceIdentifier);
+            CollectionAssert.AreEqual(SampleFiles.Png, await this.GetContentAsync(FirstIdentifier));
+            Assert.AreEqual("png", this.Load<Wine>("w1").Image);
+            Assert.AreEqual(0, this.downloads.Urls.Count);
+
+            await this.server.StopAsync();
+            Assert.AreEqual(1, this.server.Ploc.Count(NotificationPath));
+        }
+
+        [TestMethod]
+        public async Task DocumentIsLoadedFromAUrl()
+        {
+            JsonElement changes = await this.PostAsync("documents", NewDocument("tastingNote", "t1", Url), HttpStatusCode.Created);
+            JsonElement document = Data(changes, "document");
+
+            CollectionAssert.AreEqual(new[] { Url }, this.downloads.Urls);
+            Assert.AreEqual("tastingNote", document.GetProperty("parent").GetProperty("type").GetString());
+            Assert.AreEqual("t1", document.GetProperty("parent").GetProperty("id").GetString());
+            Assert.AreEqual("image/png", document.GetProperty("contentType").GetString());
+            CollectionAssert.AreEqual(SampleFiles.Png, await this.GetContentAsync(document.GetProperty("id").GetString()));
+            Assert.IsFalse(this.server.Messages.Any(message => message.Contains("example.com")));
+        }
+
+        [TestMethod]
+        [DataRow("[\"image\"]", true, false)]
+        [DataRow("[\"coverImage\"]", false, true)]
+        [DataRow("[\"image\", \"coverImage\"]", true, true)]
+        [DataRow("[]", false, false)]
+        [DataRow("null", false, false)]
+        public async Task WineUsesTheDocument(string usages, bool isImage, bool isCoverImage)
+        {
+            JsonObject body = NewDocument("wine", "w1");
+            body["id"] = FirstIdentifier;
+            body["usages"] = JsonNode.Parse(usages);
+            JsonElement changes = await this.PostAsync("documents", body, HttpStatusCode.Created);
+            Wine wine = this.Load<Wine>("w1");
+
+            Assert.AreEqual((isImage ? FirstIdentifier : "png", isImage ? 800 : 0, isImage ? 600 : 0), (wine.Image, wine.ImageWidth, wine.ImageHeight));
+            Assert.AreEqual((isCoverImage ? FirstIdentifier : null, isCoverImage ? 800 : 0, isCoverImage ? 600 : 0), (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight));
+            Assert.AreEqual(isImage || isCoverImage, Saved(changes).Contains("wine/w1"));
+            Assert.IsNotNull(this.Load<Document>("png"));
+        }
+
+        [TestMethod]
+        public async Task TastingNotesUseTheDocument()
+        {
+            JsonObject body = NewDocument("tastingNote", "t1");
+            body["id"] = FirstIdentifier;
+            body["usages"] = new JsonArray("image");
+            this.Save<TastingNotes>("t1", "Note", notes => notes.Image = "png");
+            JsonElement changes = await this.PostAsync("documents", body, HttpStatusCode.Created);
+
+            Assert.IsNotNull(this.Load<Document>("png"));
+            Assert.AreEqual($"{{\"id\":\"{FirstIdentifier}\",\"width\":800,\"height\":600}}", Data(changes, "tastingNote").GetProperty("image").GetRawText());
+            Assert.AreEqual(FirstIdentifier, this.Load<TastingNotes>("t1").Image);
+        }
+
+        [TestMethod]
+        public async Task NewDocumentsAreAddedLast()
+        {
+            this.Save<Document>("last", "last", document => (document.Parent, document.ParentType, document.Order) = ("w2", (int)PloudObjectType.Wine, 4));
+            this.Save<Document>("other", "other", document => (document.Parent, document.ParentType, document.Order) = ("w2", (int)PloudObjectType.Rack, 9));
+
+            Assert.AreEqual(5, Data(await this.PostAsync("documents", NewDocument("wine", "w2"), HttpStatusCode.Created), "document").GetProperty("order").GetInt32());
+            Assert.AreEqual(0, Data(await this.PostAsync("documents", NewDocument("tastingNote", "t2"), HttpStatusCode.Created), "document").GetProperty("order").GetInt32());
+        }
+
+        [TestMethod]
+        [DataRow("Png", null, "image", "image/png")]
+        [DataRow("Png", "text/plain", "image", "image/png")]
+        [DataRow("Jpeg", null, "image", "image/jpeg")]
+        [DataRow("Gif", null, "image", "image/gif")]
+        [DataRow("LossyWebp", null, "image", "image/webp")]
+        [DataRow("LosslessWebp", null, "image", "image/webp")]
+        [DataRow("ExtendedWebp", null, "image", "image/webp")]
+        [DataRow("Heic", null, "image", "image/heic")]
+        [DataRow("Pdf", null, "pdf", "application/pdf")]
+        [DataRow("Text", " Text/Plain; charset=utf-8", "text", "text/plain")]
+        [DataRow("Text", "text/html", "html", "text/html")]
+        [DataRow("Text", "application/msword", "word", "application/msword")]
+        [DataRow("Text", "application/vnd.ms-excel", "excel", "application/vnd.ms-excel")]
+        [DataRow("Text", "application/vnd.ms-powerpoint", "powerPoint", "application/vnd.ms-powerpoint")]
+        [DataRow("Text", "application/rtf", "rtf", "application/rtf")]
+        [DataRow("Text", "video/mp4", "movie", "video/mp4")]
+        [DataRow("Text", "audio/mpeg", "sound", "audio/mpeg")]
+        [DataRow("Text", "application/zip", "zip", "application/zip")]
+        public async Task FileTypeIsDetected(string file, string contentType, string expectedType, string expectedContentType)
+        {
+            JsonObject body = NewDocument("wine", "w1", file: SampleFiles.Get(file));
+            body["contentType"] = contentType;
+            JsonElement document = Data(await this.PostAsync("documents", body, HttpStatusCode.Created), "document");
+
+            Assert.AreEqual(expectedType, document.GetProperty("type").GetString());
+            Assert.AreEqual(expectedContentType, document.GetProperty("contentType").GetString());
+            Assert.AreEqual(expectedType == "image" ? "800x600" : "x", $"{document.GetProperty("width")}x{document.GetProperty("height")}");
+        }
+
+        [TestMethod]
+        [DataRow("Text", null)]
+        [DataRow("Text", "application/pdf")]
+        [DataRow("Text", "image/png")]
+        [DataRow("Text", "image/svg+xml")]
+        [DataRow("Avif", "image/avif")]
+        [DataRow("EmptyPng", null)]
+        [DataRow("TruncatedJpeg", "image/jpeg")]
+        [DataRow("HeicWithoutSize", "image/heic")]
+        public async Task UnsupportedFilesAreRejected(string file, string contentType)
+        {
+            JsonObject body = NewDocument("wine", "w1", file: SampleFiles.Get(file));
+            body["contentType"] = contentType;
+
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
+        }
+
+        [TestMethod]
+        [DataRow("Png")]
+        [DataRow("Jpeg")]
+        [DataRow("Gif")]
+        [DataRow("LossyWebp")]
+        [DataRow("LosslessWebp")]
+        [DataRow("ExtendedWebp")]
+        [DataRow("Heic")]
+        public void TruncatedImagesAreHandled(string file)
+        {
+            byte[] data = SampleFiles.Get(file);
+
+            for (int length = 0; length < data.Length; length++)
+            {
+                ImageHeader header = ImageHeader.Read(data.AsSpan(0, length));
+
+                Assert.IsTrue(header == null || header.Width > 0 && header.Height > 0);
+            }
+        }
+
+        [TestMethod]
+        public void RealImageIsRead()
+        {
+            using Stream stream = typeof(CellarDocumentTests).Assembly.GetManifestResourceStream("Ploc.Ploud.UnitTests.Resources.logo.webp");
+            using MemoryStream data = new MemoryStream();
+            stream.CopyTo(data);
+            ImageHeader header = ImageHeader.Read(data.ToArray());
+
+            Assert.AreEqual("image/webp", header.ContentType);
+            Assert.AreEqual((180, 180), (header.Width, header.Height));
+        }
+
+        [TestMethod]
+        [DataRow("name", null, "invalid_parameter", "name")]
+        [DataRow("name", "\" \"", "invalid_parameter", "name")]
+        [DataRow("parent", null, "invalid_parameter", "parent")]
+        [DataRow("parent", "\"w1\"", "invalid_parameter", "parent")]
+        [DataRow("parent", "{}", "invalid_parameter", "parent.type")]
+        [DataRow("parent", "{ \"type\": \"rack\", \"id\": \"rack-a\" }", "invalid_parameter", "parent.type")]
+        [DataRow("parent", "{ \"type\": \"wine\" }", "invalid_parameter", "parent.id")]
+        [DataRow("parent", "{ \"type\": \"wine\", \"id\": \"t1\" }", "invalid_parameter", "parent.id")]
+        [DataRow("parent", "{ \"type\": \"tastingNote\", \"id\": \"w1\" }", "invalid_parameter", "parent.id")]
+        [DataRow("parent", "{ \"type\": \"wine\", \"id\": \"w1\", \"name\": \"x\" }", "unknown_parameter", "parent.name")]
+        [DataRow("usages", "\"image\"", "invalid_parameter", "usages")]
+        [DataRow("usages", "[\"unknown\"]", "invalid_parameter", "usages")]
+        [DataRow("content", null, "invalid_parameter", "content")]
+        [DataRow("content", "null", "invalid_parameter", "content")]
+        [DataRow("content", "\"\"", "invalid_parameter", "content")]
+        [DataRow("content", "\"%%\"", "invalid_parameter", "content")]
+        [DataRow("content", "12", "invalid_parameter", "content")]
+        [DataRow("url", "\"https://example.com/a.png\"", "invalid_parameter", "content")]
+        [DataRow("id", "\"1\"", "invalid_parameter", "id")]
+        [DataRow("order", "1", "unknown_parameter", "order")]
+        [DataRow("width", "1", "unknown_parameter", "width")]
+        public async Task InvalidDocumentsAreRejected(string field, string value, string error, string parameter)
+        {
+            JsonObject body = NewDocument("wine", "w1");
+            body.Remove(field);
+
+            if (value != null)
+            {
+                body[field] = JsonNode.Parse(value);
+            }
+
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, error, parameter);
+        }
+
+        [TestMethod]
+        [DataRow("wine", "w1", "Pdf", "[\"image\"]")]
+        [DataRow("tastingNote", "t1", "Pdf", "[\"image\"]")]
+        [DataRow("tastingNote", "t1", "Png", "[\"coverImage\"]")]
+        [DataRow("tastingNote", "t1", "Png", "[\"image\", \"coverImage\"]")]
+        public async Task ImpossibleUsagesAreRejected(string type, string identifier, string file, string usages)
+        {
+            JsonObject body = NewDocument(type, identifier, file: SampleFiles.Get(file));
+            body["usages"] = JsonNode.Parse(usages);
+
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "usages");
+        }
+
+        [TestMethod]
+        [DataRow("\"ftp://example.com/a.png\"")]
+        [DataRow("\"file:///etc/passwd\"")]
+        [DataRow("\"/label.png\"")]
+        [DataRow("\"https://user:password@example.com/a.png\"")]
+        [DataRow("\"\"")]
+        [DataRow("null")]
+        [DataRow("12")]
+        public async Task InvalidUrlsAreRejected(string url)
+        {
+            JsonObject body = NewDocument("wine", "w1", Url);
+            body["url"] = JsonNode.Parse(url);
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "url");
+
+            body["url"] = string.Concat("https://example.com/", new string('a', 2048));
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "url");
+            Assert.AreEqual(0, this.downloads.Urls.Count);
+        }
+
+        [TestMethod]
+        public async Task FailedDownloadsAreReported()
+        {
+            JsonObject body = NewDocument("wine", "w1", Url);
+
+            foreach (Func<HttpResponseMessage> respond in new Func<HttpResponseMessage>[]
+            {
+                () => new HttpResponseMessage(HttpStatusCode.NotFound),
+                () => new HttpResponseMessage(HttpStatusCode.Redirect),
+                () => throw new HttpRequestException(),
+                () => throw new TaskCanceledException(),
+                () => throw new IOException()
+            })
+            {
+                this.downloads.Respond = _ => respond();
+                await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "download_failed", "url");
+            }
+
+            this.downloads.Respond = _ => Respond(Array.Empty<byte>(), "image/png");
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "url");
+            this.downloads.Respond = _ => Respond(SampleFiles.Text, "application/octet-stream");
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
+        }
+
+        [TestMethod]
+        public async Task DownloadedTypeCanBeReplaced()
+        {
+            this.downloads.Respond = _ => Respond(SampleFiles.Text, "text/plain");
+            Assert.AreEqual("text", Data(await this.PostAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.Created), "document").GetProperty("type").GetString());
+
+            JsonObject body = NewDocument("wine", "w1", Url);
+            body["contentType"] = "application/zip";
+            Assert.AreEqual("zip", Data(await this.PostAsync("documents", body, HttpStatusCode.Created), "document").GetProperty("type").GetString());
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task DownloadSizeIsLimited(bool hasLength)
+        {
+            this.downloads.Respond = _ => Respond(PaddedPng(DocumentQuota.MaxLength + 1), "image/png", hasLength);
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
+
+            this.downloads.Respond = _ => Respond(PaddedPng(DocumentQuota.MaxLength), "image/png", hasLength);
+            await this.PostAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.Created);
+        }
+
+        [TestMethod]
+        public async Task PostedSizeIsLimited()
+        {
+            await this.PostAsync("documents", NewDocument("wine", "w1", file: PaddedPng(DocumentQuota.MaxLength)), HttpStatusCode.Created);
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: PaddedPng(DocumentQuota.MaxLength + 1)), HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: PaddedPng(DocumentQuota.MaxLength + CellarBody.MaxLength)), HttpStatusCode.RequestEntityTooLarge, "body_too_large", null);
+        }
+
+        [TestMethod]
+        public async Task BatchSizeIsLimited()
+        {
+            this.downloads.Respond = _ => Respond(PaddedPng(DocumentQuota.MaxLength / 2 + 1), "image/png");
+            JsonObject batch = Batch(Create(NewDocument("wine", "w1", Url)), Create(NewDocument("wine", "w1", Url)));
+            JsonElement result = await this.AssertFailsAsync("batch", batch, HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
+
+            Assert.AreEqual(1, result.GetProperty("operation").GetInt32());
+        }
+
+        [TestMethod]
+        [DataRow("http://127.0.0.1")]
+        [DataRow("http://localhost")]
+        [DataRow("http://[::1]")]
+        [DataRow("http://2130706433")]
+        public async Task LocalNetworkIsUnreachable(string host)
+        {
+            await this.server.DisposeAsync();
+            await this.StartAsync(null);
+            int calls = this.server.Ploc.Count("/v1/label.png");
+            string url = string.Concat(host, ":", this.server.Ploc.BaseAddress.Port, "/v1/label.png");
+
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", url), HttpStatusCode.BadRequest, "download_failed", "url");
+            Assert.AreEqual(calls, this.server.Ploc.Count("/v1/label.png"));
+        }
+
+        [TestMethod]
+        public async Task DownloadsAreNotTraced()
+        {
+            await this.server.DisposeAsync();
+            await this.StartAsync(DocumentDownloader.CreateHandler(_ => true));
+            TelemetryRecorder recorder = new TelemetryRecorder();
+            this.server.Services.GetRequiredService<TelemetryConfiguration>().TelemetryInitializers.Add(recorder);
+            string[] headers = null;
+            using IHost source = await DocumentDownloaderTests.StartAsync(context =>
+            {
+                headers = context.Request.Headers.Keys.ToArray();
+
+                return context.Response.Body.WriteAsync(SampleFiles.Png).AsTask();
+            });
+            string url = string.Concat(DocumentDownloaderTests.GetAddress(source), "/label.png?token=secret");
+            await this.PostAsync("documents", NewDocument("wine", "w1", url), HttpStatusCode.Created);
+
+            CollectionAssert.AreEquivalent(new[] { "Host", "User-Agent" }, headers);
+            Assert.IsTrue(recorder.Items.OfType<RequestTelemetry>().Any());
+            Assert.IsFalse(recorder.Items.OfType<DependencyTelemetry>().Any(dependency => dependency.Data.Contains("label.png")));
+        }
+
+        [TestMethod]
+        [Timeout(60000)]
+        public async Task DownloadTimeIsLimited()
+        {
+            await this.server.DisposeAsync();
+            FakeTimeProvider time = new FakeTimeProvider();
+            this.downloads.IsStalled = true;
+            await this.StartAsync(this.downloads, time);
+            Task<JsonElement> failure = this.AssertFailsAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.BadRequest, "download_failed", "url");
+            await this.downloads.Started.Task;
+
+            time.Advance(DocumentQuota.DownloadTimeout - TimeSpan.FromSeconds(1));
+            Assert.IsFalse(this.downloads.Canceled.Task.IsCompleted);
+            time.Advance(TimeSpan.FromSeconds(1));
+            await failure;
+        }
+
+        [TestMethod]
+        [Timeout(60000)]
+        [DataRow("documents")]
+        [DataRow("batch")]
+        public async Task DownloadStopsWithTheRequest(string query)
+        {
+            this.downloads.IsStalled = true;
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            JsonObject document = NewDocument("wine", "w1", Url);
+            StringContent content = new StringContent((query == "batch" ? Batch(Create(document)) : document).ToJsonString(), Encoding.UTF8, "application/json");
+            Task<HttpResponseMessage> response = this.server.SendAsync(HttpMethod.Post, string.Concat("v2/cellar/", query), Account, PloudAccess.Write, content: content, cancellationToken: cancellation.Token);
+            await this.downloads.Started.Task;
+            cancellation.Cancel();
+
+            await this.downloads.Canceled.Task;
+            await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => response);
+        }
+
+        [TestMethod]
+        public async Task DownloadedTypeCanBeMissing()
+        {
+            this.downloads.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(SampleFiles.Png) };
+            Assert.AreEqual("image/png", Data(await this.PostAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.Created), "document").GetProperty("contentType").GetString());
+
+            this.downloads.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(SampleFiles.Text) };
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
+        }
+
+        [TestMethod]
+        public async Task LargeBodiesAreForDocumentsOnly()
+        {
+            byte[] file = PaddedPng(CellarBody.MaxLength * 2);
+            JsonElement changes = await this.PostAsync("batch", Batch(Create(NewDocument("wine", "w1", file: file), FirstIdentifier)));
+
+            CollectionAssert.AreEqual(new[] { string.Concat("document/", FirstIdentifier) }, Saved(changes));
+            Assert.AreEqual(file.Length, this.Load<Document>(FirstIdentifier).Length);
+            await this.AssertFailsAsync("batch", Batch(Create(NewDocument("wine", "w1", file: PaddedPng(DocumentQuota.MaxLength + CellarBody.MaxLength)))), HttpStatusCode.RequestEntityTooLarge, "body_too_large", null);
+            await this.AssertFailsAsync("wines", new JsonObject { ["name"] = new string('a', CellarBody.MaxLength) }, HttpStatusCode.RequestEntityTooLarge, "body_too_large", null);
+        }
+
+        [TestMethod]
+        public async Task NothingIsDownloadedWithoutACellar()
+        {
+            File.Delete(this.path);
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Post, "documents", NewDocument("wine", "w1", Url));
+
+            Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.AreEqual("cellar_not_found", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+            Assert.AreEqual(0, this.downloads.Urls.Count);
+        }
+
+        [TestMethod]
+        public async Task IdentifierIsUsedOnce()
+        {
+            JsonObject body = NewDocument("wine", "w1");
+            body["id"] = FirstIdentifier;
+            await this.PostAsync("documents", body, HttpStatusCode.Created);
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.Conflict, "identifier_used", null);
+            await this.DeleteAsync("documents", FirstIdentifier);
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        public async Task DeletedDocumentIsUnlinked()
+        {
+            this.Save<Wine>("w1", "Château Margaux", wine =>
+            {
+                (wine.Image, wine.ImageWidth, wine.ImageHeight) = ("png", 10, 20);
+                (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = ("png", 30, 40);
+            });
+            this.Save<Wine>("w2", "Autre", wine => (wine.Image, wine.CoverImage) = ("html", "png"));
+            this.Save<TastingNotes>("t1", "Note", notes => (notes.Image, notes.ImageWidth, notes.ImageHeight) = ("png", 10, 20));
+            JsonElement changes = await this.DeleteAsync("documents", "png");
+
+            CollectionAssert.AreEqual(new[] { "document/png" }, Deleted(changes));
+            CollectionAssert.AreEquivalent(new[] { "wine/w1", "wine/w2", "tastingNote/t1" }, Saved(changes));
+            Assert.IsNull(this.Load<Document>("png"));
+            Wine first = this.Load<Wine>("w1");
+            Assert.AreEqual((null, 0, 0), (first.Image, first.ImageWidth, first.ImageHeight));
+            Assert.AreEqual((null, 0, 0), (first.CoverImage, first.CoverImageWidth, first.CoverImageHeight));
+            Wine second = this.Load<Wine>("w2");
+            Assert.AreEqual(("html", null), (second.Image, second.CoverImage));
+            TastingNotes notes = this.Load<TastingNotes>("t1");
+            Assert.AreEqual((null, 0, 0), (notes.Image, notes.ImageWidth, notes.ImageHeight));
+            Assert.AreEqual(1, this.CountDeletedObjects("png"));
+        }
+
+        [TestMethod]
+        public async Task DeletedParentUnlinksItsDocuments()
+        {
+            this.Save<Wine>("w2", "Autre", wine => (wine.Image, wine.CoverImage) = ("png", "svg"));
+            JsonElement changes = await this.DeleteAsync("wines", "w1");
+
+            CollectionAssert.AreEqual(new[] { "wine/w2" }, Saved(changes).Where(key => key.StartsWith("wine/")).ToArray());
+            CollectionAssert.Contains(Deleted(changes), "document/png");
+            Wine wine = this.Load<Wine>("w2");
+            Assert.AreEqual((null, null), (wine.Image, wine.CoverImage));
+        }
+
+        [TestMethod]
+        public async Task DeletedFolderTakesItsDocumentsAway()
+        {
+            this.Save<Document>("folder", "folder", document => (document.Parent, document.ParentType, document.Type) = ("child", (int)PloudObjectType.Document, 12));
+            this.Save<Document>("child", "child", document => (document.Parent, document.ParentType) = ("folder", (int)PloudObjectType.Document));
+            this.Save<Document>("other", "other", document => (document.Parent, document.ParentType) = ("folder", (int)PloudObjectType.Wine));
+            this.Save<Wine>("w2", "Autre", wine => wine.Image = "child");
+            JsonElement changes = await this.DeleteAsync("documents", "folder");
+
+            CollectionAssert.AreEquivalent(new[] { "document/folder", "document/child" }, Deleted(changes));
+            Assert.IsNull(this.Load<Wine>("w2").Image);
+            Assert.IsNotNull(this.Load<Document>("other"));
+        }
+
+        [TestMethod]
+        public async Task DeletedParentTakesItsFoldersAway()
+        {
+            this.Save<Document>("folder", "folder", document => (document.Parent, document.ParentType, document.Type) = ("w1", (int)PloudObjectType.Wine, 12));
+            this.Save<Document>("subfolder", "subfolder", document => (document.Parent, document.ParentType, document.Type) = ("folder", (int)PloudObjectType.Document, 12));
+            this.Save<Document>("child", "child", document => (document.Parent, document.ParentType) = ("subfolder", (int)PloudObjectType.Document));
+            this.Save<Wine>("w2", "Autre", wine => wine.Image = "child");
+            JsonElement changes = await this.DeleteAsync("wines", "w1");
+
+            CollectionAssert.IsSubsetOf(new[] { "document/folder", "document/subfolder", "document/child" }, Deleted(changes));
+            CollectionAssert.Contains(Saved(changes), "wine/w2");
+            Assert.IsNull(this.Load<Wine>("w2").Image);
+            Assert.IsNull(this.Load<Document>("child"));
+            Assert.AreEqual(1, this.CountDeletedObjects("child"));
+        }
+
+        [TestMethod]
+        [DataRow("alter table wine drop column coverimage")]
+        [DataRow("alter table tastingnotes drop column image")]
+        public async Task OldCellarsCanDeleteDocuments(string sql)
+        {
+            this.Execute(sql);
+
+            CollectionAssert.AreEqual(new[] { "document/png" }, Deleted(await this.DeleteAsync("documents", "png")));
+            Assert.IsNull(this.Load<Wine>("w1").Image);
+        }
+
+        [TestMethod]
+        public async Task DeletionNeedsTheCurrentTimestamp()
+        {
+            foreach ((string query, HttpStatusCode statusCode, string error) in new[]
+            {
+                ("documents/png", HttpStatusCode.BadRequest, "invalid_parameter"),
+                ("documents/png?timestamp=1", HttpStatusCode.Conflict, "object_changed"),
+                ("documents/unknown?timestamp=1", HttpStatusCode.NotFound, "object_not_found")
+            })
+            {
+                HttpResponseMessage response = await this.SendAsync(HttpMethod.Delete, query, null);
+
+                Assert.AreEqual(statusCode, response.StatusCode);
+                Assert.AreEqual(error, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+            }
+
+            Assert.IsNotNull(this.Load<Document>("png"));
+        }
+
+        [TestMethod]
+        public async Task BatchReplacesTheImageOfAWine()
+        {
+            JsonObject image = NewDocument("wine", "w1");
+            image["usages"] = new JsonArray("image");
+            JsonObject cover = NewDocument("wine", "w1", Url);
+            cover["usages"] = new JsonArray("coverImage");
+            long wineTimestamp = await this.GetTimestampAsync("wines/w1");
+            JsonElement changes = await this.PostAsync("batch", Batch(
+                Create(image, FirstIdentifier),
+                new JsonObject { ["action"] = "delete", ["type"] = "document", ["id"] = "png", ["timestamp"] = await this.GetTimestampAsync("documents/png") },
+                Create(cover, SecondIdentifier),
+                new JsonObject { ["action"] = "update", ["type"] = "wine", ["id"] = "w1", ["timestamp"] = wineTimestamp, ["data"] = new JsonObject { ["note"] = 80 } }));
+            Wine wine = this.Load<Wine>("w1");
+
+            Assert.AreEqual((FirstIdentifier, SecondIdentifier, 80), (wine.Image, wine.CoverImage, wine.Note));
+            CollectionAssert.AreEqual(new[] { "document/png" }, Deleted(changes));
+            CollectionAssert.AreEquivalent(new[] { "wine/w1", string.Concat("document/", FirstIdentifier), string.Concat("document/", SecondIdentifier) }, Saved(changes));
+        }
+
+        [TestMethod]
+        public async Task BatchCreatesAWineWithItsImage()
+        {
+            JsonObject body = NewDocument("wine", FirstIdentifier);
+            body["usages"] = new JsonArray("image", "coverImage");
+            JsonElement changes = await this.PostAsync("batch", Batch(
+                new JsonObject { ["action"] = "create", ["type"] = "wine", ["id"] = FirstIdentifier, ["data"] = new JsonObject { ["name"] = "Nouveau" } },
+                Create(body, SecondIdentifier)));
+            JsonElement wine = Data(changes, "wine");
+
+            Assert.AreEqual(SecondIdentifier, wine.GetProperty("image").GetProperty("id").GetString());
+            Assert.AreEqual(SecondIdentifier, wine.GetProperty("coverImage").GetProperty("id").GetString());
+            Assert.AreEqual(SecondIdentifier, wine.GetProperty("documents")[0].GetProperty("id").GetString());
+        }
+
+        [TestMethod]
+        public async Task FailedBatchWritesNothing()
+        {
+            JsonObject invalid = NewDocument("wine", "unknown");
+            JsonElement result = await this.AssertFailsAsync("batch", Batch(Create(NewDocument("wine", "w1")), Create(invalid)), HttpStatusCode.BadRequest, "invalid_parameter", "data.parent.id");
+            Assert.AreEqual(1, result.GetProperty("operation").GetInt32());
+
+            this.downloads.Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+            result = await this.AssertFailsAsync("batch", Batch(Create(NewDocument("wine", "w1")), Create(NewDocument("wine", "w1", Url))), HttpStatusCode.BadRequest, "download_failed", "data.url");
+            Assert.AreEqual(1, result.GetProperty("operation").GetInt32());
+
+            JsonObject update = new JsonObject { ["action"] = "update", ["type"] = "document", ["id"] = "png", ["timestamp"] = 1, ["data"] = new JsonObject { ["name"] = "x" } };
+            result = await this.AssertFailsAsync("batch", Batch(Create(NewDocument("wine", "w1")), update), HttpStatusCode.MethodNotAllowed, "type_not_editable", null);
+            Assert.AreEqual(1, result.GetProperty("operation").GetInt32());
+        }
+
+        private static readonly JsonSerializerOptions Unescaped = new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
+        private static JsonObject NewDocument(string type, string identifier, string url = null, byte[] file = null)
+        {
+            JsonObject body = new JsonObject
+            {
+                ["name"] = "Étiquette",
+                ["parent"] = new JsonObject { ["type"] = type, ["id"] = identifier }
+            };
+
+            if (url == null)
+            {
+                body["content"] = Convert.ToBase64String(file ?? SampleFiles.Png);
+            }
+            else
+            {
+                body["url"] = url;
+            }
+
+            return body;
+        }
+
+        private static JsonObject Create(JsonObject data, string identifier = null)
+        {
+            JsonObject operation = new JsonObject { ["action"] = "create", ["type"] = "document", ["data"] = data };
+
+            if (identifier != null)
+            {
+                operation["id"] = identifier;
+            }
+
+            return operation;
+        }
+
+        private static JsonObject Batch(params JsonNode[] operations)
+        {
+            return new JsonObject { ["operations"] = new JsonArray(operations) };
+        }
+
+        private static byte[] PaddedPng(int length)
+        {
+            byte[] data = new byte[length];
+            SampleFiles.Png.CopyTo(data, 0);
+
+            return data;
+        }
+
+        private static HttpResponseMessage Respond(byte[] data, string contentType, bool hasLength = true)
+        {
+            HttpContent content = hasLength ? new ByteArrayContent(data) : new StreamContent(new UnknownLengthStream(data));
+            content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }
+
+        private static JsonElement Data(JsonElement changes, string type)
+        {
+            return changes.GetProperty("saved").EnumerateArray().Single(item => item.GetProperty("type").GetString() == type).GetProperty("data");
+        }
+
+        private static string[] Saved(JsonElement changes)
+        {
+            return changes.GetProperty("saved").EnumerateArray().Select(item => $"{item.GetProperty("type")}/{item.GetProperty("data").GetProperty("id")}").ToArray();
+        }
+
+        private static string[] Deleted(JsonElement changes)
+        {
+            return changes.GetProperty("deleted").EnumerateArray().Select(item => $"{item.GetProperty("type")}/{item.GetProperty("id")}").ToArray();
+        }
+
+        private async Task StartAsync(HttpMessageHandler handler, TimeProvider timeProvider = null)
+        {
+            this.server = new CellarTestServer();
+            await this.server.StartAsync(timeProvider: timeProvider, downloads: handler);
+            this.server.Ploc.Respond(NotificationPath, 200);
+            this.path = this.server.GetCellarPath(Account);
+            File.Copy(template, this.path);
+        }
+
+        private T Load<T>(string identifier) where T : PloudObject
+        {
+            return new Cellar(this.path).Get<T>(identifier);
+        }
+
+        private void Save<T>(string identifier, string name, Action<T> initialize) where T : PloudObject
+        {
+            CellarFixture.Save(new Cellar(this.path), identifier, name, initialize);
+        }
+
+        private long CountDeletedObjects(string identifier)
+        {
+            return (long)this.Execute($"select count(*) from ploud where id = '{identifier}' and type = {(int)PloudObjectType.Document}");
+        }
+
+        private object Execute(string sql)
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", this.path));
+            connection.Open();
+            using SQLiteCommand command = connection.CreateCommand();
+            command.CommandText = sql;
+
+            return command.ExecuteScalar();
+        }
+
+        private string Dump()
+        {
+            using SQLiteConnection connection = new SQLiteConnection(string.Concat("DataSource=", this.path));
+            connection.Open();
+            StringBuilder dump = new StringBuilder();
+
+            foreach (string table in new[] { "wine", "tastingnotes", "document", "ploud" })
+            {
+                using SQLiteCommand command = connection.CreateCommand();
+                command.CommandText = $"select id, tp from {table} order by id";
+                using SQLiteDataReader reader = command.ExecuteReader();
+
+                while (reader.Read())
+                {
+                    dump.AppendLine($"{table}|{reader.GetValue(0)}|{reader.GetValue(1)}");
+                }
+            }
+
+            return dump.ToString();
+        }
+
+        private Task<HttpResponseMessage> SendAsync(HttpMethod method, string query, JsonObject body, string access = PloudAccess.Write)
+        {
+            StringContent content = body == null ? null : new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+            return this.server.SendAsync(method, string.Concat("v2/cellar/", query), Account, access, content: content);
+        }
+
+        private async Task<JsonElement> PostAsync(string query, JsonObject body, HttpStatusCode statusCode = HttpStatusCode.OK)
+        {
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Post, query, body);
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(statusCode, response.StatusCode, content);
+
+            return JsonElement.Parse(content);
+        }
+
+        private async Task<JsonElement> DeleteAsync(string type, string identifier)
+        {
+            string query = string.Concat(type, "/", identifier);
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Delete, $"{query}?timestamp={await this.GetTimestampAsync(query)}", null);
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, content);
+
+            return JsonElement.Parse(content);
+        }
+
+        private async Task<JsonElement> AssertFailsAsync(string query, JsonObject body, HttpStatusCode statusCode, string error, string parameter)
+        {
+            string before = this.Dump();
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Post, query, body);
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(statusCode, response.StatusCode, content);
+            JsonElement result = JsonElement.Parse(content);
+
+            Assert.AreEqual(error, result.GetProperty("error").GetString());
+            Assert.AreEqual(parameter, result.TryGetProperty("parameter", out JsonElement value) ? value.GetString() : null);
+            Assert.AreEqual(before, this.Dump());
+
+            return result;
+        }
+
+        private async Task<JsonElement> GetAsync(string query)
+        {
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Get, query, null, PloudAccess.Read);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, query);
+
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        private async Task<byte[]> GetContentAsync(string identifier)
+        {
+            return await (await this.SendAsync(HttpMethod.Get, $"documents/{identifier}/content", null, PloudAccess.Read)).Content.ReadAsByteArrayAsync();
+        }
+
+        private async Task<long> GetTimestampAsync(string query)
+        {
+            return (await this.GetAsync(query)).GetProperty("timestamp").GetInt64();
+        }
+
+        private sealed class TelemetryRecorder : ITelemetryInitializer
+        {
+            public ConcurrentQueue<ITelemetry> Items { get; } = new ConcurrentQueue<ITelemetry>();
+
+            public void Initialize(ITelemetry telemetry)
+            {
+                this.Items.Enqueue(telemetry);
+            }
+        }
+
+        private sealed class UnknownLengthStream : MemoryStream
+        {
+            public UnknownLengthStream(byte[] data)
+                : base(data)
+            {
+            }
+
+            public override bool CanSeek => false;
+        }
+    }
+}

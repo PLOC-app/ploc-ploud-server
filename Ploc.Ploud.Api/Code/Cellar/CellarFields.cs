@@ -62,6 +62,13 @@ namespace Ploc.Ploud.Api
             return this.TryTake(name, out JsonElement value) ? this.ReadText(name, value) : null;
         }
 
+        public byte[] TakeBytes(string name)
+        {
+            return this.TryTake(name, out JsonElement value) && value.ValueKind == JsonValueKind.String && value.TryGetBytesFromBase64(out byte[] bytes)
+                ? bytes
+                : throw this.Invalid(name);
+        }
+
         public long? TakeTimestamp(string name)
         {
             if (!this.TryTake(name, out JsonElement value))
@@ -260,9 +267,9 @@ namespace Ploc.Ploud.Api
             }
         }
 
-        public CellarRequestException Invalid(string name)
+        public CellarRequestException Invalid(string name, string error = CellarErrors.InvalidParameter)
         {
-            return new CellarRequestException(CellarErrors.InvalidParameter, string.Concat(this.prefix, name));
+            return new CellarRequestException(error, string.Concat(this.prefix, name));
         }
 
         private CellarFields ParseObject(string name, JsonElement value)

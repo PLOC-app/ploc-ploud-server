@@ -24,6 +24,12 @@ namespace Ploc.Ploud.Api
 
         public const string TypeNotWritable = "type_not_writable";
 
+        public const string TypeNotEditable = "type_not_editable";
+
+        public const string DocumentTooLarge = "document_too_large";
+
+        public const string DownloadFailed = "download_failed";
+
         public const string IdentifierUsed = "identifier_used";
 
         public const string ObjectChanged = "object_changed";
