@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.UnitTests.V2
@@ -14,12 +15,12 @@ namespace Ploc.Ploud.UnitTests.V2
     {
         private const string Account = "account";
 
-        private const string Sheet = """
+        private const string Fields = """
             {
-              "decanting": 2, "serviceTemperature": 17.2, "whiskyType": "Single malt",
-              "visual": { "intensity": "deep", "limpidity": "clear", "brightness": "crystalClear", "fluidity": "flowing" },
-              "nose": { "impression": "complex", "intensity": "aromatic", "aromas": [{ "name": "cerise", "hex": "#c9193a" }, { "name": "cuir", "hex": null }] },
-              "mouth": { "attack": "broad", "sugar": "offDry", "alcohol": "generous", "acidity": "fresh", "tannins": "firm", "saltiness": "iodized", "persistence": "long", "caudalies": 8 }
+              "introduction": { "tscarafage": 2, "tsservice": 17.2, "tswhiskytype": "Single malt" },
+              "tsvisual": { "tsintensity": "tsintensity3", "tslimpidity": "tslimpidity1", "tsshine": "tsshine5", "tsfluidity": "tsfluidity4" },
+              "tsnose": { "tsfeeling": "tsfeeling5", "tsintensityv": "tsintensityv3", "tsaromas": [{ "name": "cerise", "hex": "#c9193a" }, { "name": "cuir", "hex": null }] },
+              "tsstuffy": { "tsattaque": "tsattaque2", "tssugar": "tssugar1b", "tsalcohol": "tsalcohol2", "tsacidity": "tsacidity3", "tstannin": "tstannin3", "tssalty": "tssalty2", "tspersistence": "tspersistence3", "tscaudalie": 8 }
             }
             """;
 
@@ -169,7 +170,7 @@ namespace Ploc.Ploud.UnitTests.V2
                     "occasion": "gift", "vendor": { "id": "vendor", "name": "Caviste" }, "comments": "Salon", "timestamp": 1714653000123 }],
                   "tastingNotes": [{
                     "id": "full-notes", "name": "Dégustation", "date": "2024-05-04T12:30:00Z", "note": 88, "vintage": 2017, "mood": "happy",
-                    "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "image": { "id": "i3", "width": 303, "height": 204 } }],
+                    "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "fields": null, "image": { "id": "i3", "width": 303, "height": 204 } }],
                   "documents": [{ "id": "full-document", "type": "pdf", "size": 1234, "width": 640, "height": 481, "timeCreated": "2024-05-01T12:30:00Z" }],
                   "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
@@ -276,16 +277,16 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.AssertContentAsync("tasting-notes/full", """
                 {
                   "id": "full", "name": "Dégustation", "wine": { "id": "w1", "name": "Château Margaux" }, "date": "2024-05-04T12:30:00Z", "note": 88, "vintage": 2017, "mood": "happy",
-                  "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "comments": null, "place": null, "people": null, "meals": null,
-                  "template": "expert", "sheet": SHEET, "source": "winery", "sourceName": "Guide", "language": "en",
+                  "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" },
+                  "template": "expert", "fields": FIELDS, "source": "winery", "sourceName": "Guide", "language": "en",
                   "location": { "latitude": 44.5, "longitude": 1.5 }, "image": { "id": "i3", "width": 303, "height": 204 },
                   "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
-                """.Replace("SHEET", Sheet));
+                """.Replace("FIELDS", Fields));
         }
 
         [TestMethod]
-        public async Task SheetIsTheSameWithKeysAndTranslatedTexts()
+        public async Task FieldsAreTheSameWithKeysAndTranslatedTexts()
         {
             string fields = FieldsWithKeys;
 
@@ -299,9 +300,9 @@ namespace Ploc.Ploud.UnitTests.V2
             this.Save<TastingNotes>("keys", null, notes => notes.Fields = FieldsWithKeys);
             this.Save<TastingNotes>("texts", null, notes => notes.Fields = fields);
 
-            Assert.AreEqual(Normalize(Sheet), Normalize((await this.GetAsync("tasting-notes/keys")).GetProperty("sheet").GetRawText()));
-            Assert.AreEqual(Normalize(Sheet), Normalize((await this.GetAsync("tasting-notes/texts")).GetProperty("sheet").GetRawText()));
-            Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t1")).GetProperty("sheet").ValueKind);
+            Assert.AreEqual(Normalize(Fields), Normalize((await this.GetAsync("tasting-notes/keys")).GetProperty("fields").GetRawText()));
+            Assert.AreEqual(Normalize(Fields), Normalize((await this.GetAsync("tasting-notes/texts")).GetProperty("fields").GetRawText()));
+            Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("fields").ValueKind);
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t1")).GetProperty("template").ValueKind);
         }
 
@@ -475,7 +476,10 @@ namespace Ploc.Ploud.UnitTests.V2
 
         private async Task AssertContentAsync(string query, string expected)
         {
-            Assert.AreEqual(Normalize(expected), Normalize((await this.GetAsync(query)).GetRawText()));
+            JsonObject content = JsonNode.Parse((await this.GetAsync(query)).GetRawText()).AsObject();
+            content.Remove("translations");
+
+            Assert.AreEqual(Normalize(expected), Normalize(content.ToJsonString()));
         }
     }
 }

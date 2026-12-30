@@ -90,7 +90,7 @@ namespace Ploc.Ploud.Api
             services.AddCors(options => options.AddPolicy(CorsPolicy, policy => policy
                 .AllowAnyOrigin()
                 .AllowAnyMethod()
-                .WithHeaders(HeaderNames.Authorization, HeaderNames.ContentType)
+                .WithHeaders(HeaderNames.Authorization, HeaderNames.ContentType, TranslationLanguage.Header)
                 .SetPreflightMaxAge(PreflightMaxAge)));
 
             return services;

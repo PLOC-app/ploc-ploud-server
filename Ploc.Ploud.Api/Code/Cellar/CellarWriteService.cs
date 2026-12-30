@@ -25,6 +25,7 @@ namespace Ploc.Ploud.Api
             new RackItemEditor(),
             new OwnerEditor(),
             new VendorEditor(),
+            new TastingNotesEditor(),
             new CountryEditor(),
             new RegionEditor(),
             new AppellationEditor(),
@@ -119,6 +120,34 @@ namespace Ploc.Ploud.Api
             });
         }
 
+        public Task<CellarChangesModel> CreateTemplateAsync(SyncSettings cellar, JsonElement body)
+        {
+            CellarFields fields = CellarFields.Parse(body);
+            string name = fields.TakeText(TastingNotesTemplate.NameField);
+            TastingNotesTemplate template = TastingNotesTemplate.IsName(name) || TastingNotesTemplates.IsReserved(name)
+                ? TastingNotesTemplate.Parse(name, fields)
+                : throw fields.Invalid(TastingNotesTemplate.NameField);
+
+            return RunLockedAsync(cellar, async () =>
+            {
+                await new TastingNotesTemplates(cellar.PloudFilePath).CreateAsync(template);
+
+                return new CellarChangesModel(new[] { new SavedObjectModel(TastingNotesTemplate.TypeName, new TastingNotesTemplateModel(template)) }, Array.Empty<DeletedObjectModel>());
+            });
+        }
+
+        public Task<CellarChangesModel> DeleteTemplateAsync(SyncSettings cellar, string name, IQueryCollection query)
+        {
+            CellarRequest.RejectParameters(query);
+
+            return RunLockedAsync(cellar, () =>
+            {
+                new TastingNotesTemplates(cellar.PloudFilePath).Delete(name);
+
+                return Task.FromResult(new CellarChangesModel(Array.Empty<SavedObjectModel>(), new[] { new DeletedObjectModel(TastingNotesTemplate.TypeName, name) }));
+            });
+        }
+
         private async Task<CellarChangesModel> CreateAsync(SyncSettings cellar, ICellarResource resource, JsonElement body, DocumentFile file, CancellationToken cancellationToken)
         {
             CellarFields fields = CellarFields.Parse(body);
@@ -181,7 +210,7 @@ namespace Ploc.Ploud.Api
             {
                 using (ICellarWriter writer = await SqliteCellarWriter.BeginAsync(cellar.PloudFilePath))
                 {
-                    CellarChanges changes = new CellarChanges(writer, this.timeProvider.GetUtcNow());
+                    CellarChanges changes = new CellarChanges(writer, this.timeProvider.GetUtcNow(), new TastingNotesTemplates(cellar.PloudFilePath));
                     await apply(changes);
                     CellarChangesModel model = await changes.CompleteAsync();
                     await writer.CommitAsync();
@@ -216,8 +245,7 @@ namespace Ploc.Ploud.Api
 
         private static ICellarEditor GetEditor(CellarWriteOperation operation)
         {
-            ICellarEditor editor = Editors.GetValueOrDefault(operation.Resource.ObjectType)
-                ?? throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
+            ICellarEditor editor = Editors[operation.Resource.ObjectType];
 
             return operation.Action != CellarWriteAction.Update || editor.CanUpdate
                 ? editor

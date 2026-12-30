@@ -13,19 +13,23 @@ namespace Ploc.Ploud.Api
         private const string CurrencyParameter = "ploc.currency";
 
         private readonly TimeProvider timeProvider;
+        private readonly ITranslationService translationService;
 
-        public CellarService(TimeProvider timeProvider)
+        public CellarService(TimeProvider timeProvider, ITranslationService translationService)
         {
             this.timeProvider = timeProvider;
+            this.translationService = translationService;
         }
 
-        public Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query)
+        public Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query, IHeaderDictionary headers)
         {
-            CellarStats stats = CellarStats.Parse(query, this.timeProvider);
+            CellarStats stats = CellarStats.Parse(TranslationLanguage.RemoveFrom(query), this.timeProvider);
+            TranslationsModel translations = TranslationLanguage.Find(this.translationService, query, headers);
 
             return ReadAsync(cellar, async reader =>
             {
                 FileInfo file = new FileInfo(cellar.PloudFilePath);
+                LatestModel latest = await CellarLatest.GetAsync(reader);
 
                 return new CellarSummaryModel(
                     await GetCurrencyAsync(reader),
@@ -33,24 +37,46 @@ namespace Ploc.Ploud.Api
                     file.Length,
                     await GetCountsAsync(reader),
                     await stats.GetAsync(reader),
-                    await CellarLatest.GetAsync(reader));
+                    latest,
+                    TastingNotesTranslations.Create(translations, latest.TastingNotes.Select(notes => notes.Fields)));
             });
         }
 
-        public Task<CellarPageModel> ListAsync(SyncSettings cellar, string type, IQueryCollection query)
+        public Task<CellarPageModel> ListAsync(SyncSettings cellar, string type, IQueryCollection query, IHeaderDictionary headers)
         {
             ICellarResource resource = CellarResources.Get(type);
-            CellarRequest request = CellarRequest.Parse(resource, query, this.timeProvider);
+            bool isTranslated = resource.HasTastingNotes(resource.Includes);
+            CellarRequest request = CellarRequest.Parse(resource, isTranslated ? TranslationLanguage.RemoveFrom(query) : query, this.timeProvider);
+            TranslationsModel translations = isTranslated ? TranslationLanguage.Find(this.translationService, query, headers) : null;
 
-            return ReadAsync(cellar, reader => resource.ListAsync(reader, request));
+            return ReadAsync(cellar, async reader =>
+            {
+                CellarPageModel page = await resource.ListAsync(reader, request);
+
+                return resource.HasTastingNotes(request.Includes)
+                    ? page with { Translations = TastingNotesTranslations.Create(translations, page.Items.Cast<ITastingNotesSheets>().SelectMany(item => item.Sheets)) }
+                    : page;
+            });
         }
 
-        public Task<object> GetAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query)
+        public Task<object> GetAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query, IHeaderDictionary headers)
         {
             ICellarResource resource = CellarResources.Get(type);
-            CellarRequest.RejectParameters(query);
+            bool isTranslated = resource.HasTastingNotes(resource.Includes);
+            CellarRequest.RejectParameters(isTranslated ? TranslationLanguage.RemoveFrom(query) : query);
+            TranslationsModel translations = isTranslated ? TranslationLanguage.Find(this.translationService, query, headers) : null;
 
-            return ReadAsync(cellar, async reader => await resource.GetAsync(reader, identifier) ?? throw new CellarNotFoundException(CellarErrors.ObjectNotFound));
+            return ReadAsync(cellar, async reader =>
+            {
+                object model = await resource.GetAsync(reader, identifier) ?? throw new CellarNotFoundException(CellarErrors.ObjectNotFound);
+
+                if (isTranslated && model is ITastingNotesSheets item)
+                {
+                    item.Translations = TastingNotesTranslations.Create(translations, item.Sheets);
+                }
+
+                return model;
+            });
         }
 
         public Task<object> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query)
@@ -78,6 +104,34 @@ namespace Ploc.Ploud.Api
                 default:
                     throw new CellarNotFoundException(CellarErrors.UnknownType);
             }
+        }
+
+        public Task<TastingNotesTemplatesModel> GetTemplatesAsync(SyncSettings cellar, IQueryCollection query, IHeaderDictionary headers)
+        {
+            CellarRequest.RejectParameters(TranslationLanguage.RemoveFrom(query));
+            TranslationsModel translations = TranslationLanguage.Find(this.translationService, query, headers);
+
+            return ReadAsync(cellar, reader =>
+            {
+                List<TastingNotesTemplateModel> templates = new TastingNotesTemplates(cellar.PloudFilePath).GetAll().Select(template => new TastingNotesTemplateModel(template)).ToList();
+
+                return Task.FromResult(new TastingNotesTemplatesModel(templates, TastingNotesTranslations.Create(translations, templates)));
+            });
+        }
+
+        public Task<TastingNotesTemplateModel> GetTemplateAsync(SyncSettings cellar, string name, IQueryCollection query, IHeaderDictionary headers)
+        {
+            CellarRequest.RejectParameters(TranslationLanguage.RemoveFrom(query));
+            TranslationsModel translations = TranslationLanguage.Find(this.translationService, query, headers);
+
+            return ReadAsync(cellar, reader =>
+            {
+                TastingNotesTemplateModel template = new TastingNotesTemplateModel(
+                    new TastingNotesTemplates(cellar.PloudFilePath).Get(name) ?? throw new CellarNotFoundException(CellarErrors.TemplateNotFound));
+                template.Translations = TastingNotesTranslations.Create(translations, [template]);
+
+                return Task.FromResult(template);
+            });
         }
 
         public Task<CellarPageModel> GetIssuesAsync(SyncSettings cellar, IQueryCollection query)

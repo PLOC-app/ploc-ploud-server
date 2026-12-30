@@ -24,11 +24,14 @@ namespace Ploc.Ploud.Api
         private readonly HashSet<string> placedWines = new HashSet<string>(StringComparer.Ordinal);
         private int createdRackItems;
 
-        public CellarChanges(ICellarWriter writer, DateTimeOffset now)
+        public CellarChanges(ICellarWriter writer, DateTimeOffset now, TastingNotesTemplates templates)
         {
             this.writer = writer;
             this.Now = now.UtcDateTime;
+            this.Templates = templates;
         }
+
+        public TastingNotesTemplates Templates { get; }
 
         public DateTime Now { get; }
 

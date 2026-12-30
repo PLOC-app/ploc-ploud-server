@@ -9,7 +9,11 @@ namespace Ploc.Ploud.Api
     {
         public const int ImageDocumentType = 5;
 
+        public const int AnyColorFamily = 255;
+
         public const int MiscColorFamily = 5;
+
+        private const string CustomTemplatePrefix = "PLOUD-";
 
         private static readonly IReadOnlyDictionary<int, string> InventoryModes = new Dictionary<int, string>
         {
@@ -215,6 +219,16 @@ namespace Ploc.Ploud.Api
             return Find(ColorFamilies, name);
         }
 
+        public static MoodType? ParseMood(string name)
+        {
+            return Find(Moods, name);
+        }
+
+        public static int? ParseTastingNotesSource(string name)
+        {
+            return Find(TastingNotesSources, name);
+        }
+
         public static bool IsMood(string name)
         {
             return Moods.Values.Contains(name);
@@ -226,6 +240,11 @@ namespace Ploc.Ploud.Api
         }
 
         public static bool IsTastingNotesTemplate(string name)
+        {
+            return IsKnownTastingNotesTemplate(name) || Api.TastingNotesTemplate.IsName(name);
+        }
+
+        public static bool IsKnownTastingNotesTemplate(string name)
         {
             return TastingNotesTemplates.Values.Contains(name);
         }
@@ -287,7 +306,21 @@ namespace Ploc.Ploud.Api
 
         public static string TastingNotesTemplate(string value)
         {
-            return TastingNotesTemplates.GetValueOrDefault(value ?? string.Empty);
+            string identifier = value ?? string.Empty;
+
+            if (TastingNotesTemplates.TryGetValue(identifier, out string name))
+            {
+                return name;
+            }
+
+            string customName = identifier.StartsWith(CustomTemplatePrefix, StringComparison.Ordinal) ? identifier.Substring(CustomTemplatePrefix.Length) : null;
+
+            return Api.TastingNotesTemplate.IsName(customName) ? customName : null;
+        }
+
+        public static string TastingNotesTemplateIdentifier(string name)
+        {
+            return TastingNotesTemplates.FirstOrDefault(template => template.Value == name).Key ?? string.Concat(CustomTemplatePrefix, name);
         }
 
         public static string DocumentType(int value)

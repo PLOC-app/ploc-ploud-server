@@ -39,6 +39,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/stats/orders` | [Statistics](#movements) about purchases and consumptions |
 | `GET /v2/cellar/stats/racks` | [Statistics](#racks) about how full the racks are |
 | `GET /v2/cellar/stats/tasting-notes` | [Statistics](#tastings) about tasting notes |
+| `GET /v2/cellar/tasting-note-templates` | Tasting [sheet templates](#sheet-templates) |
 | `GET /v2/cellar/issues` | [Issues](#issues) found in the cellar |
 | `GET /v2/cellar/documents/{id}/content` | The file of a document |
 
@@ -208,10 +209,14 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
         "note": 92,
         "mood": "happy",
         "color": { "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" },
-        "comments": "Very elegant",
-        "place": "Chez Paul",
-        "people": "Anne, Marc",
-        "meals": "Lamb, Gratin",
+        "fields": {
+          "introduction": {
+            "tsplace": "Chez Paul",
+            "tspeople": "Anne, Marc",
+            "tsmeals": "Lamb, Gratin",
+            "tscomments": "Very elegant"
+          }
+        },
         "wine": {
           "id": "w1",
           "name": "Château Exemple",
@@ -235,11 +240,11 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
   - `consumptions`: consumptions. `orders` counts the movements and `bottles` the bottles taken out, including sales (`sale`), losses (`beurk`) and inventory corrections (`inventory`): `occasions` splits them by [occasion](#order). A movement with both purchases and consumptions also counts in `purchases`.
   - `tastingNotes`: tasting notes from all sources. `averageNote` is the average of the `rated` notes with a score, or `null`.
   - `month` and `year`: the current month and year, up to today. `lastMonth`: the whole previous month. `last12Months`: the last 12 months. `from` and `to` are included, and can be passed to `/v2/cellar/stats/orders` and `/v2/cellar/stats/tasting-notes`.
-  - Days follow `UTC`. For another time zone, add for example `?timeZone=Europe/Paris`. It is the only parameter accepted.
+  - Days follow `UTC`. For another time zone, add for example `?timeZone=Europe/Paris`. Only `timeZone` and [`language`](#language) are accepted.
 - `latest`: the 5 latest objects of each type, most recent first. To read everything, use the cellar routes.
   - `wines`: the wine records created most recently.
   - `orders`: the most recent bottles in and out, by date.
-  - `tastingNotes`: the most recent tastings, by date. `vintage` is the vintage tasted and `color` the color observed. `people` is a private field: avoid showing it publicly.
+  - `tastingNotes`: the most recent tastings, by date. `vintage` is the vintage tasted and `color` the color observed. `fields` is described in [Tasting note](#tasting-note). `tspeople` is a private field: avoid showing it publicly. The texts of the keys are in [`translations`](#sheet-texts), at the root of the response.
   - The `wine` of an order or a tasting also gives the vintage and color of the wine record. If the wine was deleted, only `id` is filled in.
   - In `latest`, the color of a wine also contains `hex` and `ocValue`, the color family (`red`, `white`, `rose`, `champagne`, `misc` or `sweet`).
 
@@ -548,7 +553,7 @@ Axes: those of wines, plus `year`, `month`, `mood`, `source`, `template` and:
 | `tastingNoteVintage` | Vintage tasted. `vintage` is the one of the wine record |
 | `place` | Place. As it can contain a comma, its filter only accepts one value |
 | `person` | People present |
-| `tastingNoteMeal` | Dishes, read from `meals`. `meal` is the pairing suggested on the wine record |
+| `tastingNoteMeal` | Dishes, read from `tsmeals`. `meal` is the pairing suggested on the wine record |
 | `aroma` | Aromas of the tasting sheet. Its filter only accepts one value |
 
 Every axis is also a filter.
@@ -735,6 +740,7 @@ Every object has `id`, `name`, `timeCreated`, `timeLastModified` and `timestamp`
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes,documents"
 ```
 
+- Each item of `tastingNotes` contains its `fields`, described in [Tasting note](#tasting-note). The texts of the keys are in [`translations`](#sheet-texts).
 - `note` goes from 1 to 100.
 - `apogee` and `drinkPeriod` are years; `service` is the serving temperature in °C.
 - `isPreSheet`: `true` until PLOC has finished creating the requested sheet. Its information may be incomplete.
@@ -771,59 +777,59 @@ For a slot:
 
 ### Tasting note
 
-`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `template`, `sheet`, `source`, `sourceName`, `language`, `location`, `image`.
+`wine`, `date`, `note`, `vintage`, `mood`, `color`, `template`, `fields`, `source`, `sourceName`, `language`, `location`, `image`.
 
-- `comments`, `place`, `people` and `meals`: comment, place, people present and dishes, as free text. Several values are separated by commas. PLOC treats `people` as a private field: avoid showing it publicly.
 - `mood`: `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source`: `me`, `professional`, `winery`, `plocr` (a PLOC user), `paid`.
 - `color`: observed color, for example `{ "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" }`. `r`, `g`, `b` and `hex` are `null` if no color was chosen.
 - `ocValue`: color family of the wine, `red`, `white`, `rose`, `champagne`, `misc` or `sweet`. `red` can also mean that the family was not recorded.
-- `template`: sheet template, `simple`, `expert` or `whisky`.
-- `sheet`: detailed tasting sheet, or `null` if nothing is filled in.
+- `template`: sheet template, `simple`, `expert`, `whisky` or the name of an [added template](#sheet-templates). `null` if PLOUD does not recognize it.
+- `fields`: content of the sheet, grouped by section, or `null` if the note has no sheet yet.
 
 ```json
 {
-  "decanting": 2,
-  "serviceTemperature": 17,
-  "whiskyType": null,
-  "visual": { "intensity": "deep", "limpidity": "clear", "brightness": "bright", "fluidity": "flowing" },
-  "nose": {
-    "impression": "complex",
-    "intensity": "aromatic",
-    "aromas": [{ "name": "cherry", "hex": "#c9193a" }]
-  },
-  "mouth": {
-    "attack": null,
-    "sugar": "dry",
-    "alcohol": "generous",
-    "acidity": "fresh",
-    "tannins": "firm",
-    "saltiness": null,
-    "persistence": "long",
-    "caudalies": 8
-  }
+  "introduction": { "tsplace": "Chez Paul", "tspeople": "Anne, Marc", "tscarafage": 2, "INAO glass": "Yes" },
+  "tsvisual": { "tsintensity": "tsintensity3", "tslimpidity": null },
+  "tsnose": { "tsaromas": [{ "name": "cherry", "hex": "#c9193a" }] },
+  "tsending": { "tscomments": "Very elegant" }
 }
 ```
 
-`decanting` is in hours, `serviceTemperature` in °C and `caudalies` in seconds. `visual`, `nose` and `mouth` are `null` if that part is empty. `aromas` holds free text, in the user's language.
+- A section, a field or a choice is identified by its PLOC key, or by its name if it has no key, like `INAO glass`. A section with neither a key nor a name is called `introduction`.
+- The PLOC sections are `tsvisual` (visual), `tsnose` (nose), `tsstuffy` (mouth), `tsending` (conclusion) and `tsintroduction`.
+- Every field of the sheet is present: `null` means that the field is not filled in. The date and the color are not included: they are in `date` and `color`.
+- A custom field can be a text or a list of choices. If two fields of a section have the same name, only the first one is returned. Other custom types are not returned, but the API keeps them.
+- Several people or dishes are separated by commas. PLOC treats `tspeople` as a private field: avoid showing it publicly.
+- `translations` gives the text of the keys in the response: see [Sheet texts](#sheet-texts).
 
-| Field | Values |
-|---|---|
-| `visual.intensity` | `pale`, `medium`, `deep` |
-| `visual.limpidity` | `clear`, `veiled`, `hazy`, `cloudy` |
-| `visual.brightness` | `dull`, `matt`, `bright`, `brilliant`, `crystalClear` |
-| `visual.fluidity` | `viscous`, `oily`, `thick`, `flowing`, `fluid` |
-| `nose.impression` | `defect`, `dubious`, `simple`, `clean`, `complex` |
-| `nose.intensity` | `closed`, `discreet`, `aromatic`, `intense` |
-| `mouth.attack` | `weak`, `broad`, `clean`, `powerful` |
-| `mouth.sugar` | `dry`, `offDry`, `soft`, `mediumSweet`, `sweet` |
-| `mouth.alcohol` | `low`, `generous`, `rich`, `hot` |
-| `mouth.acidity` | `flat`, `soft`, `fresh`, `crisp` |
-| `mouth.tannins` | `light`, `rough`, `firm`, `powerful` |
-| `mouth.saltiness` | `absent`, `iodized`, `marine`, `seaweed` |
-| `mouth.persistence` | `short`, `medium`, `long`, `lasting` |
+| Key | Field | Value |
+|---|---|---|
+| `tsplace` | Place | Text |
+| `tspeople` | People present | Text |
+| `tsmeals` | Dishes | Text |
+| `tscomments` | Comment | Text |
+| `tswhiskytype` | Type of whisky | Text |
+| `tscarafage` | Decanting | Hours, whole number from 1 to 48 |
+| `tsservice` | Serving temperature | °C, above 0 and up to 100 |
+| `tscaudalie` | Caudalies | Seconds, whole number from 1 to 36 |
+| `tsaromas`, `tswhiskyaromas` | Aromas | List of `{ "name", "hex" }`, at most 100. `name` is required |
+| `tsintensity` | Visual intensity | `tsintensity1` pale, `tsintensity2` medium, `tsintensity3` deep |
+| `tslimpidity` | Limpidity | `tslimpidity1` clear, `tslimpidity2` veiled, `tslimpidity3` hazy, `tslimpidity4` cloudy |
+| `tsshine` | Brightness | `tsshine1` dull, `tsshine2` matt, `tsshine3` bright, `tsshine4` brilliant, `tsshine5` crystal clear |
+| `tsfluidity` | Fluidity | `tsfluidity1` viscous, `tsfluidity2` oily, `tsfluidity3` thick, `tsfluidity4` flowing, `tsfluidity5` fluid |
+| `tsfeeling` | Nose impression | `tsfeeling1` defect, `tsfeeling2` dubious, `tsfeeling3` simple, `tsfeeling4` clean, `tsfeeling5` complex |
+| `tsintensityv` | Nose intensity | `tsintensityv1` closed, `tsintensityv2` discreet, `tsintensityv3` aromatic, `tsintensityv4` intense |
+| `tsattaque` | Attack | `tsattaque1` weak, `tsattaque2` broad, `tsattaque3` clean, `tsattaque4` powerful |
+| `tssugar` | Sugar | `tssugar1` dry, `tssugar1b` off-dry, `tssugar3` medium sweet, `tssugar4` sweet, `tssugar2` soft (old notes) |
+| `tsalcohol` | Alcohol | `tsalcohol1` low, `tsalcohol2` generous, `tsalcohol3` rich, `tsalcohol4` hot |
+| `tsacidity` | Acidity | `tsacidity1` flat, `tsacidity2` soft, `tsacidity3` fresh, `tsacidity4` crisp |
+| `tstannin` | Tannins | `tstannin1` light, `tstannin2` rough, `tstannin3` firm, `tstannin4` powerful |
+| `tssalty` | Saltiness | `tssalty1` absent, `tssalty2` iodized, `tssalty3` sea smell, `tssalty4` seaweed smell |
+| `tspersistence` | Persistence | `tspersistence1` short, `tspersistence2` medium, `tspersistence3` long, `tspersistence4` lasting |
 
-Android stores these values in the language of the phone. The API converts them. A text it does not recognize is returned as it is.
+PLOC may offer lower limits, for example 25 °C for `tsservice`, or 24 for `tscarafage` and `tscaudalie` on Android. A higher value is displayed, but may be lowered to that limit if the user changes it.
+
+Android may have stored these choices in the language of the phone. The API converts them to keys. A text it does not recognize is returned as it is.
 
 ### Document
 
@@ -857,7 +863,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. Every type can be changed except, for now, tasting notes (`tasting-notes`). A [document](#adding-a-document) can be created and deleted, but not edited.
+You need a `write` token. Every type can be changed. A [document](#adding-a-document) can be created and deleted, but not edited.
 
 | Route | Purpose |
 |---|---|
@@ -865,6 +871,8 @@ You need a `write` token. Every type can be changed except, for now, tasting not
 | `PATCH /v2/cellar/{type}/{id}` | Changes the fields you send |
 | `DELETE /v2/cellar/{type}/{id}` | Deletes an object |
 | `POST /v2/cellar/racks/{id}/duplicate` | Duplicates a rack, without its wines |
+| `POST /v2/cellar/tasting-note-templates` | Adds a tasting [sheet template](#sheet-templates) |
+| `DELETE /v2/cellar/tasting-note-templates/{name}` | Deletes a sheet template |
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
 | `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
@@ -899,6 +907,8 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?tim
 ```
 
 Deleting a wine is permanent. It also deletes its orders, its tasting notes and its documents. Its slots stay in the racks, but empty.
+
+Deleting a tasting note also deletes its documents.
 
 Deleting an owner or a vendor also deletes its documents. Its wines or orders are kept, but their `owner` or `vendor` becomes `null`: they are in the response too.
 
@@ -939,6 +949,7 @@ Fields have the same names as when reading. A link to another object is written 
 | `orders` | `wine` (required, cannot be changed afterwards), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
 | `racks` | `name`, `rows`, `columns` (required), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (on creation only): see [Creating a rack](#creating-a-rack) |
 | `rack-items` | `rack`, `row`, `column` (required, on creation only), `shape` (on creation only), `display`, `contentAlignment`, `tags`, `qrCode`, `wine`; `moveTo` and `order` on update: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
+| `tasting-notes` | `name`, `wine`, `date`, `note`, `vintage`, `mood`, `color`, `template` (on creation only), `fields`, `source`, `sourceName`, `language`, `location`: see [Creating a tasting note](#creating-a-tasting-note) |
 | `owners`, `vendors` | `name` (required), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
 | `countries`, `classifications`, `grapes` | `name` (required) |
 | `regions` | `name`, `country` (required) |
@@ -947,14 +958,14 @@ Fields have the same names as when reading. A link to another object is written 
 | `bottle-formats` | `name` (required), `volume` in liters, from 0 to 1,000 |
 | `documents` | On creation only: `name`, `parent` (required), `content` or `url`, `contentType`, `usage`, `keywords`, `tags`: see [Adding a document](#adding-a-document) |
 
-- **Text:** at most 255 characters; 10,000 for `comments`, `tags`, `keywords` and `grapes`; 10 for `language`.
+- **Text:** at most 255 characters; 10,000 for `comments`, `tags`, `keywords` and `grapes`, and for the texts of `fields` in a tasting note; 10 for `language`.
 - **Contact details:** the format of `email`, `phone` and `website` is not checked. Check `website` before you make it a link.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
 - **Moving a region or an appellation:** if you change the country of a region, its wines change country too. If you change the region of an appellation, its wines change region and country. They are in the response.
 - **Color:** `hex` is `#` followed by 6 hexadecimal digits. `ocValue` is `misc` by default.
 - **Grape:** renaming a grape does not change the `grapes` field of wines.
 - **Stock:** `bottles` cannot be written. To add or remove bottles, create an order with `purchases` or `consumptions`. The server works out the stock again: purchases minus consumptions, but never less than the number of bottles placed in racks.
-- **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order is dated when it is created.
+- **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order or a tasting note is dated when it is created.
 - **Currency:** 3-letter ISO code, in capitals.
 
 ### Creating a rack
@@ -1048,6 +1059,93 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - The destination slot must be empty, otherwise the API answers `slot_occupied`. It must also be within the bounds of an existing rack.
 - `moveTo` is used alone, without `wine` or `order`. The `timestamp` is the one of the starting slot.
 
+### Creating a tasting note
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{
+    "wine": "w1",
+    "template": "expert",
+    "note": 92,
+    "color": { "hex": "#800000" },
+    "fields": {
+      "introduction": { "tsplace": "Chez Paul", "tscarafage": 2 },
+      "tsvisual": { "tslimpidity": "tslimpidity1" },
+      "tsnose": { "tsaromas": [{ "name": "cherry", "hex": "#c9193a" }] }
+    }
+  }' \
+  "$PLOUD/v2/cellar/tasting-notes"
+```
+
+- `template` is the name of a [template](#sheet-templates), `simple` by default. It sets the fields of the sheet and cannot be changed afterwards. `whisky` can be read, but cannot be used to create a note yet.
+- `wine` is optional. If it is present, `name`, `vintage` and the color family come from the wine when you do not send them. Without `wine`, `name` is required.
+- `source` is `me` by default.
+- `note` goes from 1 to 100.
+- `color` accepts `hex` and `ocValue`, together or separately. `#000000` is refused, because PLOC cannot tell black from a missing color.
+- `fields` uses the names from [Tasting note](#tasting-note), and case matters. The template sets the section of each field: for example, `tscomments` is in `introduction` with `simple`, and in `tsending` with `expert`.
+- `fields` is changed field by field: what you do not send is kept, and `null` clears a field, a section or the whole sheet. `tsaromas` is replaced as a whole.
+- A choice is written with its key, or with its text in one of the PLOC languages: `"tstannin": "Firm"` stores `tstannin3`. Case does not matter, except for the choices of a custom field. In a program, prefer the key: the text may change. Sections and fields are always written with their key, or their name if they have none.
+- A section or field missing from the sheet is refused with `unknown_parameter`, and a choice missing from the list with `invalid_parameter`. A number or a choice already stored by PLOC is always accepted if you send it back as it is.
+- If `fields` is `null` when read, the available fields are those of the template of the note, or of `simple` if PLOUD does not know that template.
+- `image` cannot be changed directly: [add](#adding-a-document) or delete a document.
+
+### Sheet templates
+
+A template lists the fields of a tasting sheet, in display order. PLOUD provides `simple` and `expert`. You can add your own: they only apply to your account.
+
+| Route | Purpose |
+|---|---|
+| `GET /v2/cellar/tasting-note-templates` | All templates, in `items` |
+| `GET /v2/cellar/tasting-note-templates/{name}` | One template |
+| `POST /v2/cellar/tasting-note-templates` | Adds a template |
+| `DELETE /v2/cellar/tasting-note-templates/{name}` | Deletes an added template |
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{
+    "name": "quick",
+    "fields": [
+      {
+        "t": 1,
+        "f": [
+          { "t": 65552, "l": "tsdate", "m": "\ue9f2" },
+          { "t": 67586, "l": "tsplace", "m": "\ue900" },
+          { "t": 2, "n": "INAO glass", "m": "\ue95a" }
+        ]
+      },
+      {
+        "t": 1, "n": "Pairings",
+        "f": [{ "t": 64, "n": "Cheese", "o": [{ "n": "Comté" }, { "n": "Brie" }] }]
+      }
+    ]
+  }' \
+  "$PLOUD/v2/cellar/tasting-note-templates"
+```
+
+- `name`: at most 50 characters, using lowercase letters without accents, digits and hyphens. It is the name of the JSON file created next to the cellar, here `quick.json`.
+- `fields` uses the format of PLOC sheets: a list of sections, each with at least one field. The JSON file holds exactly this list. To start from an existing template, read `simple` or `expert` and change their `fields`.
+
+| Property | Meaning |
+|---|---|
+| `t` | Type, required. Section: `1`, or `262145` with a shortcut in PLOC. Custom field: `2` for a text, `64` for a list of choices; add `131072` for a private field |
+| `l` | PLOC key, for example `tsplace` |
+| `n` | Name of an element without a key |
+| `m` | Icon, optional |
+| `i` | Numeric identifier, optional |
+| `f` | Fields of a section |
+| `o` | Choices of a list, with `n` or `l`, and `h` for a color. An empty choice is added first if there is none |
+
+- A field with a key keeps the PLOC type: copy it from `expert`. Its choices are the PLOC ones for this field, with their key. `tsintensity` accepts at most two colors (`h`).
+- The `tsdate` and `tsplace` fields are required.
+- A key appears only once in the template. A name appears only once in its section, ignoring case, and cannot be a PLOC key. Two sections cannot have the same name.
+- A template holds no value (`v`). It has at most 100 fields, and 100 choices per list.
+- When reading, `translations` gives the text of the sections, the fields and all their choices: see [Sheet texts](#sheet-texts).
+- `isBuiltIn` is `true` for a template provided by PLOUD. It cannot be deleted.
+- A template cannot be changed: delete it, then add it again. Each note keeps its own fields: it does not change and can still be updated, even if its template is deleted.
+- An account can add at most 100 templates.
+- Templates are used by the API. They are not sent to devices and cannot be written in a batch. Notes created with them synchronize normally.
+- The response has the same format as other [writes](#response), with the type `tastingNoteTemplate`.
+
 ### Adding a document
 
 A document is linked to a wine or a tasting note. Send its file as is, as `multipart/form-data`, with the other fields as JSON in `data`:
@@ -1127,7 +1225,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification`, `bottleFormat` or `document` (without `update`).
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification`, `bottleFormat` or `document` (without `update`).
 - For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
 - A batch can create at most 10,000 slots, across all its racks.
@@ -1193,20 +1291,66 @@ curl "$PLOUD/v2/translations?language=en"
   "translations": {
     "order.occasion.beurk": "Yuck",
     "wine.meals.redMeat": "red meats",
-    "tastingNotes.visual.limpidity.clear": "Clear",
+    "tslimpidity1": "Clear",
     "tslimpidity": "Limpidity"
   }
 }
 ```
 
-- `language`: `fr`, `en`, `es`, `de`, `it` or `pt`. Without this parameter, the language comes from the `Accept-Language` header, then English is used.
+The language is chosen as described in [Language](#language).
 
 | Key | Text |
 |---|---|
 | `order.occasion.{value}` | Values of `occasion` in an order |
 | `wine.meals.{value}` | Values of `meals` in a wine |
-| `tastingNotes.{field}.{value}` | Values of the tasting sheet, for example `tastingNotes.mouth.sugar.dry` |
-| Other keys | PLOC keys, unchanged, for example `tslimpidity` for the "Limpidity" title |
+| Other keys | PLOC keys, unchanged, for example `tslimpidity` for "Limpidity" and `tslimpidity1` for "Clear" |
+
+### Language
+
+The language is the first one found among:
+
+1. the `language` parameter, for example `?language=en`. An unsupported language gives `invalid_parameter`;
+2. the `x-ploc-language` header, for example `x-ploc-language: en`. `en-US` and `en_US` give `en`. An unsupported language is ignored;
+3. the `Accept-Language` header;
+4. English.
+
+`GET /v2/translations/languages` gives the supported languages. It does not need a token and accepts no parameter.
+
+```json
+{
+  "items": [
+    { "code": "fr", "name": "Français", "emoji": "🇫🇷" },
+    { "code": "en", "name": "English", "emoji": "🇬🇧" },
+    { "code": "es", "name": "Español", "emoji": "🇪🇸" },
+    { "code": "de", "name": "Deutsch", "emoji": "🇩🇪" },
+    { "code": "it", "name": "Italiano", "emoji": "🇮🇹" },
+    { "code": "pt", "name": "Português", "emoji": "🇵🇹" }
+  ]
+}
+```
+
+### Sheet texts
+
+Responses that contain tasting sheets also give the text of their keys, in `translations`, at the root:
+
+```json
+{
+  "fields": { "tsvisual": { "tslimpidity": "tslimpidity1" } },
+  "translations": {
+    "tsdate": "Tasting date",
+    "tscolor": "Wine color",
+    "tsvisual": "Visual",
+    "tslimpidity": "Limpidity",
+    "tslimpidity1": "Clear"
+  }
+}
+```
+
+- Routes: `/v2/cellar`, `/v2/cellar/tasting-notes`, `/v2/cellar/tasting-notes/{id}`, `/v2/cellar/wines/{id}`, `/v2/cellar/wines` with `include=tastingNotes`, `/v2/cellar/tasting-note-templates` and `/v2/cellar/tasting-note-templates/{name}`. They accept `language` and `x-ploc-language`.
+- `translations` only contains the keys of the response, and always `tsdate` and `tscolor`. In a list, it is shared by the whole page.
+- A custom name, such as `INAO glass`, is not included: show it as it is.
+- `translations` is empty if PLOUD was compiled without the texts.
+- Responses to writes do not contain it.
 
 ### Download the texts
 
@@ -1247,16 +1391,19 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 403 | | Not allowed by this token |
 | 404 | `unknown_type` | Unknown type |
 | 404 | `object_not_found` | Object not found |
+| 404 | `template_not_found` | [Sheet template](#sheet-templates) not found |
 | 404 | `content_not_found` | Document without content |
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
-| 405 | `type_not_writable` | Read-only type |
 | 405 | `type_not_editable` | A document can't be edited: delete it and create another one |
 | 405 | | Method not accepted |
 | 409 | `object_changed` | Object changed since you read it: read it again |
 | 409 | `identifier_used` | Identifier already used, including by a deleted object |
 | 409 | `slot_occupied` | The slot holds a bottle: it can neither receive another one nor be deleted |
+| 409 | `template_exists` | A sheet template already has this name |
+| 409 | `template_read_only` | Template provided by PLOUD: it cannot be deleted |
+| 409 | `too_many_templates` | The account already has 100 sheet templates |
 | 413 | `body_too_large` | Body larger than 1 MB, or 29 MB for `documents` and `batch` |
 | 413 | `document_too_large` | More than 20 MB of files in the request, or an image that is too large |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` (`multipart/form-data` is only accepted by `POST /v2/cellar/documents`) |

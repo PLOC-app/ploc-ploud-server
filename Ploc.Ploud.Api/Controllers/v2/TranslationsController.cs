@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Primitives;
-using Microsoft.Net.Http.Headers;
 using System.Linq;
 
 namespace Ploc.Ploud.Api.Controllers.V2
@@ -11,10 +9,6 @@ namespace Ploc.Ploud.Api.Controllers.V2
     [AllowAnonymous]
     public class TranslationsController : V2ControllerBase
     {
-        private const string LanguageParameter = "language";
-
-        private const string DefaultLanguage = "en";
-
         private const string TranslationsNotFound = "translations_not_found";
 
         private readonly ITranslationService translationService;
@@ -27,7 +21,7 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [HttpGet]
         public IActionResult Get()
         {
-            string unknownParameter = this.Request.Query.Keys.FirstOrDefault(name => name != LanguageParameter);
+            string unknownParameter = this.Request.Query.Keys.FirstOrDefault(name => name != TranslationLanguage.Parameter);
 
             if (unknownParameter != null)
             {
@@ -39,31 +33,27 @@ namespace Ploc.Ploud.Api.Controllers.V2
                 return this.Error(StatusCodes.Status404NotFound, TranslationsNotFound);
             }
 
-            if (!this.Request.Query.TryGetValue(LanguageParameter, out StringValues languages))
+            try
             {
-                return Json(this.FindPreferred());
+                return Json(TranslationLanguage.Find(this.translationService, this.Request.Query, this.Request.Headers));
+            }
+            catch (CellarRequestException exception)
+            {
+                return this.Error(exception.StatusCode, exception.Error, exception.Parameter);
+            }
+        }
+
+        [HttpGet("languages")]
+        public IActionResult GetLanguages()
+        {
+            if (this.Request.Query.Count > 0)
+            {
+                return this.Error(StatusCodes.Status400BadRequest, CellarErrors.UnknownParameter, this.Request.Query.Keys.First());
             }
 
-            TranslationsModel translations = languages.Count == 1 ? this.translationService.Find(languages[0]) : null;
-
-            return translations == null
-                ? this.Error(StatusCodes.Status400BadRequest, CellarErrors.InvalidParameter, LanguageParameter)
-                : Json(translations);
-        }
-
-        private TranslationsModel FindPreferred()
-        {
-            return this.Request.GetTypedHeaders().AcceptLanguage
-                .Where(language => language.Quality != 0)
-                .OrderByDescending(language => language.Quality ?? 1)
-                .Select(language => this.translationService.Find(GetPrimaryLanguage(language)))
-                .FirstOrDefault(translations => translations != null)
-                ?? this.translationService.Find(DefaultLanguage);
-        }
-
-        private static string GetPrimaryLanguage(StringWithQualityHeaderValue language)
-        {
-            return language.Value.Value.Split('-')[0];
+            return this.translationService.IsAvailable
+                ? Json(new LanguagesModel(this.translationService.Languages))
+                : this.Error(StatusCodes.Status404NotFound, TranslationsNotFound);
         }
     }
 }

@@ -11,6 +11,16 @@ namespace Ploc.Ploud.Api
     {
         private const string ResourcePrefix = "Translations.";
 
+        private static readonly LanguageModel[] SupportedLanguages =
+        {
+            new LanguageModel("fr", "Français", "🇫🇷"),
+            new LanguageModel("en", "English", "🇬🇧"),
+            new LanguageModel("es", "Español", "🇪🇸"),
+            new LanguageModel("de", "Deutsch", "🇩🇪"),
+            new LanguageModel("it", "Italiano", "🇮🇹"),
+            new LanguageModel("pt", "Português", "🇵🇹")
+        };
+
         private readonly IReadOnlyDictionary<string, TranslationsModel> translations;
 
         public TranslationService()
@@ -24,7 +34,10 @@ namespace Ploc.Ploud.Api
                 resource => resource.Key,
                 resource => new TranslationsModel(resource.Key, resource.Value.ToDictionary(text => TranslationKeys.GetName(text.Key), text => text.Value)),
                 StringComparer.OrdinalIgnoreCase);
+            this.Languages = SupportedLanguages.Where(language => this.translations.ContainsKey(language.Code)).ToList();
         }
+
+        public IReadOnlyList<LanguageModel> Languages { get; }
 
         public bool IsAvailable
         {

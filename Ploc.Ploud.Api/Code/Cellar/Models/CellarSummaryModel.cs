@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Ploc.Ploud.Api
 {
@@ -8,5 +9,6 @@ namespace Ploc.Ploud.Api
         long Size,
         CellarCountsModel Counts,
         CellarStatsModel Stats,
-        LatestModel Latest);
+        LatestModel Latest,
+        IReadOnlyDictionary<string, string> Translations);
 }

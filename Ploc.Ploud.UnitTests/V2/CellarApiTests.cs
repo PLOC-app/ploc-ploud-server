@@ -28,7 +28,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             "deviceIdentifier", "sid", "tp", "app", "appChoppe", "appsku", "sku", "apppid", "wineNumber", "notification", "remoteNotification",
             "presheet", "sheetState", "lid", "localTemplateIdentifier", "pid", "plocIdentifier", "wpid", "winePlocIdentifier", "spid",
-            "sourcePlocIdentifier", "occolor", "ocColor", "fields", "originalPath", "sizeMode", "content", "data", "url", "cellar"
+            "sourcePlocIdentifier", "occolor", "ocColor", "originalPath", "sizeMode", "content", "data", "url", "cellar"
         };
 
         private static string template;
@@ -103,7 +103,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonElement summary = await this.GetAsync(string.Empty);
 
-            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "stats", "latest" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "currency", "timeLastModified", "size", "counts", "stats", "latest", "translations" }, summary.EnumerateObject().Select(property => property.Name).ToArray());
             Assert.AreEqual(
                 "{\"wines\":3,\"bottles\":7,\"tastingNotes\":2,\"racks\":2,\"rackItems\":4,\"orders\":3,\"documents\":4,\"vendors\":1,\"owners\":1,\"countries\":50,\"regions\":387,\"appellations\":2605,\"classifications\":24,\"colors\":8,\"grapes\":711,\"bottleFormats\":17}",
                 summary.GetProperty("counts").GetRawText());
@@ -395,11 +395,11 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement notes = await this.GetAsync("tasting-notes/t1");
             Assert.AreEqual("professional", notes.GetProperty("source").GetString());
             Assert.AreEqual("love", notes.GetProperty("mood").GetString());
-            Assert.AreEqual("Très « élégant »", notes.GetProperty("comments").GetString());
-            Assert.AreEqual("Chez Paul", notes.GetProperty("place").GetString());
-            Assert.AreEqual("Anne, Marc", notes.GetProperty("people").GetString());
-            Assert.AreEqual("Agneau, Gratin", notes.GetProperty("meals").GetString());
-            Assert.IsFalse(notes.GetRawText().Contains("internal"));
+            Assert.AreEqual("Très « élégant »", notes.GetProperty("fields").GetProperty("introduction").GetProperty("tscomments").GetString());
+            Assert.AreEqual("Chez Paul", notes.GetProperty("fields").GetProperty("introduction").GetProperty("tsplace").GetString());
+            Assert.AreEqual("Anne, Marc", notes.GetProperty("fields").GetProperty("introduction").GetProperty("tspeople").GetString());
+            Assert.AreEqual("Agneau, Gratin", notes.GetProperty("fields").GetProperty("introduction").GetProperty("tsmeals").GetString());
+            Assert.AreEqual(1, notes.GetProperty("fields").EnumerateObject().Count());
             Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync("tasting-notes/t2")).GetProperty("mood").ValueKind);
             Assert.AreEqual("{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\",\"ocValue\":\"red\"}", notes.GetProperty("color").GetRawText());
             Assert.AreEqual("{\"r\":null,\"g\":null,\"b\":null,\"hex\":null,\"ocValue\":\"red\"}", (await this.GetAsync("tasting-notes/t2")).GetProperty("color").GetRawText());
@@ -759,7 +759,7 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(JsonValueKind.Null, latest.GetProperty("wines")[4].GetProperty("color").ValueKind);
             Assert.AreEqual("{\"id\":\"order5\",\"date\":\"2024-05-16T12:30:00Z\",\"purchases\":5,\"consumptions\":0,\"unitPrice\":14.5,\"amount\":72.5,\"currency\":\"EUR\",\"occasion\":\"ephemeralCovid\",\"comments\":\"Cadeau\",\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\",\"vintage\":2018,\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":\"#997355\",\"ocValue\":\"misc\"}}}", latest.GetProperty("orders")[0].GetRawText());
             Assert.AreEqual("{\"id\":\"gone\",\"name\":null,\"vintage\":null,\"color\":null}", latest.GetProperty("orders")[1].GetProperty("wine").GetRawText());
-            Assert.AreEqual("{\"id\":\"note5\",\"name\":\"Note 5\",\"vintage\":2015,\"date\":\"2024-05-06T12:30:00Z\",\"note\":85,\"mood\":\"love\",\"color\":{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\",\"ocValue\":\"red\"},\"comments\":\"Très « élégant »\",\"place\":\"Chez Paul\",\"people\":\"Anne, Marc\",\"meals\":\"Agneau, Gratin\",\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\",\"vintage\":2018,\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":\"#997355\",\"ocValue\":\"misc\"}}}", latest.GetProperty("tastingNotes")[4].GetRawText());
+            Assert.AreEqual("{\"id\":\"note5\",\"name\":\"Note 5\",\"vintage\":2015,\"date\":\"2024-05-06T12:30:00Z\",\"note\":85,\"mood\":\"love\",\"color\":{\"r\":128,\"g\":0,\"b\":0,\"hex\":\"#800000\",\"ocValue\":\"red\"},\"fields\":{\"introduction\":{\"tsplace\":\"Chez Paul\",\"tspeople\":\"Anne, Marc\",\"tsmeals\":\"Agneau, Gratin\",\"tscomments\":\"Très « élégant »\"}},\"wine\":{\"id\":\"w1\",\"name\":\"Château Margaux\",\"vintage\":2018,\"color\":{\"id\":\"8019\",\"name\":\"Other\",\"hex\":\"#997355\",\"ocValue\":\"misc\"}}}", latest.GetProperty("tastingNotes")[4].GetRawText());
         }
 
         [TestMethod]

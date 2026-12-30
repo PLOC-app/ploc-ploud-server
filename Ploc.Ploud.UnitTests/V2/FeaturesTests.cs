@@ -138,7 +138,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             await using CellarTestServer server = await StartAsync("true", null);
 
-            foreach ((string method, string path) in GetV2Routes(server).Where(route => route.Path != "v2/translations"))
+            foreach ((string method, string path) in GetV2Routes(server).Where(route => !route.Path.StartsWith("v2/translations", StringComparison.Ordinal)))
             {
                 using HttpResponseMessage response = await server.SendAsync(new HttpMethod(method), path, null);
 
