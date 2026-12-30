@@ -240,11 +240,11 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
   - `consumptions`: consumptions. `orders` counts the movements and `bottles` the bottles taken out, including sales (`sale`), losses (`beurk`) and inventory corrections (`inventory`): `occasions` splits them by [occasion](#order). A movement with both purchases and consumptions also counts in `purchases`.
   - `tastingNotes`: tasting notes from all sources. `averageNote` is the average of the `rated` notes with a score, or `null`.
   - `month` and `year`: the current month and year, up to today. `lastMonth`: the whole previous month. `last12Months`: the last 12 months. `from` and `to` are included, and can be passed to `/v2/cellar/stats/orders` and `/v2/cellar/stats/tasting-notes`.
-  - Days follow `UTC`. For another time zone, add for example `?timeZone=Europe/Paris`. It is the only parameter accepted.
+  - Days follow `UTC`. For another time zone, add for example `?timeZone=Europe/Paris`. Only `timeZone` and [`language`](#language) are accepted.
 - `latest`: the 5 latest objects of each type, most recent first. To read everything, use the cellar routes.
   - `wines`: the wine records created most recently.
   - `orders`: the most recent bottles in and out, by date.
-  - `tastingNotes`: the most recent tastings, by date. `vintage` is the vintage tasted and `color` the color observed. `fields` is described in [Tasting note](#tasting-note). `tspeople` is a private field: avoid showing it publicly.
+  - `tastingNotes`: the most recent tastings, by date. `vintage` is the vintage tasted and `color` the color observed. `fields` is described in [Tasting note](#tasting-note). `tspeople` is a private field: avoid showing it publicly. The texts of the keys are in [`translations`](#sheet-texts), at the root of the response.
   - The `wine` of an order or a tasting also gives the vintage and color of the wine record. If the wine was deleted, only `id` is filled in.
   - In `latest`, the color of a wine also contains `hex` and `ocValue`, the color family (`red`, `white`, `rose`, `champagne`, `misc` or `sweet`).
 
@@ -740,6 +740,7 @@ Every object has `id`, `name`, `timeCreated`, `timeLastModified` and `timestamp`
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes,documents"
 ```
 
+- Each item of `tastingNotes` contains its `fields`, described in [Tasting note](#tasting-note). The texts of the keys are in [`translations`](#sheet-texts).
 - `note` goes from 1 to 100.
 - `apogee` and `drinkPeriod` are years; `service` is the serving temperature in °C.
 - `isPreSheet`: `true` until PLOC has finished creating the requested sheet. Its information may be incomplete.
@@ -799,7 +800,7 @@ For a slot:
 - Every field of the sheet is present: `null` means that the field is not filled in. The date and the color are not included: they are in `date` and `color`.
 - A custom field can be a text or a list of choices. If two fields of a section have the same name, only the first one is returned. Other custom types are not returned, but the API keeps them.
 - Several people or dishes are separated by commas. PLOC treats `tspeople` as a private field: avoid showing it publicly.
-- [`/v2/translations`](#translations) gives the text of the keys in each language.
+- `translations` gives the text of the keys in the response: see [Sheet texts](#sheet-texts).
 
 | Key | Field | Value |
 |---|---|---|
@@ -1135,6 +1136,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - The `tsdate` and `tsplace` fields are required.
 - A key appears only once in the template. A name appears only once in its section, ignoring case, and cannot be a PLOC key. Two sections cannot have the same name.
 - A template holds no value (`v`). It has at most 100 fields, and 100 choices per list.
+- When reading, `translations` gives the text of the sections, the fields and all their choices: see [Sheet texts](#sheet-texts).
 - `isBuiltIn` is `true` for a template provided by PLOUD. It cannot be deleted.
 - A template cannot be changed: delete it, then add it again. Each note keeps its own fields: it does not change and can still be updated, even if its template is deleted.
 - An account can add at most 100 templates.
@@ -1228,13 +1230,60 @@ curl "$PLOUD/v2/translations?language=en"
 }
 ```
 
-- `language`: `fr`, `en`, `es`, `de`, `it` or `pt`. Without this parameter, the language comes from the `Accept-Language` header, then English is used.
+The language is chosen as described in [Language](#language).
 
 | Key | Text |
 |---|---|
 | `order.occasion.{value}` | Values of `occasion` in an order |
 | `wine.meals.{value}` | Values of `meals` in a wine |
 | Other keys | PLOC keys, unchanged, for example `tslimpidity` for "Limpidity" and `tslimpidity1` for "Clear" |
+
+### Language
+
+The language is the first one found among:
+
+1. the `language` parameter, for example `?language=en`. An unsupported language gives `invalid_parameter`;
+2. the `x-ploc-language` header, for example `x-ploc-language: en`. `en-US` and `en_US` give `en`. An unsupported language is ignored;
+3. the `Accept-Language` header;
+4. English.
+
+`GET /v2/translations/languages` gives the supported languages. It does not need a token and accepts no parameter.
+
+```json
+{
+  "items": [
+    { "code": "fr", "name": "Français", "emoji": "🇫🇷" },
+    { "code": "en", "name": "English", "emoji": "🇬🇧" },
+    { "code": "es", "name": "Español", "emoji": "🇪🇸" },
+    { "code": "de", "name": "Deutsch", "emoji": "🇩🇪" },
+    { "code": "it", "name": "Italiano", "emoji": "🇮🇹" },
+    { "code": "pt", "name": "Português", "emoji": "🇵🇹" }
+  ]
+}
+```
+
+### Sheet texts
+
+Responses that contain tasting sheets also give the text of their keys, in `translations`, at the root:
+
+```json
+{
+  "fields": { "tsvisual": { "tslimpidity": "tslimpidity1" } },
+  "translations": {
+    "tsdate": "Tasting date",
+    "tscolor": "Wine color",
+    "tsvisual": "Visual",
+    "tslimpidity": "Limpidity",
+    "tslimpidity1": "Clear"
+  }
+}
+```
+
+- Routes: `/v2/cellar`, `/v2/cellar/tasting-notes`, `/v2/cellar/tasting-notes/{id}`, `/v2/cellar/wines/{id}`, `/v2/cellar/wines` with `include=tastingNotes`, `/v2/cellar/tasting-note-templates` and `/v2/cellar/tasting-note-templates/{name}`. They accept `language` and `x-ploc-language`.
+- `translations` only contains the keys of the response, and always `tsdate` and `tscolor`. In a list, it is shared by the whole page.
+- A custom name, such as `INAO glass`, is not included: show it as it is.
+- `translations` is empty if PLOUD was compiled without the texts.
+- Responses to writes do not contain it.
 
 ### Download the texts
 

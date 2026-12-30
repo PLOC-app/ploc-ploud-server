@@ -9,6 +9,8 @@ namespace Ploc.Ploud.Api
 
         public const string Place = "tsplace";
 
+        public const string Color = "tscolor";
+
         private const int TextType = TastingNotesField.TextType;
 
         private const int SystemType = TastingNotesField.SystemType;
@@ -24,7 +26,7 @@ namespace Ploc.Ploud.Api
             [Place] = SystemType | TextType | TastingNotesField.PlaceType,
             ["tspeople"] = TastingNotesField.PrivateType | TextType | TastingNotesField.PeopleType,
             ["tsmeals"] = TextType | TastingNotesField.MealsType,
-            ["tscolor"] = SystemType | TastingNotesField.ColorType,
+            [Color] = SystemType | TastingNotesField.ColorType,
             ["tswhiskycolor"] = SystemType | TastingNotesField.ColorType,
             ["tscomments"] = SystemType | TextType | TastingNotesField.CommentsType,
             ["tscarafage"] = TastingNotesField.CarafageType,

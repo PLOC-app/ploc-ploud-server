@@ -1,10 +1,11 @@
 using Ploc.Ploud.Library;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace Ploc.Ploud.Api
 {
-    public sealed class WineModel : CellarObjectModel
+    public sealed class WineModel : CellarObjectModel, ITastingNotesSheets
     {
         public WineModel(Wine wine)
             : base(wine)
@@ -102,5 +103,11 @@ namespace Ploc.Ploud.Api
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<WineDocumentModel> Documents { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyOrder(4)]
+        public IReadOnlyDictionary<string, string> Translations { get; set; }
+
+        IEnumerable<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>> ITastingNotesSheets.Sheets => this.TastingNotes?.Select(notes => notes.Fields) ?? [];
     }
 }

@@ -26,6 +26,11 @@ namespace Ploc.Ploud.Api
 
         protected virtual IReadOnlyList<CellarOrder> Orders { get; } = Array.Empty<CellarOrder>();
 
+        public virtual bool HasTastingNotes(IReadOnlySet<string> includes)
+        {
+            return false;
+        }
+
         public async Task<CellarPageModel> ListAsync(ICellarReader reader, CellarRequest request)
         {
             IReadOnlyList<CellarEntry> entries = await reader.GetEntriesAsync<T>(request.Conditions, this.Orders, this.SearchColumns);

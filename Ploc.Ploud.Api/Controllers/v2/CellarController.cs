@@ -33,19 +33,19 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [HttpGet]
         public Task<IActionResult> GetSummary()
         {
-            return this.HandleAsync(async () => Json(await this.cellarService.GetSummaryAsync(this.Cellar, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.GetSummaryAsync(this.Cellar, this.Request.Query, this.Request.Headers)));
         }
 
         [HttpGet("{type}")]
         public Task<IActionResult> List(string type)
         {
-            return this.HandleAsync(async () => Json(await this.cellarService.ListAsync(this.Cellar, type, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.ListAsync(this.Cellar, type, this.Request.Query, this.Request.Headers)));
         }
 
         [HttpGet("{type}/{id}")]
         public Task<IActionResult> Get(string type, string id)
         {
-            return this.HandleAsync(async () => Json(await this.cellarService.GetAsync(this.Cellar, type, id, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.GetAsync(this.Cellar, type, id, this.Request.Query, this.Request.Headers)));
         }
 
         [HttpGet("stats/{type}")]
@@ -63,13 +63,13 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [HttpGet("tasting-note-templates")]
         public Task<IActionResult> ListTemplates()
         {
-            return this.HandleAsync(async () => Json(await this.cellarService.GetTemplatesAsync(this.Cellar, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.GetTemplatesAsync(this.Cellar, this.Request.Query, this.Request.Headers)));
         }
 
         [HttpGet("tasting-note-templates/{name}")]
         public Task<IActionResult> GetTemplate(string name)
         {
-            return this.HandleAsync(async () => Json(await this.cellarService.GetTemplateAsync(this.Cellar, name, this.Request.Query)));
+            return this.HandleAsync(async () => Json(await this.cellarService.GetTemplateAsync(this.Cellar, name, this.Request.Query, this.Request.Headers)));
         }
 
         [HttpPost("tasting-note-templates")]

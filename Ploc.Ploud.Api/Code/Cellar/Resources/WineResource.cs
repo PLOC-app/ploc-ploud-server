@@ -33,6 +33,11 @@ namespace Ploc.Ploud.Api
 
         public override IReadOnlySet<string> Includes { get; } = new HashSet<string> { RackItemsInclude, OrdersInclude, TastingNotesInclude, DocumentsInclude };
 
+        public override bool HasTastingNotes(IReadOnlySet<string> includes)
+        {
+            return includes.Contains(TastingNotesInclude);
+        }
+
         protected override Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
         {
             return WineStats.GetIdentifiersAsync(reader, request.Filters, request.Calendar.PhaseYear);
@@ -121,6 +126,7 @@ namespace Ploc.Ploud.Api
                     CellarValues.Number(notes.Vintage),
                     CellarEnums.Mood(notes.Mood),
                     TastingNotesColorModel.From(notes.Red, notes.Green, notes.Blue, notes.OcColor),
+                    TastingNotesFields.Parse(notes.Fields).ToModel(),
                     ImageModel.From(notes.Image, notes.ImageWidth, notes.ImageHeight)));
         }
 

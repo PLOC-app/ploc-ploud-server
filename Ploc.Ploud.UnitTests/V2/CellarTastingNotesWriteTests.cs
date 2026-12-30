@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.UnitTests.V2
@@ -78,7 +79,7 @@ namespace Ploc.Ploud.UnitTests.V2
             TastingNotes stored = this.Load<TastingNotes>(NewIdentifier);
 
             Assert.AreEqual("tastingNote", saved.GetProperty("type").GetString());
-            Assert.AreEqual(note.GetRawText(), saved.GetProperty("data").GetRawText());
+            AssertSameContent(note, saved.GetProperty("data"));
             Assert.AreEqual("Château Margaux", note.GetProperty("name").GetString());
             Assert.AreEqual("w1", note.GetProperty("wine").GetProperty("id").GetString());
             Assert.AreEqual(2018, note.GetProperty("vintage").GetInt32());
@@ -580,7 +581,7 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement read = await this.GetAsync("tasting-note-templates/rapide-2");
 
             Assert.AreEqual("tastingNoteTemplate", saved.GetProperty("type").GetString());
-            Assert.AreEqual(read.GetRawText(), saved.GetProperty("data").GetRawText());
+            AssertSameContent(read, saved.GetProperty("data"));
             Assert.IsFalse(read.GetProperty("isBuiltIn").GetBoolean());
             Assert.IsTrue(JsonElement.DeepEquals(read.GetProperty("fields"), JsonElement.Parse(File.ReadAllText(file))));
             Assert.AreEqual("{\"i\":0,\"t\":2,\"n\":\"Verre INAO\",\"l\":\"\",\"m\":\"\"}", read.GetProperty("fields")[0].GetProperty("f")[3].GetRawText());
@@ -918,6 +919,14 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.server.StopAsync();
 
             Assert.AreEqual(0, this.server.Ploc.Count(NotificationPath));
+        }
+
+        private static void AssertSameContent(JsonElement read, JsonElement saved)
+        {
+            JsonObject content = JsonNode.Parse(read.GetRawText()).AsObject();
+
+            Assert.IsTrue(content.Remove("translations"));
+            Assert.AreEqual(content.ToJsonString(Relaxed), JsonSerializer.Serialize(saved, Relaxed));
         }
 
         private static string Describe(JsonElement item)

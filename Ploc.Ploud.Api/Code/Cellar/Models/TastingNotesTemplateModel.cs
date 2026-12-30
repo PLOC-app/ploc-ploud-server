@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Ploc.Ploud.Api
 {
@@ -16,5 +18,8 @@ namespace Ploc.Ploud.Api
         public bool IsBuiltIn { get; }
 
         public JsonElement Fields { get; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, string> Translations { get; set; }
     }
 }
