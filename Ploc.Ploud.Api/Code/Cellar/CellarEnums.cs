@@ -7,6 +7,8 @@ namespace Ploc.Ploud.Api
 {
     public static class CellarEnums
     {
+        public const int MiscColorFamily = 5;
+
         private static readonly IReadOnlyDictionary<int, string> InventoryModes = new Dictionary<int, string>
         {
             [0] = "automatic",
@@ -123,7 +125,7 @@ namespace Ploc.Ploud.Api
             [1] = "white",
             [2] = "rose",
             [3] = "champagne",
-            [5] = "misc",
+            [MiscColorFamily] = "misc",
             [6] = "sweet"
         };
 
@@ -193,6 +195,11 @@ namespace Ploc.Ploud.Api
         public static RackIntervalType? ParseRackInterval(string name)
         {
             return Find(RackIntervalTypes, name);
+        }
+
+        public static int? ParseColorFamily(string name)
+        {
+            return Find(ColorFamilies, name);
         }
 
         public static bool IsMood(string name)

@@ -1,5 +1,4 @@
 using Ploc.Ploud.Library;
-using System;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -8,21 +7,13 @@ namespace Ploc.Ploud.Api
         where TContact : Contact, new()
         where TLinked : PloudObject, new()
     {
-        private const string NameField = "name";
-
         protected abstract string LinkedColumn { get; }
 
         protected abstract void Unlink(TLinked linkedObject);
 
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, TContact contact, bool isNew)
         {
-            fields.RequiredText(NameField, MaxTitleLength, value => contact.Name = value);
-
-            if (isNew && contact.Name == null)
-            {
-                throw fields.Invalid(NameField);
-            }
-
+            ReadName(fields, contact, isNew);
             contact.Country = await ReadReferenceAsync<Country>(changes, fields, "country", contact.Country);
             fields.Text("website", MaxTitleLength, value => contact.Website = value);
             fields.Text("contact", MaxTitleLength, value => contact.ContactName = value);
@@ -42,12 +33,7 @@ namespace Ploc.Ploud.Api
         {
             string[] identifiers = { contact.Identifier };
 
-            foreach (TLinked linkedObject in await changes.Reader.GetAllAsync<TLinked>(this.LinkedColumn, identifiers, Array.Empty<CellarOrder>()))
-            {
-                this.Unlink(linkedObject);
-                await changes.UpdateAsync(linkedObject);
-            }
-
+            await UpdateLinkedAsync<TLinked>(changes, this.LinkedColumn, identifiers, this.Unlink);
             await DeleteDocumentsAsync<TContact>(changes, identifiers);
         }
     }

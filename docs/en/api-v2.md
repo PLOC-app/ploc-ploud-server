@@ -857,7 +857,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. For now, only wines (`wines`), bottles added and removed (`orders`), racks (`racks`), their slots (`rack-items`), owners (`owners`) and vendors (`vendors`) can be changed.
+You need a `write` token. Every type can be changed except, for now, tasting notes (`tasting-notes`) and documents (`documents`).
 
 | Route | Purpose |
 |---|---|
@@ -890,7 +890,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `timestamp` is required: send back the one you read. If the object has changed since, the API answers `object_changed` and changes nothing. Read the object again before retrying.
-- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date`, `rows`, `columns` and the `wine` of an order. For `gridLabel`, `gridDirection`, `display` and `contentAlignment`, `null` restores the default value. This also applies to `from` and `to` in `drinkPeriod`, `apogee` and `service`. `location` always needs both `latitude` and `longitude`.
+- A field you do not send keeps its value. `null` clears it, except for `name`, `isFavorite`, `date`, `rows`, `columns`, `hex`, the `wine` of an order, the `country` of a region and the `region` of an appellation. For `gridLabel`, `gridDirection`, `display`, `contentAlignment` and `ocValue`, `null` restores the default value. This also applies to `from` and `to` in `drinkPeriod`, `apogee` and `service`. `location` always needs both `latitude` and `longitude`.
 
 ### Delete
 
@@ -901,6 +901,17 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?tim
 Deleting a wine is permanent. It also deletes its orders, its tasting notes and its documents. Its slots stay in the racks, but empty.
 
 Deleting an owner or a vendor also deletes its documents. Its wines or orders are kept, but their `owner` or `vendor` becomes `null`: they are in the response too.
+
+For the other types, wines are always kept:
+
+| Deletion | Effect |
+|---|---|
+| Country | Also deletes its regions and their appellations. Clears `country`, `region` and `appellation` from its wines, and `country` from owners and vendors |
+| Region | Also deletes its appellations. Clears `region` and `appellation` from wines, which keep their country |
+| Appellation, color, classification, bottle format | Clears the link from wines |
+| Grape | Does not change wines: their `grapes` field is a text |
+
+The documents of deleted objects are deleted with them. Deleting a country from the catalog supplied by PLOC can delete hundreds of appellations: they are all in `deleted`, and their identifiers cannot be reused.
 
 ### Response
 
@@ -927,10 +938,18 @@ Fields have the same names as when reading. A link to another object is written 
 | `racks` | `name`, `rows`, `columns` (required), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (on creation only): see [Creating a rack](#creating-a-rack) |
 | `rack-items` | `rack`, `row`, `column` (required, on creation only), `shape` (on creation only), `display`, `contentAlignment`, `tags`, `qrCode`, `wine`; `moveTo` and `order` on update: see [Placing and drinking bottles](#placing-and-drinking-bottles) |
 | `owners`, `vendors` | `name` (required), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
+| `countries`, `classifications`, `grapes` | `name` (required) |
+| `regions` | `name`, `country` (required) |
+| `appellations` | `name`, `region` (required) |
+| `colors` | `name`, `hex` (required), `ocValue` |
+| `bottle-formats` | `name` (required), `volume` in liters, from 0 to 1,000 |
 
 - **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`; 10 for `language`.
 - **Contact details:** the format of `email`, `phone` and `website` is not checked. Check `website` before you make it a link.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
+- **Moving a region or an appellation:** if you change the country of a region, its wines change country too. If you change the region of an appellation, its wines change region and country. They are in the response.
+- **Color:** `hex` is `#` followed by 6 hexadecimal digits. `ocValue` is `misc` by default.
+- **Grape:** renaming a grape does not change the `grapes` field of wines.
 - **Stock:** `bottles` cannot be written. To add or remove bottles, create an order with `purchases` or `consumptions`. The server works out the stock again: purchases minus consumptions, but never less than the number of bottles placed in racks.
 - **Date:** with a time zone, for example `2024-06-01T10:00:00+02:00`. Without `date`, an order is dated when it is created.
 - **Currency:** 3-letter ISO code, in capitals.
@@ -1041,12 +1060,13 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `owner` or `vendor`.
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification` or `bottleFormat`.
 - For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
 - A batch can create at most 10,000 slots, across all its racks.
 - A destination slot (`moveTo`) does not count as an operation on that slot. To change it later in the same batch, send the `timestamp` read before the batch.
-- The same goes for the wines of a deleted owner and the orders of a deleted vendor.
+- The same goes for any object changed by another operation, for example the wines of a deleted owner or of a region that changes country.
+- An object deleted along with another, for example a region with its country, no longer exists for the following operations: the API answers `object_not_found`.
 - An operation can use an object created earlier in the batch, if you chose its `id`. To change a slot created with its rack in the same batch, send `"timestamp": 0`.
 - At the first error, nothing is saved. `operation` gives the number of the operation at fault, starting at 0:
 
