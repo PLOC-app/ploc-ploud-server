@@ -157,20 +157,26 @@ namespace Ploc.Ploud.Api
                 this.CheckParent<Region>(CellarIssueCodes.MissingRegion, appellation, "region", appellation.Region);
             }
 
-            foreach (Document document in this.snapshot.Get<Document>().Where(document => document.ParentType != 0 && !string.IsNullOrWhiteSpace(document.Parent)))
+            HashSet<string> identifiers = this.snapshot.All.Select(ploudObject => ploudObject.Identifier).ToHashSet(StringComparer.Ordinal);
+
+            foreach (Document document in this.snapshot.Get<Document>().Where(document => !string.IsNullOrWhiteSpace(document.Parent)))
             {
-                if (!Enum.IsDefined((PloudObjectType)document.ParentType))
+                bool isDefined = Enum.IsDefined((PloudObjectType)document.ParentType);
+
+                if (!isDefined)
                 {
                     this.Add(CellarIssueCodes.InvalidValue, document, (FieldDetail, "parent.type"), ("value", document.ParentType));
-
-                    continue;
                 }
 
-                Type parentType = ((PloudObjectType)document.ParentType).GetAttribute<MappingToAttribute>()?.Type;
+                Type parentType = isDefined ? ((PloudObjectType)document.ParentType).GetAttribute<MappingToAttribute>()?.Type : null;
 
                 if (this.snapshot.IsKnown(parentType))
                 {
                     this.CheckReference(document, "parent", document.Parent, parentType);
+                }
+                else if (!identifiers.Contains(document.Parent))
+                {
+                    this.Add(CellarIssueCodes.BrokenReference, document, (FieldDetail, "parent"), ("id", document.Parent));
                 }
             }
         }
@@ -252,8 +258,20 @@ namespace Ploc.Ploud.Api
 
         private void CheckDocuments()
         {
+            HashSet<string> usedImages = this.snapshot.Get<Wine>().SelectMany(wine => new[] { wine.Image, wine.CoverImage })
+                .Concat(this.snapshot.Get<TastingNotes>().Select(tastingNotes => tastingNotes.Image))
+                .ToHashSet(StringComparer.Ordinal);
+
             foreach (Document document in this.snapshot.Get<Document>())
             {
+                if (string.IsNullOrWhiteSpace(document.Parent)
+                    && document.Type != FolderDocumentType
+                    && !usedImages.Contains(document.Identifier)
+                    && this.snapshot.CanRead(document, nameof(Document.Parent), nameof(Document.Type)))
+                {
+                    this.Add(CellarIssueCodes.MissingParent, document, (FieldDetail, "parent"));
+                }
+
                 if (document.Type != FolderDocumentType && !this.snapshot.DocumentsWithContent.Contains(document.Identifier))
                 {
                     this.Add(CellarIssueCodes.EmptyDocument, document);

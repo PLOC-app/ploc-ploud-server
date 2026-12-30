@@ -612,8 +612,8 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/issues?severity=error,w
 | `invalid-stock` | `error` | Stock négatif, ou inférieur au nombre de bouteilles rangées | `bottles`, `racked` |
 | `stock-mismatch` | `warning` | Stock différent de celui que donnent les entrées, les sorties et les casiers | `actual`, `expected`, `purchases`, `consumptions`, `racked` |
 | `unsupported-inventory-mode` | `info` | Vin dont `inventoryMode` n'est pas `automatic` | `inventoryMode` |
-| `broken-reference` | `error` | Lien vers un objet qui n'existe pas | `field`, `id` |
-| `missing-parent` | `warning` | Entrée ou sortie sans vin, emplacement sans casier | `field` |
+| `broken-reference` | `error` | Lien vers un objet qui n'existe pas, par exemple un document dont le vin, la note de dégustation, l'entrée ou la sortie a été supprimé | `field`, `id` |
+| `missing-parent` | `warning` | Entrée ou sortie sans vin, emplacement sans casier, document sans parent, sauf les dossiers et les images utilisées par un vin ou une note de dégustation | `field` |
 | `empty-order` | `info` | Mouvement sans aucune bouteille entrée ni sortie | |
 | `missing-name` | `warning` | Vin sans nom | |
 | `missing-region` | `warning` | Appellation sans région, ou vin avec une appellation mais sans région | `field`, et `expected` pour un vin |
