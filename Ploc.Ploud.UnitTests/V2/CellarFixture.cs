@@ -16,11 +16,11 @@ namespace Ploc.Ploud.UnitTests.V2
 
         public const string Fields = """
             [
-              { "i": 1, "t": 1, "n": "internal", "f": [
-                { "i": 2, "t": 67584, "n": "internal", "v": ["Chez Paul"] },
-                { "i": 3, "t": 131586, "n": "internal", "v": ["Anne, Marc"] },
-                { "i": 4, "t": 130, "n": "internal", "v": [{ "t": 0, "n": "Agneau" }, { "t": 0, "n": "Gratin" }] },
-                { "i": 5, "t": 32, "n": "internal", "v": [4] }
+              { "i": 1, "t": 1, "n": "", "f": [
+                { "i": 2, "t": 67584, "n": "", "v": ["Chez Paul"] },
+                { "i": 3, "t": 131586, "n": "", "v": ["Anne, Marc"] },
+                { "i": 4, "t": 130, "n": "", "v": [{ "t": 0, "n": "Agneau" }, { "t": 0, "n": "Gratin" }] },
+                { "i": 5, "t": 32, "n": "", "v": [4] }
               ] },
               { "i": 6, "t": 1, "f": [{ "i": 7, "t": 73730, "v": ["Très « élégant »"] }] }
             ]

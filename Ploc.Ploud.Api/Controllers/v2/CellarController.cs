@@ -60,6 +60,32 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.HandleAsync(async () => Json(await this.cellarService.GetIssuesAsync(this.Cellar, this.Request.Query)));
         }
 
+        [HttpGet("tasting-note-templates")]
+        public Task<IActionResult> ListTemplates()
+        {
+            return this.HandleAsync(async () => Json(await this.cellarService.GetTemplatesAsync(this.Cellar, this.Request.Query)));
+        }
+
+        [HttpGet("tasting-note-templates/{name}")]
+        public Task<IActionResult> GetTemplate(string name)
+        {
+            return this.HandleAsync(async () => Json(await this.cellarService.GetTemplateAsync(this.Cellar, name, this.Request.Query)));
+        }
+
+        [HttpPost("tasting-note-templates")]
+        [PloudWrite]
+        public Task<IActionResult> CreateTemplate()
+        {
+            return this.HandleAsync(async () => Json(await this.cellarWriteService.CreateTemplateAsync(this.Cellar, await this.ReadBodyAsync()), StatusCodes.Status201Created));
+        }
+
+        [HttpDelete("tasting-note-templates/{name}")]
+        [PloudWrite]
+        public Task<IActionResult> DeleteTemplate(string name)
+        {
+            return this.HandleAsync(async () => Json(await this.cellarWriteService.DeleteTemplateAsync(this.Cellar, name, this.Request.Query)));
+        }
+
         [HttpGet("documents/{id}/content")]
         public Task<IActionResult> GetDocumentContent(string id)
         {

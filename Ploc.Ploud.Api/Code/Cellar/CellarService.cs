@@ -80,6 +80,22 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public Task<TastingNotesTemplatesModel> GetTemplatesAsync(SyncSettings cellar, IQueryCollection query)
+        {
+            CellarRequest.RejectParameters(query);
+
+            return ReadAsync(cellar, reader => Task.FromResult(new TastingNotesTemplatesModel(
+                new TastingNotesTemplates(cellar.PloudFilePath).GetAll().Select(template => new TastingNotesTemplateModel(template)).ToList())));
+        }
+
+        public Task<TastingNotesTemplateModel> GetTemplateAsync(SyncSettings cellar, string name, IQueryCollection query)
+        {
+            CellarRequest.RejectParameters(query);
+
+            return ReadAsync(cellar, reader => Task.FromResult(new TastingNotesTemplateModel(
+                new TastingNotesTemplates(cellar.PloudFilePath).Get(name) ?? throw new CellarNotFoundException(CellarErrors.TemplateNotFound))));
+        }
+
         public Task<CellarPageModel> GetIssuesAsync(SyncSettings cellar, IQueryCollection query)
         {
             CellarIssueRequest request = CellarIssueRequest.Parse(query);

@@ -48,19 +48,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("foodtype1", "wine.meals.aperitif")]
         [DataRow("foodtype512", "wine.meals.redMeat")]
         [DataRow("foodtype8192", "wine.meals.spicy")]
-        [DataRow("tsintensity1", "tastingNotes.visual.intensity.pale")]
-        [DataRow("tslimpidity1", "tastingNotes.visual.limpidity.clear")]
-        [DataRow("tsshine5", "tastingNotes.visual.brightness.crystalClear")]
-        [DataRow("tsfluidity2", "tastingNotes.visual.fluidity.oily")]
-        [DataRow("tsfeeling5", "tastingNotes.nose.impression.complex")]
-        [DataRow("tsintensityv1", "tastingNotes.nose.intensity.closed")]
-        [DataRow("tsattaque4", "tastingNotes.mouth.attack.powerful")]
-        [DataRow("tssugar1b", "tastingNotes.mouth.sugar.offDry")]
-        [DataRow("tsalcohol4", "tastingNotes.mouth.alcohol.hot")]
-        [DataRow("tsacidity3", "tastingNotes.mouth.acidity.fresh")]
-        [DataRow("tstannin3", "tastingNotes.mouth.tannins.firm")]
-        [DataRow("tssalty4", "tastingNotes.mouth.saltiness.seaweed")]
-        [DataRow("tspersistence4", "tastingNotes.mouth.persistence.lasting")]
+        [DataRow("tslimpidity1", "tslimpidity1")]
         [DataRow("occasion", "occasion")]
         [DataRow("occasion0", "occasion0")]
         [DataRow("foodtype3", "foodtype3")]
@@ -88,7 +76,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
                 Assert.AreEqual(9, translations.Keys.Count(key => key.StartsWith("order.occasion.", StringComparison.Ordinal)), language);
                 Assert.AreEqual(14, translations.Keys.Count(key => key.StartsWith("wine.meals.", StringComparison.Ordinal)), language);
-                Assert.AreEqual(55, translations.Keys.Count(key => key.StartsWith("tastingNotes.", StringComparison.Ordinal)), language);
+                Assert.AreEqual(55, translations.Keys.Count(TastingNotesOptions.IsKey), language);
                 Assert.IsFalse(translations.Values.Any(string.IsNullOrWhiteSpace), language);
             }
         }
@@ -102,7 +90,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
             Assert.AreEqual(
-                "{\"language\":\"fr\",\"translations\":{\"order.occasion.beurk\":\"Beurk\",\"wine.meals.cheese\":\"fromages\",\"tastingNotes.visual.limpidity.clear\":\"Limpide\",\"tslimpidity\":\"Limpidité\",\"ploud.mood.happy\":\"Content\"}}",
+                "{\"language\":\"fr\",\"translations\":{\"order.occasion.beurk\":\"Beurk\",\"wine.meals.cheese\":\"fromages\",\"tslimpidity1\":\"Limpide\",\"tslimpidity\":\"Limpidité\",\"ploud.mood.happy\":\"Content\"}}",
                 await response.Content.ReadAsStringAsync());
         }
 

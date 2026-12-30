@@ -428,7 +428,6 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "documents", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("DELETE", "racks/rack-a?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
-        [DataRow("DELETE", "tasting-notes/t1?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("POST", "wines", "{", HttpStatusCode.BadRequest, "invalid_body", null)]
         [DataRow("POST", "wines", "", HttpStatusCode.BadRequest, "invalid_body", null)]
         [DataRow("POST", "wines", "{ \"name\": \"a\", \"\\ud800\": 1 }", HttpStatusCode.BadRequest, "invalid_body", null)]

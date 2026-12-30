@@ -39,6 +39,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/cellar/stats/orders` | [Statistiques](#mouvements) sur les achats et les sorties |
 | `GET /v2/cellar/stats/racks` | [Statistiques](#casiers) sur le remplissage des casiers |
 | `GET /v2/cellar/stats/tasting-notes` | [Statistiques](#dégustations) sur les notes de dégustation |
+| `GET /v2/cellar/tasting-note-templates` | [Modèles de fiche](#modèles-de-fiche) de dégustation |
 | `GET /v2/cellar/issues` | [Anomalies](#anomalies) de la cave |
 | `GET /v2/cellar/documents/{id}/content` | Le fichier d'un document |
 
@@ -208,10 +209,14 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
         "note": 92,
         "mood": "happy",
         "color": { "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" },
-        "comments": "Très élégant",
-        "place": "Chez Paul",
-        "people": "Anne, Marc",
-        "meals": "Agneau, Gratin",
+        "fields": {
+          "introduction": {
+            "tsplace": "Chez Paul",
+            "tspeople": "Anne, Marc",
+            "tsmeals": "Agneau, Gratin",
+            "tscomments": "Très élégant"
+          }
+        },
         "wine": {
           "id": "w1",
           "name": "Château Exemple",
@@ -239,7 +244,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 - `latest` : les 5 derniers objets de chaque type, le plus récent d'abord. Pour tout lire, utilisez les routes de la cave.
   - `wines` : les dernières fiches de vin créées.
   - `orders` : les dernières entrées et sorties de bouteilles, selon leur date.
-  - `tastingNotes` : les dernières dégustations, selon leur date. `vintage` est le millésime dégusté et `color` la couleur observée. `people` est un champ privé : évitez de l'afficher publiquement.
+  - `tastingNotes` : les dernières dégustations, selon leur date. `vintage` est le millésime dégusté et `color` la couleur observée. `fields` est décrit dans [Note de dégustation](#note-de-dégustation). `tspeople` est un champ privé : évitez de l'afficher publiquement.
   - Le `wine` d'une commande ou d'une dégustation donne aussi le millésime et la couleur de la fiche. Si le vin a été supprimé, seul `id` est renseigné.
   - Dans `latest`, la couleur d'un vin contient aussi `hex` et `ocValue`, la famille de couleur (`red`, `white`, `rose`, `champagne`, `misc` ou `sweet`).
 
@@ -548,7 +553,7 @@ Axes : ceux des vins, plus `year`, `month`, `mood`, `source`, `template` et :
 | `tastingNoteVintage` | Millésime dégusté. `vintage` est celui de la fiche du vin |
 | `place` | Lieu. Comme il peut contenir une virgule, son filtre n'accepte qu'une valeur |
 | `person` | Personnes présentes |
-| `tastingNoteMeal` | Plats, lus dans `meals`. `meal` est l'accord conseillé sur la fiche du vin |
+| `tastingNoteMeal` | Plats, lus dans `tsmeals`. `meal` est l'accord conseillé sur la fiche du vin |
 | `aroma` | Arômes de la fiche de dégustation. Son filtre n'accepte qu'une valeur |
 
 Chaque axe est aussi un filtre.
@@ -771,59 +776,59 @@ Pour un emplacement :
 
 ### Note de dégustation
 
-`wine`, `date`, `note`, `vintage`, `mood`, `color`, `comments`, `place`, `people`, `meals`, `template`, `sheet`, `source`, `sourceName`, `language`, `location`, `image`.
+`wine`, `date`, `note`, `vintage`, `mood`, `color`, `template`, `fields`, `source`, `sourceName`, `language`, `location`, `image`.
 
-- `comments`, `place`, `people` et `meals` : commentaire, lieu, personnes présentes et plats, en texte libre. Plusieurs valeurs sont séparées par des virgules. PLOC considère `people` comme un champ privé : évitez de l'afficher publiquement.
 - `mood` : `nasty`, `blah`, `angry`, `banal`, `surprised`, `happy`, `love`.
 - `source` : `me`, `professional`, `winery`, `plocr` (un utilisateur de PLOC), `paid`.
 - `color` : couleur observée, par exemple `{ "r": 128, "g": 0, "b": 0, "hex": "#800000", "ocValue": "red" }`. `r`, `g`, `b` et `hex` valent `null` si aucune couleur n'a été choisie.
 - `ocValue` : famille de couleur du vin, `red`, `white`, `rose`, `champagne`, `misc` ou `sweet`. `red` peut aussi vouloir dire que la famille n'a pas été enregistrée.
-- `template` : modèle de fiche, `simple`, `expert` ou `whisky`.
-- `sheet` : fiche de dégustation détaillée, ou `null` si rien n'est rempli.
+- `template` : modèle de fiche, `simple`, `expert`, `whisky` ou le nom d'un [modèle ajouté](#modèles-de-fiche). `null` si PLOUD ne le reconnaît pas.
+- `fields` : contenu de la fiche, rangé par section, ou `null` si la note n'a pas encore de fiche.
 
 ```json
 {
-  "decanting": 2,
-  "serviceTemperature": 17,
-  "whiskyType": null,
-  "visual": { "intensity": "deep", "limpidity": "clear", "brightness": "bright", "fluidity": "flowing" },
-  "nose": {
-    "impression": "complex",
-    "intensity": "aromatic",
-    "aromas": [{ "name": "cerise", "hex": "#c9193a" }]
-  },
-  "mouth": {
-    "attack": null,
-    "sugar": "dry",
-    "alcohol": "generous",
-    "acidity": "fresh",
-    "tannins": "firm",
-    "saltiness": null,
-    "persistence": "long",
-    "caudalies": 8
-  }
+  "introduction": { "tsplace": "Chez Paul", "tspeople": "Anne, Marc", "tscarafage": 2, "Verre INAO": "Oui" },
+  "tsvisual": { "tsintensity": "tsintensity3", "tslimpidity": null },
+  "tsnose": { "tsaromas": [{ "name": "cerise", "hex": "#c9193a" }] },
+  "tsending": { "tscomments": "Très élégant" }
 }
 ```
 
-`decanting` est en heures, `serviceTemperature` en °C et `caudalies` en secondes. `visual`, `nose` et `mouth` valent `null` si la partie est vide. `aromas` contient du texte libre, dans la langue de l'utilisateur.
+- Une section, un champ ou un choix porte sa clé PLOC, ou son nom s'il n'a pas de clé, comme `Verre INAO`. Une section sans clé ni nom s'appelle `introduction`.
+- Les sections de PLOC sont `tsvisual` (visuel), `tsnose` (nez), `tsstuffy` (bouche), `tsending` (conclusion) et `tsintroduction`.
+- Tous les champs de la fiche sont présents : `null` veut dire que le champ n'est pas rempli. La date et la couleur n'y figurent pas : elles sont dans `date` et `color`.
+- Un champ personnalisé peut être un texte ou une liste de choix. Si deux champs d'une section portent le même nom, seul le premier est renvoyé. Les autres types personnalisés ne sont pas renvoyés, mais l'API les conserve.
+- Plusieurs personnes ou plusieurs plats sont séparés par des virgules. PLOC considère `tspeople` comme un champ privé : évitez de l'afficher publiquement.
+- [`/v2/translations`](#traductions) donne le texte des clés dans chaque langue.
 
-| Champ | Valeurs |
-|---|---|
-| `visual.intensity` | `pale`, `medium`, `deep` |
-| `visual.limpidity` | `clear`, `veiled`, `hazy`, `cloudy` |
-| `visual.brightness` | `dull`, `matt`, `bright`, `brilliant`, `crystalClear` |
-| `visual.fluidity` | `viscous`, `oily`, `thick`, `flowing`, `fluid` |
-| `nose.impression` | `defect`, `dubious`, `simple`, `clean`, `complex` |
-| `nose.intensity` | `closed`, `discreet`, `aromatic`, `intense` |
-| `mouth.attack` | `weak`, `broad`, `clean`, `powerful` |
-| `mouth.sugar` | `dry`, `offDry`, `soft`, `mediumSweet`, `sweet` |
-| `mouth.alcohol` | `low`, `generous`, `rich`, `hot` |
-| `mouth.acidity` | `flat`, `soft`, `fresh`, `crisp` |
-| `mouth.tannins` | `light`, `rough`, `firm`, `powerful` |
-| `mouth.saltiness` | `absent`, `iodized`, `marine`, `seaweed` |
-| `mouth.persistence` | `short`, `medium`, `long`, `lasting` |
+| Clé | Champ | Valeur |
+|---|---|---|
+| `tsplace` | Lieu | Texte |
+| `tspeople` | Personnes présentes | Texte |
+| `tsmeals` | Plats | Texte |
+| `tscomments` | Commentaire | Texte |
+| `tswhiskytype` | Type de whisky | Texte |
+| `tscarafage` | Carafage | Heures, entier de 1 à 48 |
+| `tsservice` | Température de service | °C, au-dessus de 0 et jusqu'à 100 |
+| `tscaudalie` | Caudalies | Secondes, entier de 1 à 36 |
+| `tsaromas`, `tswhiskyaromas` | Arômes | Liste de `{ "name", "hex" }`, 100 au maximum. `name` est obligatoire |
+| `tsintensity` | Intensité visuelle | `tsintensity1` pâle, `tsintensity2` moyenne, `tsintensity3` intense |
+| `tslimpidity` | Limpidité | `tslimpidity1` limpide, `tslimpidity2` voilé, `tslimpidity3` floue, `tslimpidity4` trouble |
+| `tsshine` | Brillance | `tsshine1` terne, `tsshine2` mate, `tsshine3` brillant, `tsshine4` éclatant, `tsshine5` cristallin |
+| `tsfluidity` | Fluidité | `tsfluidity1` visqueuse, `tsfluidity2` grasse, `tsfluidity3` épaisse, `tsfluidity4` coulante, `tsfluidity5` fluide |
+| `tsfeeling` | Impression au nez | `tsfeeling1` défaut, `tsfeeling2` douteux, `tsfeeling3` simple, `tsfeeling4` franc, `tsfeeling5` complexe |
+| `tsintensityv` | Intensité au nez | `tsintensityv1` fermé, `tsintensityv2` discret, `tsintensityv3` aromatique, `tsintensityv4` intense |
+| `tsattaque` | Attaque | `tsattaque1` faible, `tsattaque2` ample, `tsattaque3` franche, `tsattaque4` puissante |
+| `tssugar` | Sucre | `tssugar1` sec, `tssugar1b` demi-sec, `tssugar3` moelleux, `tssugar4` liquoreux, `tssugar2` doux (anciennes fiches) |
+| `tsalcohol` | Alcool | `tsalcohol1` faible, `tsalcohol2` généreux, `tsalcohol3` gras, `tsalcohol4` échauffant |
+| `tsacidity` | Acidité | `tsacidity1` molle, `tsacidity2` douce, `tsacidity3` fraîche, `tsacidity4` vive |
+| `tstannin` | Tanins | `tstannin1` léger, `tstannin2` rêche, `tstannin3` corsé, `tstannin4` puissant |
+| `tssalty` | Salinité | `tssalty1` absent, `tssalty2` iodé, `tssalty3` marin, `tssalty4` algal |
+| `tspersistence` | Persistance | `tspersistence1` courte, `tspersistence2` moyenne, `tspersistence3` longue, `tspersistence4` durable |
 
-Android enregistre ces valeurs dans la langue du téléphone. L'API les convertit. Un texte qu'elle ne reconnaît pas est renvoyé tel quel.
+PLOC peut proposer des limites plus basses, par exemple 25 °C pour `tsservice`, ou 24 pour `tscarafage` et `tscaudalie` sur Android. Une valeur plus haute s'affiche, mais peut être ramenée à cette limite si l'utilisateur la modifie.
+
+Android a pu enregistrer ces choix dans la langue du téléphone. L'API les convertit en clés. Un texte qu'elle ne reconnaît pas est renvoyé tel quel.
 
 ### Document
 
@@ -857,7 +862,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'instant les notes de dégustation (`tasting-notes`) et les documents (`documents`).
+Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'instant les documents (`documents`).
 
 | Route | Rôle |
 |---|---|
@@ -865,6 +870,8 @@ Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'in
 | `PATCH /v2/cellar/{type}/{id}` | Modifie les champs envoyés |
 | `DELETE /v2/cellar/{type}/{id}` | Supprime un objet |
 | `POST /v2/cellar/racks/{id}/duplicate` | Duplique un casier, sans ses vins |
+| `POST /v2/cellar/tasting-note-templates` | Ajoute un [modèle de fiche](#modèles-de-fiche) de dégustation |
+| `DELETE /v2/cellar/tasting-note-templates/{name}` | Supprime un modèle de fiche |
 | `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
 | `POST /v2/cellar/optimize` | [Réduit le fichier](#optimiser-le-fichier) de la cave |
 
@@ -899,6 +906,8 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/orders/o1?tim
 ```
 
 La suppression d'un vin est définitive. Elle supprime aussi ses entrées et sorties, ses notes de dégustation et ses documents. Ses emplacements restent dans les casiers, mais vides.
+
+La suppression d'une note de dégustation supprime aussi ses documents.
 
 La suppression d'un propriétaire ou d'un vendeur supprime aussi ses documents. Ses vins ou ses entrées et sorties sont conservés, mais leur `owner` ou leur `vendor` devient `null` : ils figurent aussi dans la réponse.
 
@@ -937,6 +946,7 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `orders` | `wine` (obligatoire, non modifiable ensuite), `purchases`, `consumptions`, `date`, `unitPrice`, `currency`, `occasion`, `vendor`, `comments` |
 | `racks` | `name`, `rows`, `columns` (obligatoires), `model`, `comments`, `gridLabel`, `gridDirection`, `gridCustomNaming`, `intervals`, `populateRackItems`, `rackItems` (à la création seulement) : voir [Créer un casier](#créer-un-casier) |
 | `rack-items` | `rack`, `row`, `column` (obligatoires, à la création seulement), `shape` (à la création seulement), `display`, `contentAlignment`, `tags`, `qrCode`, `wine` ; `moveTo` et `order` en modification : voir [Ranger et consommer](#ranger-et-consommer) |
+| `tasting-notes` | `name`, `wine`, `date`, `note`, `vintage`, `mood`, `color`, `template` (à la création seulement), `fields`, `source`, `sourceName`, `language`, `location` : voir [Créer une note de dégustation](#créer-une-note-de-dégustation) |
 | `owners`, `vendors` | `name` (obligatoire), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
 | `countries`, `classifications`, `grapes` | `name` (obligatoire) |
 | `regions` | `name`, `country` (obligatoires) |
@@ -944,14 +954,14 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `colors` | `name`, `hex` (obligatoires), `ocValue` |
 | `bottle-formats` | `name` (obligatoire), `volume` en litres, de 0 à 1 000 |
 
-- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes` ; 10 pour `language`.
+- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes`, ainsi que les textes de `fields` dans une note de dégustation ; 10 pour `language`.
 - **Coordonnées :** le format de `email`, `phone` et `website` n'est pas vérifié. Contrôlez `website` avant d'en faire un lien.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
 - **Changement de pays ou de région :** si vous changez le pays d'une région, ses vins changent aussi de pays. Si vous changez la région d'une appellation, ses vins changent de région et de pays. Ils figurent dans la réponse.
 - **Couleur :** `hex` s'écrit `#` suivi de 6 chiffres hexadécimaux. `ocValue` vaut `misc` par défaut.
 - **Cépage :** renommer un cépage ne change pas le champ `grapes` des vins.
 - **Stock :** `bottles` ne s'écrit pas. Pour ajouter ou retirer des bouteilles, créez une entrée (`purchases`) ou une sortie (`consumptions`). Le serveur recalcule le stock : entrées moins sorties, sans descendre sous le nombre de bouteilles rangées dans les casiers.
-- **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée ou une sortie est datée du moment de sa création.
+- **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée, une sortie ou une note de dégustation est datée du moment de sa création.
 - **Devise :** code ISO à 3 lettres majuscules.
 
 ### Créer un casier
@@ -1045,6 +1055,92 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - L'emplacement d'arrivée doit être vide, sinon l'API répond `slot_occupied`. Il doit aussi se trouver dans les limites d'un casier existant.
 - `moveTo` s'utilise seul, sans `wine` ni `order`. Le `timestamp` est celui de l'emplacement de départ.
 
+### Créer une note de dégustation
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{
+    "wine": "w1",
+    "template": "expert",
+    "note": 92,
+    "color": { "hex": "#800000" },
+    "fields": {
+      "introduction": { "tsplace": "Chez Paul", "tscarafage": 2 },
+      "tsvisual": { "tslimpidity": "tslimpidity1" },
+      "tsnose": { "tsaromas": [{ "name": "cerise", "hex": "#c9193a" }] }
+    }
+  }' \
+  "$PLOUD/v2/cellar/tasting-notes"
+```
+
+- `template` est le nom d'un [modèle](#modèles-de-fiche), `simple` par défaut. Il décide des champs de la fiche et ne se change plus ensuite. `whisky` se lit, mais ne permet pas encore de créer une note.
+- `wine` est facultatif. S'il est présent, `name`, `vintage` et la famille de couleur viennent du vin si vous ne les envoyez pas. Sans `wine`, `name` est obligatoire.
+- `source` vaut `me` par défaut.
+- `note` va de 1 à 100.
+- `color` accepte `hex` et `ocValue`, ensemble ou séparément. `#000000` est refusé, car PLOC ne sait pas distinguer le noir d'une couleur absente.
+- `fields` utilise les noms de [Note de dégustation](#note-de-dégustation), en respectant les majuscules. Le modèle donne la section de chaque champ : `tscomments` est par exemple dans `introduction` avec `simple`, et dans `tsending` avec `expert`.
+- `fields` se modifie champ par champ : ce que vous n'envoyez pas est conservé, et `null` efface un champ, une section ou toute la fiche. `tsaromas` est remplacé en entier.
+- Un choix s'écrit avec sa clé ou avec son texte dans l'une des langues de PLOC : `"tstannin": "Corsé"` enregistre `tstannin3`. Les majuscules ne comptent pas, sauf pour les choix d'un champ personnalisé. Dans un programme, préférez la clé : le texte peut changer. Les sections et les champs s'écrivent toujours avec leur clé, ou leur nom s'ils n'en ont pas.
+- Une section ou un champ absent de la fiche est refusé avec `unknown_parameter`, et un choix absent de la liste avec `invalid_parameter`. Un nombre ou un choix déjà enregistré par PLOC est toujours accepté si vous le renvoyez tel quel.
+- Si `fields` vaut `null` en lecture, les champs disponibles sont ceux du modèle de la note, ou de `simple` si PLOUD ne connaît pas ce modèle.
+- `image` ne se modifie pas.
+
+### Modèles de fiche
+
+Un modèle donne la liste des champs d'une fiche de dégustation, dans l'ordre d'affichage. PLOUD fournit `simple` et `expert`. Vous pouvez ajouter les vôtres : ils ne concernent que votre compte.
+
+| Route | Rôle |
+|---|---|
+| `GET /v2/cellar/tasting-note-templates` | Tous les modèles, dans `items` |
+| `GET /v2/cellar/tasting-note-templates/{name}` | Un modèle |
+| `POST /v2/cellar/tasting-note-templates` | Ajoute un modèle |
+| `DELETE /v2/cellar/tasting-note-templates/{name}` | Supprime un modèle ajouté |
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{
+    "name": "rapide",
+    "fields": [
+      {
+        "t": 1,
+        "f": [
+          { "t": 65552, "l": "tsdate", "m": "\ue9f2" },
+          { "t": 67586, "l": "tsplace", "m": "\ue900" },
+          { "t": 2, "n": "Verre INAO", "m": "\ue95a" }
+        ]
+      },
+      {
+        "t": 1, "n": "Accords",
+        "f": [{ "t": 64, "n": "Fromage", "o": [{ "n": "Comté" }, { "n": "Brie" }] }]
+      }
+    ]
+  }' \
+  "$PLOUD/v2/cellar/tasting-note-templates"
+```
+
+- `name` : 50 caractères au maximum, en minuscules sans accent, chiffres et tirets. C'est le nom du fichier JSON créé à côté de la cave, ici `rapide.json`.
+- `fields` est au format des fiches de PLOC : une liste de sections, chacune avec au moins un champ. Le fichier JSON contient exactement cette liste. Pour partir d'un modèle existant, lisez `simple` ou `expert` et modifiez leur `fields`.
+
+| Propriété | Sens |
+|---|---|
+| `t` | Type, obligatoire. Section : `1`, ou `262145` avec un raccourci dans PLOC. Champ personnalisé : `2` pour un texte, `64` pour une liste de choix ; ajoutez `131072` pour un champ privé |
+| `l` | Clé PLOC, par exemple `tsplace` |
+| `n` | Nom d'un élément sans clé |
+| `m` | Icône, facultative |
+| `i` | Identifiant numérique, facultatif |
+| `f` | Champs d'une section |
+| `o` | Choix d'une liste, avec `n` ou `l`, et `h` pour une couleur. Un choix vide est ajouté au début s'il n'y en a pas |
+
+- Un champ avec une clé garde le type de PLOC : copiez-le depuis `expert`. Ses choix sont ceux de PLOC pour ce champ, avec leur clé. `tsintensity` accepte deux couleurs (`h`) au maximum.
+- Les champs `tsdate` et `tsplace` sont obligatoires.
+- Une clé ne figure qu'une fois dans le modèle. Un nom ne figure qu'une fois dans sa section, sans tenir compte des majuscules, et ne peut pas être une clé PLOC. Deux sections ne peuvent pas porter le même nom.
+- Un modèle ne contient pas de valeur (`v`). Il a 100 champs au maximum, et 100 choix par liste.
+- `isBuiltIn` vaut `true` pour un modèle fourni par PLOUD. Il ne peut pas être supprimé.
+- Un modèle ne se modifie pas : supprimez-le, puis ajoutez-le à nouveau. Chaque note garde ses propres champs : elle ne change pas et reste modifiable, même si son modèle est supprimé.
+- Un compte peut ajouter 100 modèles au maximum.
+- Les modèles servent à l'API. Ils ne sont pas envoyés aux appareils et ne s'écrivent pas dans un lot. Les notes créées avec eux se synchronisent normalement.
+- La réponse a le même format que les autres [écritures](#réponse), avec le type `tastingNoteTemplate`.
+
 ### Écrire en lot
 
 ```bash
@@ -1060,7 +1156,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification` ou `bottleFormat`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification` ou `bottleFormat`.
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
 - Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
@@ -1126,7 +1222,7 @@ curl "$PLOUD/v2/translations?language=fr"
   "translations": {
     "order.occasion.beurk": "Beurk",
     "wine.meals.redMeat": "viandes rouges",
-    "tastingNotes.visual.limpidity.clear": "Limpide",
+    "tslimpidity1": "Limpide",
     "tslimpidity": "Limpidité"
   }
 }
@@ -1138,8 +1234,7 @@ curl "$PLOUD/v2/translations?language=fr"
 |---|---|
 | `order.occasion.{valeur}` | Valeurs de `occasion` d'une commande |
 | `wine.meals.{valeur}` | Valeurs de `meals` d'un vin |
-| `tastingNotes.{champ}.{valeur}` | Valeurs de la fiche de dégustation, par exemple `tastingNotes.mouth.sugar.dry` |
-| Autres clés | Clés de PLOC, inchangées, par exemple `tslimpidity` pour le titre « Limpidité » |
+| Autres clés | Clés de PLOC, inchangées, par exemple `tslimpidity` pour « Limpidité » et `tslimpidity1` pour « Limpide » |
 
 ### Télécharger les textes
 
@@ -1179,6 +1274,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 403 | | Droit insuffisant |
 | 404 | `unknown_type` | Type inconnu |
 | 404 | `object_not_found` | Objet introuvable |
+| 404 | `template_not_found` | [Modèle de fiche](#modèles-de-fiche) introuvable |
 | 404 | `content_not_found` | Document sans contenu |
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
@@ -1188,6 +1284,9 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
 | 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
 | 409 | `slot_occupied` | L'emplacement contient une bouteille : il ne peut ni en recevoir une autre, ni être supprimé |
+| 409 | `template_exists` | Un modèle de fiche porte déjà ce nom |
+| 409 | `template_read_only` | Modèle fourni par PLOUD : il ne peut pas être supprimé |
+| 409 | `too_many_templates` | Le compte a déjà 100 modèles de fiche |
 | 413 | `body_too_large` | Corps de plus de 1 Mo |
 | 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
 | 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |

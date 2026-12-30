@@ -29,5 +29,13 @@ namespace Ploc.Ploud.Api
         public const string ObjectChanged = "object_changed";
 
         public const string SlotOccupied = "slot_occupied";
+
+        public const string TemplateNotFound = "template_not_found";
+
+        public const string TemplateExists = "template_exists";
+
+        public const string TemplateReadOnly = "template_read_only";
+
+        public const string TooManyTemplates = "too_many_templates";
     }
 }

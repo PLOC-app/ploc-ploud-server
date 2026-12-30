@@ -48,7 +48,7 @@ namespace Ploc.Ploud.Api
             {
                 Name = "aroma",
                 Columns = new[] { TastingNotesStats.FieldsColumn },
-                GetKeys = row => StatsText.Distinct(row.TastingNotesFields.Sheet?.Nose?.Aromas.Select(aroma => aroma.Name) ?? Array.Empty<string>()),
+                GetKeys = row => StatsText.Distinct(row.TastingNotesFields.Aromas.Select(aroma => aroma.Name)),
                 ParseKey = StatsText.Parse,
                 GetLabelsAsync = StatsLabels.GetTextsAsync,
                 HasCommas = true
