@@ -155,6 +155,11 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("wines/w1", "{ \"note\": 95, \"degree\": 13.5, \"country\": \"2584\", \"meals\": [\"cheese\", \"redMeat\"] }")]
         [DataRow("vendors/vendor", "{ \"name\": \"Caviste\", \"phone\": \"0102030405\", \"email\": null }")]
         [DataRow("owners/owner", "{ \"country\": \"2584\", \"city\": \"Margaux\", \"location\": null }")]
+        [DataRow("countries/2584", "{}")]
+        [DataRow("regions/2686", "{ \"country\": \"2584\" }")]
+        [DataRow("appellations/2719", "{ \"region\": \"2686\" }")]
+        [DataRow("colors/8024", "{ \"hex\": \"#C9193A\", \"ocValue\": \"red\" }")]
+        [DataRow("bottle-formats/7585", "{ \"volume\": 0.75 }")]
         [DataRow("orders/o1", "{ \"purchases\": 6, \"unitPrice\": 14.5, \"date\": \"2024-05-01T12:30:00Z\" }")]
         public async Task UpdateWithoutChangeWritesNothing(string query, string data)
         {
@@ -423,7 +428,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "documents", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("DELETE", "racks/rack-a?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
-        [DataRow("DELETE", "countries/2584?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("DELETE", "tasting-notes/t1?timestamp=1", null, HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
         [DataRow("POST", "wines", "{", HttpStatusCode.BadRequest, "invalid_body", null)]
         [DataRow("POST", "wines", "", HttpStatusCode.BadRequest, "invalid_body", null)]
         [DataRow("POST", "wines", "{ \"name\": \"a\", \"\\ud800\": 1 }", HttpStatusCode.BadRequest, "invalid_body", null)]
@@ -461,6 +466,27 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "owners")]
         [DataRow("PATCH", "owners/owner")]
         [DataRow("DELETE", "owners/owner")]
+        [DataRow("POST", "countries")]
+        [DataRow("PATCH", "countries/2584")]
+        [DataRow("DELETE", "countries/2584")]
+        [DataRow("POST", "regions")]
+        [DataRow("PATCH", "regions/2686")]
+        [DataRow("DELETE", "regions/2686")]
+        [DataRow("POST", "appellations")]
+        [DataRow("PATCH", "appellations/2719")]
+        [DataRow("DELETE", "appellations/2719")]
+        [DataRow("POST", "colors")]
+        [DataRow("PATCH", "colors/8024")]
+        [DataRow("DELETE", "colors/8024")]
+        [DataRow("POST", "grapes")]
+        [DataRow("PATCH", "grapes/7599")]
+        [DataRow("DELETE", "grapes/7599")]
+        [DataRow("POST", "classifications")]
+        [DataRow("PATCH", "classifications/8001")]
+        [DataRow("DELETE", "classifications/8001")]
+        [DataRow("POST", "bottle-formats")]
+        [DataRow("PATCH", "bottle-formats/7585")]
+        [DataRow("DELETE", "bottle-formats/7585")]
         [DataRow("POST", "batch")]
         [DataRow("POST", "optimize")]
         public async Task WriteTokenIsRequired(string method, string query)
@@ -1062,7 +1088,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
         [TestMethod]
         [DataRow("POST", "documents")]
-        [DataRow("DELETE", "countries/2584?timestamp=1")]
+        [DataRow("DELETE", "documents/png?timestamp=1")]
         public async Task ReadOnlyTypesAreRejectedWithoutACellar(string method, string query)
         {
             File.Delete(this.path);
@@ -2090,6 +2116,504 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("countries", "country", "")]
+        [DataRow("regions", "region", ", \"country\": \"2584\"")]
+        [DataRow("appellations", "appellation", ", \"region\": \"2686\"")]
+        [DataRow("colors", "color", ", \"hex\": \"#0a80ff\"")]
+        [DataRow("grapes", "grape", "")]
+        [DataRow("classifications", "classification", "")]
+        [DataRow("bottle-formats", "bottleFormat", "")]
+        public async Task ReferencesAreCreatedRenamedAndDeleted(string type, string singular, string fields)
+        {
+            string query = string.Concat(type, "/", NewIdentifier);
+            string body = $"{{ \"id\": \"{NewIdentifier}\", \"name\": \"L'été ; \\\"test\\\"\"{fields} }}";
+            JsonElement created = Saved(await this.WriteAsync(HttpMethod.Post, type, JsonElement.Parse(body), HttpStatusCode.Created), singular);
+
+            Assert.AreEqual((await this.GetAsync(query)).GetRawText(), created.GetRawText());
+            Assert.AreEqual("L'été ; \"test\"", created.GetProperty("name").GetString());
+            Assert.AreEqual(this.time.GetUtcNow().ToUnixTimeMilliseconds(), created.GetProperty("timestamp").GetInt64());
+
+            Dictionary<string, object> before = this.Row(singular, NewIdentifier);
+            Assert.AreEqual("ploud-v2", before["sid"]);
+            Assert.AreNotEqual("L'été ; \"test\"", before["name"]);
+
+            this.time.Advance(TimeSpan.FromSeconds(5));
+            JsonElement changes = await this.UpdateAsync(type, NewIdentifier, "\"name\": \"Nouveau\"");
+            Dictionary<string, object> after = this.Row(singular, NewIdentifier);
+
+            Assert.AreEqual("Nouveau", Saved(changes, singular).GetProperty("name").GetString());
+            CollectionAssert.AreEquivalent(new[] { "name", "tp", "tm" }, before.Keys.Where(name => !Equals(before[name], after[name])).ToArray());
+
+            changes = await this.DeleteAsync(type, NewIdentifier);
+
+            CollectionAssert.AreEqual(new[] { string.Concat(singular, "/", NewIdentifier) }, Deleted(changes));
+            Assert.AreEqual(0, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual(HttpStatusCode.NotFound, (await this.SendAsync(HttpMethod.Get, query, null)).StatusCode);
+            await this.AssertFailsAsync(HttpMethod.Post, type, body, HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        [DataRow("countries", "")]
+        [DataRow("regions", ", \"country\": \"2584\"")]
+        [DataRow("appellations", ", \"region\": \"2686\"")]
+        [DataRow("colors", ", \"hex\": \"#0a80ff\"")]
+        [DataRow("grapes", "")]
+        [DataRow("classifications", "")]
+        [DataRow("bottle-formats", "")]
+        public async Task InvalidReferencesAreRejected(string type, string fields)
+        {
+            string longName = new string('a', 256);
+
+            await this.AssertFailsAsync(HttpMethod.Post, type, $"{{ \"timeCreated\": 1, \"name\": \"a\"{fields} }}", HttpStatusCode.BadRequest, "unknown_parameter", "timeCreated");
+            await this.AssertFailsAsync(HttpMethod.Post, type, $"{{ \"id\": \"x\", \"name\": \"a\"{fields} }}", HttpStatusCode.BadRequest, "invalid_parameter", "id");
+            await this.AssertFailsAsync(HttpMethod.Post, type, $"{{ {fields.TrimStart(',')} }}", HttpStatusCode.BadRequest, "invalid_parameter", "name");
+            await this.AssertFailsAsync(HttpMethod.Post, type, $"{{ \"name\": \"  \"{fields} }}", HttpStatusCode.BadRequest, "invalid_parameter", "name");
+            await this.AssertFailsAsync(HttpMethod.Post, type, $"{{ \"name\": \"{longName}\"{fields} }}", HttpStatusCode.BadRequest, "invalid_parameter", "name");
+            await this.WriteAsync(HttpMethod.Post, type, JsonElement.Parse($"{{ \"id\": \"{NewIdentifier}\", \"name\": \"{longName[1..]}\"{fields} }}"), HttpStatusCode.Created);
+
+            string query = string.Concat(type, "/", NewIdentifier);
+            await this.AssertUpdateFailsAsync(type, NewIdentifier, "\"name\": null", HttpStatusCode.BadRequest, "invalid_parameter", "name");
+            await this.AssertFailsAsync(HttpMethod.Patch, query, "{ \"timestamp\": 1, \"name\": \"a\" }", HttpStatusCode.Conflict, "object_changed", null);
+            await this.AssertFailsAsync(HttpMethod.Delete, string.Concat(query, "?timestamp=1"), null, HttpStatusCode.Conflict, "object_changed", null);
+            await this.AssertFailsAsync(HttpMethod.Delete, query, null, HttpStatusCode.BadRequest, "invalid_parameter", "timestamp");
+            await this.AssertFailsAsync(HttpMethod.Delete, string.Concat(type, "/none?timestamp=1"), null, HttpStatusCode.NotFound, "object_not_found", null);
+        }
+
+        [TestMethod]
+        [DataRow("regions", "2686", "\"country\": null", "country")]
+        [DataRow("regions", "2686", "\"country\": \" \"", "country")]
+        [DataRow("regions", "2686", "\"country\": \"none\"", "country")]
+        [DataRow("regions", "2686", "\"country\": \"2686\"", "country")]
+        [DataRow("appellations", "2719", "\"region\": null", "region")]
+        [DataRow("appellations", "2719", "\"region\": \"2584\"", "region")]
+        [DataRow("colors", "8024", "\"hex\": null", "hex")]
+        [DataRow("colors", "8024", "\"hex\": \"\"", "hex")]
+        [DataRow("colors", "8024", "\"hex\": \"c9193a\"", "hex")]
+        [DataRow("colors", "8024", "\"hex\": \"c9193a0\"", "hex")]
+        [DataRow("colors", "8024", "\"hex\": \"#c91\"", "hex")]
+        [DataRow("colors", "8024", "\"hex\": \"#c9193g\"", "hex")]
+        [DataRow("colors", "8024", "\"hex\": \"#c9193aff\"", "hex")]
+        [DataRow("colors", "8024", "\"hex\": 1", "hex")]
+        [DataRow("colors", "8024", "\"ocValue\": \"green\"", "ocValue")]
+        [DataRow("colors", "8024", "\"ocValue\": 1", "ocValue")]
+        [DataRow("bottle-formats", "7585", "\"volume\": -0.1", "volume")]
+        [DataRow("bottle-formats", "7585", "\"volume\": 1000.1", "volume")]
+        [DataRow("bottle-formats", "7585", "\"volume\": \"0.75\"", "volume")]
+        public async Task InvalidReferenceFieldsAreRejected(string type, string identifier, string fields, string parameter)
+        {
+            await this.AssertUpdateFailsAsync(type, identifier, fields, HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+        }
+
+        [TestMethod]
+        [DataRow("regions", "country")]
+        [DataRow("appellations", "region")]
+        [DataRow("colors", "hex")]
+        public async Task RequiredReferenceFieldsAreChecked(string type, string parameter)
+        {
+            await this.AssertFailsAsync(HttpMethod.Post, type, "{ \"name\": \"a\" }", HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+            await this.AssertFailsAsync(HttpMethod.Post, type, $"{{ \"name\": \"a\", \"{parameter}\": null }}", HttpStatusCode.BadRequest, "invalid_parameter", parameter);
+        }
+
+        [TestMethod]
+        [DataRow("appellations", "\"country\": \"2584\"", "country")]
+        [DataRow("colors", "\"r\": 1", "r")]
+        [DataRow("grapes", "\"color\": \"8024\"", "color")]
+        public async Task ReadOnlyReferenceFieldsAreRejected(string type, string field, string parameter)
+        {
+            string identifier = type switch { "appellations" => CellarFixture.Margaux, "colors" => "8024", _ => "7599" };
+
+            await this.AssertUpdateFailsAsync(type, identifier, field, HttpStatusCode.BadRequest, "unknown_parameter", parameter);
+        }
+
+        [TestMethod]
+        public async Task ColorFieldsAreWritable()
+        {
+            JsonElement created = Saved(await this.WriteAsync(HttpMethod.Post, "colors", new { id = NewIdentifier, name = "Ambre", hex = "#0A80fF" }, HttpStatusCode.Created), "color");
+            Color color = this.Load<Color>(NewIdentifier);
+
+            Assert.AreEqual("#0a80ff", created.GetProperty("hex").GetString());
+            Assert.AreEqual("misc", created.GetProperty("ocValue").GetString());
+            Assert.AreEqual((10, 128, 255, 5), (color.Red, color.Green, color.Blue, color.OcColor));
+
+            foreach ((string name, int value) in new[] { ("red", 0), ("white", 1), ("rose", 2), ("champagne", 3), ("sweet", 6), ("misc", 5) })
+            {
+                Assert.AreEqual(name, Saved(await this.UpdateAsync("colors", NewIdentifier, $"\"ocValue\": \"{name}\""), "color").GetProperty("ocValue").GetString());
+                Assert.AreEqual(value, this.Load<Color>(NewIdentifier).OcColor);
+            }
+
+            await this.UpdateAsync("colors", "8024", "\"ocValue\": null, \"hex\": \"#000000\"");
+            color = this.Load<Color>("8024");
+            Assert.AreEqual((0, 0, 0, 5), (color.Red, color.Green, color.Blue, color.OcColor));
+        }
+
+        [TestMethod]
+        public async Task RenamingAColorKeepsItsUnknownFamily()
+        {
+            this.Save<Color>("legacy", "Ancienne", color => (color.OcColor, color.Red) = (4, 300));
+            await this.UpdateAsync("colors", "legacy", "\"name\": \"Nouvelle\"");
+
+            Assert.AreEqual((4, 300), (this.Load<Color>("legacy").OcColor, this.Load<Color>("legacy").Red));
+        }
+
+        [TestMethod]
+        public async Task BottleFormatVolumeIsWritable()
+        {
+            await this.WriteAsync(HttpMethod.Post, "bottle-formats", new { id = NewIdentifier, name = "Fût", volume = 1000 }, HttpStatusCode.Created);
+            Assert.AreEqual(1000, this.Load<BottleFormat>(NewIdentifier).Volume);
+
+            await this.UpdateAsync("bottle-formats", NewIdentifier, "\"volume\": 0.62");
+            Assert.AreEqual(0.62, this.Load<BottleFormat>(NewIdentifier).Volume);
+
+            await this.UpdateAsync("bottle-formats", NewIdentifier, "\"volume\": null");
+            Assert.AreEqual(JsonValueKind.Null, (await this.GetAsync(string.Concat("bottle-formats/", NewIdentifier))).GetProperty("volume").ValueKind);
+        }
+
+        [TestMethod]
+        public async Task RenamingKeepsAMissingParent()
+        {
+            this.Save<Region>("free-region", "Libre");
+            this.Save<Appellation>("free-appellation", "Libre", appellation => appellation.Region = "gone");
+            await this.UpdateAsync("regions", "free-region", "\"name\": \"a\"");
+            await this.UpdateAsync("appellations", "free-appellation", "\"name\": \"a\"");
+
+            Assert.IsNull(this.Load<Region>("free-region").Country);
+            Assert.AreEqual("gone", this.Load<Appellation>("free-appellation").Region);
+        }
+
+        [TestMethod]
+        public async Task MovedRegionMovesItsWines()
+        {
+            this.SavePlaces();
+            JsonElement changes = await this.UpdateAsync("regions", CellarFixture.Bordeaux, "\"country\": \"other\"");
+            Wine wine = this.Load<Wine>("w1");
+
+            Assert.AreEqual(2, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("other", Saved(changes, "region").GetProperty("country").GetProperty("id").GetString());
+            Assert.AreEqual("other", Saved(changes, "wine").GetProperty("country").GetProperty("id").GetString());
+            Assert.AreEqual(("other", CellarFixture.Bordeaux, CellarFixture.Margaux), (wine.Country, wine.Region, wine.Appellation));
+            Assert.AreEqual(CellarFixture.France, this.Load<Wine>("w2").Country);
+            Assert.AreEqual(CellarFixture.France, this.Load<Wine>("free").Country);
+        }
+
+        [TestMethod]
+        public async Task MovedAppellationMovesItsWines()
+        {
+            this.SavePlaces();
+            JsonElement changes = await this.UpdateAsync("appellations", CellarFixture.Margaux, "\"region\": \"other-region\"");
+            Wine wine = this.Load<Wine>("w1");
+
+            Assert.AreEqual(2, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("other", Saved(changes, "appellation").GetProperty("country").GetProperty("id").GetString());
+            Assert.AreEqual(("other", "other-region", CellarFixture.Margaux), (wine.Country, wine.Region, wine.Appellation));
+            Assert.AreEqual((CellarFixture.France, null), (this.Load<Wine>("free").Country, this.Load<Wine>("free").Region));
+        }
+
+        [TestMethod]
+        public async Task AppellationMovedToARegionWithoutCountryKeepsTheCountryOfItsWines()
+        {
+            this.Save<Region>("free-region", "Libre");
+            await this.UpdateAsync("appellations", CellarFixture.Margaux, "\"region\": \"free-region\"");
+
+            Assert.AreEqual((CellarFixture.France, "free-region"), (this.Load<Wine>("w1").Country, this.Load<Wine>("w1").Region));
+        }
+
+        [TestMethod]
+        [DataRow("regions", "2686")]
+        [DataRow("appellations", "2719")]
+        public async Task RenamingAPlaceKeepsMismatchedWines(string type, string identifier)
+        {
+            this.SavePlaces();
+            this.Save<Wine>("mismatch", "Incohérent", wine => (wine.Country, wine.Region, wine.Appellation) = ("other", CellarFixture.Bordeaux, CellarFixture.Margaux));
+            JsonElement changes = await this.UpdateAsync(type, identifier, "\"name\": \"Nouveau\"");
+
+            Assert.AreEqual(1, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual("other", this.Load<Wine>("mismatch").Country);
+        }
+
+        [TestMethod]
+        public async Task DeletedCountryDeletesItsPlacesAndLeavesTheRest()
+        {
+            this.SavePlaces();
+            this.Save<Appellation>("second", "Seconde", appellation => appellation.Region = "other-region");
+            this.Save<Wine>("moved", "Déplacé", wine => (wine.Country, wine.Region, wine.Appellation) = ("other", "other-region", "other-appellation"));
+            this.Save<Wine>("country-only", "Pays", wine => wine.Country = "other");
+            this.Save<Wine>("mismatch", "Incohérent", wine => (wine.Country, wine.Region) = (CellarFixture.France, "other-region"));
+            this.Save<Owner>("other-owner", "Autre", owner => (owner.Country, owner.City) = ("other", "Ville"));
+            this.Save<Vendor>("other-vendor", "Autre", vendor => vendor.Country = "other");
+
+            foreach ((string parent, PloudObjectType type) in new[] { ("other", PloudObjectType.Country), ("other-region", PloudObjectType.Region), ("other-appellation", PloudObjectType.Appellation), (CellarFixture.France, PloudObjectType.Country) })
+            {
+                this.Save<Document>(string.Concat("card-", parent), "Carte", document => (document.Parent, document.ParentType) = (parent, (int)type));
+            }
+
+            JsonElement changes = await this.DeleteAsync("countries", "other");
+
+            CollectionAssert.AreEquivalent(
+                new[] { "country/other", "region/other-region", "appellation/other-appellation", "appellation/second", "document/card-other", "document/card-other-region", "document/card-other-appellation" },
+                Deleted(changes));
+            CollectionAssert.AreEquivalent(
+                new[] { "moved", "country-only", "mismatch", "other-owner", "other-vendor" },
+                changes.GetProperty("saved").EnumerateArray().Select(item => item.GetProperty("data").GetProperty("id").GetString()).ToArray());
+
+            foreach (string identifier in new[] { "moved", "country-only" })
+            {
+                Wine wine = this.Load<Wine>(identifier);
+                Assert.AreEqual((null, null, null), (wine.Country, wine.Region, wine.Appellation));
+            }
+
+            Assert.AreEqual((CellarFixture.France, null), (this.Load<Wine>("mismatch").Country, this.Load<Wine>("mismatch").Region));
+            Assert.IsNull(this.Load<Owner>("other-owner").Country);
+            Assert.AreEqual("Ville", this.Load<Owner>("other-owner").City);
+            Assert.IsNull(this.Load<Vendor>("other-vendor").Country);
+            Assert.AreEqual(CellarFixture.France, this.Load<Owner>("owner").Country);
+            Assert.AreEqual((CellarFixture.France, CellarFixture.Bordeaux, CellarFixture.Margaux), (this.Load<Wine>("w1").Country, this.Load<Wine>("w1").Region, this.Load<Wine>("w1").Appellation));
+            Assert.IsNotNull(this.Load<Appellation>("free-appellation"));
+        }
+
+        [TestMethod]
+        public async Task CatalogCountryIsDeletedWithEveryPlace()
+        {
+            string[] regions = new Cellar(this.path).GetAll<Region>().Where(region => region.Country == CellarFixture.France).Select(region => region.Identifier).ToArray();
+            string[] appellations = new Cellar(this.path).GetAll<Appellation>().Where(appellation => regions.Contains(appellation.Region)).Select(appellation => appellation.Identifier).ToArray();
+            int remaining = new Cellar(this.path).GetAll<Appellation>().Count - appellations.Length;
+            JsonElement changes = await this.DeleteAsync("countries", CellarFixture.France);
+            JsonElement issues = await this.GetAsync("issues?code=broken-reference&type=region,appellation,owner,vendor");
+
+            Assert.IsTrue(appellations.Length > 500);
+            CollectionAssert.AreEquivalent(
+                regions.Select(region => string.Concat("region/", region)).Concat(appellations.Select(appellation => string.Concat("appellation/", appellation))).Append("country/2584").ToArray(),
+                Deleted(changes));
+            Assert.AreEqual(remaining, new Cellar(this.path).GetAll<Appellation>().Count);
+            Assert.AreEqual(0, issues.GetProperty("totalItems").GetInt32());
+            Assert.AreEqual((null, null, null), (this.Load<Wine>("w1").Country, this.Load<Wine>("w1").Region, this.Load<Wine>("w1").Appellation));
+            Assert.AreEqual(6, this.Load<Wine>("w1").Bottles);
+        }
+
+        [TestMethod]
+        public async Task DeletedRegionKeepsTheCountryOfItsWines()
+        {
+            this.SavePlaces();
+            this.Save<Wine>("moved", "Déplacé", wine => (wine.Country, wine.Region, wine.Appellation) = ("other", "other-region", "other-appellation"));
+            JsonElement changes = await this.DeleteAsync("regions", "other-region");
+            Wine wine = this.Load<Wine>("moved");
+
+            CollectionAssert.AreEquivalent(new[] { "region/other-region", "appellation/other-appellation" }, Deleted(changes));
+            Assert.AreEqual("moved", Saved(changes, "wine").GetProperty("id").GetString());
+            Assert.AreEqual(("other", null, null), (wine.Country, wine.Region, wine.Appellation));
+            Assert.IsNotNull(this.Load<Country>("other"));
+        }
+
+        [TestMethod]
+        [DataRow("regions", "other-region", "other", "other-region", "2719", "other", null, null)]
+        [DataRow("regions", "other-region", "other", "other-region", "free-appellation", "other", null, null)]
+        [DataRow("regions", "other-region", "2584", "2686", "other-appellation", "2584", "2686", null)]
+        [DataRow("countries", "other", "other", "2686", "2719", null, null, null)]
+        [DataRow("countries", "other", "other", null, "free-appellation", null, null, null)]
+        [DataRow("countries", "other", "2584", "other-region", "2719", "2584", null, null)]
+        [DataRow("countries", "other", "2584", "2686", "other-appellation", "2584", "2686", null)]
+        [DataRow("countries", "other", null, null, "other-appellation", null, null, null)]
+        public async Task DeletedPlaceLeavesNoOrphanInMismatchedWines(string type, string identifier, string country, string region, string appellation, string expectedCountry, string expectedRegion, string expectedAppellation)
+        {
+            this.SavePlaces();
+            this.Save<Wine>("mismatch", "Incohérent", wine => (wine.Country, wine.Region, wine.Appellation) = (country, region, appellation));
+            JsonElement changes = await this.DeleteAsync(type, identifier);
+            Wine wine = this.Load<Wine>("mismatch");
+
+            Assert.AreEqual("mismatch", Saved(changes, "wine").GetProperty("id").GetString());
+            Assert.AreEqual((expectedCountry, expectedRegion, expectedAppellation), (wine.Country, wine.Region, wine.Appellation));
+        }
+
+        [TestMethod]
+        public async Task IdentifierDeletedWithItsCountryIsNotReusable()
+        {
+            this.SavePlaces();
+            await this.WriteAsync(HttpMethod.Post, "regions", new { id = NewIdentifier, name = "a", country = "other" }, HttpStatusCode.Created);
+            await this.DeleteAsync("countries", "other");
+
+            await this.AssertFailsAsync(HttpMethod.Post, "regions", $"{{ \"id\": \"{NewIdentifier}\", \"name\": \"a\", \"country\": \"2584\" }}", HttpStatusCode.Conflict, "identifier_used", null);
+        }
+
+        [TestMethod]
+        public async Task DeletedAppellationKeepsTheRegionOfItsWines()
+        {
+            JsonElement changes = await this.DeleteAsync("appellations", CellarFixture.Margaux);
+            Wine wine = this.Load<Wine>("w1");
+
+            CollectionAssert.AreEqual(new[] { "appellation/2719" }, Deleted(changes));
+            Assert.AreEqual("w1", Saved(changes, "wine").GetProperty("id").GetString());
+            Assert.AreEqual((CellarFixture.France, CellarFixture.Bordeaux, null), (wine.Country, wine.Region, wine.Appellation));
+        }
+
+        [TestMethod]
+        [DataRow("colors", "color", "8024", PloudObjectType.Color)]
+        [DataRow("classifications", "classification", "8001", PloudObjectType.Classification)]
+        [DataRow("bottle-formats", "bottleFormat", "7585", PloudObjectType.BottleFormat)]
+        public async Task DeletedReferenceLeavesItsWines(string type, string singular, string identifier, PloudObjectType objectType)
+        {
+            this.Save<Wine>("linked", "Lié", wine => (wine.Color, wine.Classification, wine.BottleFormat) = ("8024", "8001", "7585"));
+            this.Save<Wine>("other", "Autre", wine => (wine.Color, wine.Classification, wine.BottleFormat) = ("8020", "8002", "7591"));
+            this.Save<Document>("card", "Carte", document => (document.Parent, document.ParentType) = (identifier, (int)objectType));
+            this.Save<Document>("other-card", "Carte", document => (document.Parent, document.ParentType) = (identifier, (int)PloudObjectType.Wine));
+            JsonElement changes = await this.DeleteAsync(type, identifier);
+            JsonElement wine = await this.GetAsync("wines/linked");
+
+            CollectionAssert.AreEquivalent(new[] { string.Concat(singular, "/", identifier), "document/card" }, Deleted(changes));
+            Assert.AreEqual("linked", Saved(changes, "wine").GetProperty("id").GetString());
+
+            foreach (string name in new[] { "color", "classification", "bottleFormat" })
+            {
+                Assert.AreEqual(name == singular ? JsonValueKind.Null : JsonValueKind.Object, wine.GetProperty(name).ValueKind, name);
+                Assert.AreEqual(JsonValueKind.Object, (await this.GetAsync("wines/other")).GetProperty(name).ValueKind, name);
+            }
+        }
+
+        [TestMethod]
+        public async Task GrapeChangesKeepTheTextOfTheWines()
+        {
+            this.Save<Grapes>("grape", "Syrah");
+            this.Save<Document>("card", "Carte", document => (document.Parent, document.ParentType) = ("grape", (int)PloudObjectType.Grapes));
+            JsonElement renamed = await this.UpdateAsync("grapes", "grape", "\"name\": \"Shiraz\"");
+            JsonElement deleted = await this.DeleteAsync("grapes", "grape");
+
+            Assert.AreEqual(1, renamed.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual(0, deleted.GetProperty("saved").GetArrayLength());
+            CollectionAssert.AreEquivalent(new[] { "grape/grape", "document/card" }, Deleted(deleted));
+            Assert.AreEqual("Syrah", this.Load<Wine>("w2").Grapes);
+        }
+
+        [TestMethod]
+        [DataRow("countries", "2584", "country")]
+        [DataRow("regions", "2686", "region")]
+        [DataRow("appellations", "2719", "appellation")]
+        [DataRow("colors", "8019", "color")]
+        public async Task FailedReferenceDeletionIsRolledBack(string type, string identifier, string table)
+        {
+            Execute(this.path, $"create trigger refuse before delete on {table} begin select raise(abort, 'refused'); end");
+            string query = string.Concat(type, "/", identifier);
+
+            await this.AssertFailsAsync(HttpMethod.Delete, $"{query}?timestamp={await this.GetTimestampAsync(query)}", null, HttpStatusCode.ServiceUnavailable, "cellar_unavailable", null);
+        }
+
+        [TestMethod]
+        public async Task PhonesReceiveReferenceChanges()
+        {
+            this.SavePlaces();
+            this.Save<Wine>("moved", "Déplacé", wine => (wine.Country, wine.Region, wine.Appellation) = ("other", "other-region", "other-appellation"));
+            SyncService service = new SyncService(NullLogger<ISyncService>.Instance);
+            SyncSettings settings = new SyncSettings(Path.GetDirectoryName(this.path), this.path);
+            long lastSyncTime = this.time.GetUtcNow().ToUnixTimeMilliseconds() - 1;
+            await this.WriteAsync(HttpMethod.Post, "regions", new { id = NewIdentifier, name = "Nouvelle", country = CellarFixture.France }, HttpStatusCode.Created);
+            await this.WriteAsync(HttpMethod.Post, "colors", new { id = NewIdentifier, name = "Ambre", hex = "#0a80ff", ocValue = "white" }, HttpStatusCode.Created);
+            await this.DeleteAsync("countries", "other");
+            SyncResponse response = await service.SynchronizeAsync(new SyncRequest { Device = "device", LastSyncTime = lastSyncTime, Objects = new SyncObjects() }, settings);
+            Color color = response.Objects.Colors.Single(item => item.Identifier == NewIdentifier);
+
+            Assert.AreEqual(CellarFixture.France, response.Objects.Regions.Single(region => region.Identifier == NewIdentifier).Country);
+            Assert.AreEqual((10, 128, 255, 1), (color.Red, color.Green, color.Blue, color.OcColor));
+            Assert.IsNull(response.Objects.Wines.Single(wine => wine.Identifier == "moved").Country);
+            CollectionAssert.AreEquivalent(
+                new[] { (PloudObjectType.Country, "other"), (PloudObjectType.Region, "other-region"), (PloudObjectType.Appellation, "other-appellation") },
+                response.Objects.DeletedObjects.Select(deletedObject => (deletedObject.Type, deletedObject.Identifier)).ToArray());
+        }
+
+        [TestMethod]
+        public async Task BatchCreatesAPlaceAndItsWine()
+        {
+            string[] identifiers = Enumerable.Range(0, 8).Select(index => Guid.NewGuid().ToString()).ToArray();
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "create", type = "country", id = identifiers[0], data = new { name = "Pays" } },
+                    new { action = "create", type = "region", id = identifiers[1], data = new { name = "Région", country = identifiers[0] } },
+                    new { action = "create", type = "appellation", id = identifiers[2], data = new { name = "Appellation", region = identifiers[1] } },
+                    new { action = "create", type = "color", id = identifiers[3], data = new { name = "Couleur", hex = "#0a80ff" } },
+                    new { action = "create", type = "grape", id = identifiers[4], data = new { name = "Cépage" } },
+                    new { action = "create", type = "classification", id = identifiers[5], data = new { name = "Classement" } },
+                    new { action = "create", type = "bottleFormat", id = identifiers[6], data = new { name = "Format", volume = 3 } },
+                    new { action = "create", type = "wine", id = identifiers[7], data = new { name = "Vin", appellation = identifiers[2], color = identifiers[3], classification = identifiers[5], bottleFormat = identifiers[6] } }
+                }
+            });
+            Wine wine = this.Load<Wine>(identifiers[7]);
+
+            Assert.AreEqual(8, changes.GetProperty("saved").GetArrayLength());
+            Assert.AreEqual((identifiers[0], identifiers[1], identifiers[2]), (wine.Country, wine.Region, wine.Appellation));
+            Assert.AreEqual((identifiers[3], identifiers[5], identifiers[6]), (wine.Color, wine.Classification, wine.BottleFormat));
+            Assert.AreEqual("Cépage", this.Load<Grapes>(identifiers[4]).Name);
+        }
+
+        [TestMethod]
+        public async Task BatchUpdatesAndDeletesReferences()
+        {
+            this.SavePlaces();
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "update", type = "region", id = CellarFixture.Bordeaux, timestamp = await this.GetTimestampAsync("regions/2686"), data = new { country = "other" } },
+                    new { action = "update", type = "wine", id = "w1", timestamp = await this.GetTimestampAsync("wines/w1"), data = new { note = 60 } },
+                    new { action = "update", type = "country", id = CellarFixture.France, timestamp = await this.GetTimestampAsync("countries/2584"), data = new { name = "Gaule" } },
+                    new { action = "update", type = "appellation", id = CellarFixture.Margaux, timestamp = await this.GetTimestampAsync("appellations/2719"), data = new { name = "Nouvelle" } },
+                    new { action = "update", type = "color", id = "8024", timestamp = await this.GetTimestampAsync("colors/8024"), data = new { ocValue = "rose" } },
+                    new { action = "update", type = "bottleFormat", id = "7585", timestamp = await this.GetTimestampAsync("bottle-formats/7585"), data = new { volume = 0.7 } },
+                    new { action = "update", type = "classification", id = "8002", timestamp = await this.GetTimestampAsync("classifications/8002"), data = new { name = "Classé" } },
+                    new { action = "delete", type = "classification", id = "8001", timestamp = await this.GetTimestampAsync("classifications/8001") },
+                    new { action = "delete", type = "color", id = "8019", timestamp = await this.GetTimestampAsync("colors/8019") },
+                    new { action = "delete", type = "grape", id = "7599", timestamp = await this.GetTimestampAsync("grapes/7599") },
+                    new { action = "delete", type = "bottleFormat", id = "7584", timestamp = await this.GetTimestampAsync("bottle-formats/7584") },
+                    new { action = "delete", type = "region", id = "other-region", timestamp = await this.GetTimestampAsync("regions/other-region") }
+                }
+            });
+            Wine wine = this.Load<Wine>("w1");
+
+            Assert.AreEqual(("other", CellarFixture.Bordeaux, null, 60), (wine.Country, wine.Region, wine.Color, wine.Note));
+            Assert.AreEqual("Gaule", this.Load<Country>(CellarFixture.France).Name);
+            Assert.AreEqual("Nouvelle", this.Load<Appellation>(CellarFixture.Margaux).Name);
+            Assert.AreEqual(2, this.Load<Color>("8024").OcColor);
+            Assert.AreEqual(0.7, this.Load<BottleFormat>("7585").Volume);
+            Assert.AreEqual("Classé", this.Load<Classification>("8002").Name);
+            Assert.AreEqual(7, changes.GetProperty("saved").GetArrayLength());
+            CollectionAssert.AreEquivalent(
+                new[] { "classification/8001", "color/8019", "grape/7599", "bottleFormat/7584", "region/other-region", "appellation/other-appellation" },
+                Deleted(changes));
+        }
+
+        [TestMethod]
+        public async Task BatchReportsAPlaceCreatedThenDeletedOnce()
+        {
+            this.SavePlaces();
+            JsonElement changes = await this.WriteAsync(HttpMethod.Post, "batch", new
+            {
+                operations = new object[]
+                {
+                    new { action = "create", type = "region", id = NewIdentifier, data = new { name = "a", country = "other" } },
+                    new { action = "delete", type = "country", id = "other", timestamp = await this.GetTimestampAsync("countries/other") }
+                }
+            });
+
+            Assert.AreEqual(0, changes.GetProperty("saved").GetArrayLength());
+            CollectionAssert.AreEquivalent(new[] { string.Concat("region/", NewIdentifier), "region/other-region", "appellation/other-appellation", "country/other" }, Deleted(changes));
+        }
+
+        [TestMethod]
+        [DataRow("{ \"action\": \"create\", \"type\": \"country\", \"data\": {} }", HttpStatusCode.BadRequest, "invalid_parameter", "data.name")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"region\", \"data\": { \"name\": \"a\", \"country\": \"other\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.country")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"color\", \"data\": { \"name\": \"a\", \"hex\": \"red\" } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.hex")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"bottleFormat\", \"data\": { \"name\": \"a\", \"volume\": -1 } }", HttpStatusCode.BadRequest, "invalid_parameter", "data.volume")]
+        [DataRow("{ \"action\": \"create\", \"type\": \"grapes\", \"data\": { \"name\": \"a\" } }", HttpStatusCode.NotFound, "unknown_type", null)]
+        [DataRow("{ \"action\": \"delete\", \"type\": \"region\", \"id\": \"other-region\", \"timestamp\": 1 }", HttpStatusCode.NotFound, "object_not_found", null)]
+        [DataRow("{ \"action\": \"update\", \"type\": \"classification\", \"id\": \"8001\", \"timestamp\": 1, \"data\": { \"name\": \"a\" } }", HttpStatusCode.Conflict, "object_changed", null)]
+        public async Task FailedBatchKeepsTheReferences(string operation, HttpStatusCode statusCode, string error, string parameter)
+        {
+            this.SavePlaces();
+            string first = $"{{ \"action\": \"create\", \"type\": \"grape\", \"id\": \"{NewIdentifier}\", \"data\": {{ \"name\": \"a\" }} }}";
+            string second = $"{{ \"action\": \"delete\", \"type\": \"country\", \"id\": \"other\", \"timestamp\": {await this.GetTimestampAsync("countries/other")} }}";
+            JsonElement response = await this.AssertFailsAsync(HttpMethod.Post, "batch", $"{{ \"operations\": [{first}, {second}, {operation}] }}", statusCode, error, parameter);
+
+            Assert.AreEqual(2, response.GetProperty("operation").GetInt32());
+        }
+
+        [TestMethod]
         public async Task OptimizingShrinksTheFileAndKeepsTheCellar()
         {
             Execute(this.path, "update document set content = randomblob(5000)");
@@ -2306,7 +2830,7 @@ namespace Ploc.Ploud.UnitTests.V2
             connection.Open();
             StringBuilder dump = new StringBuilder();
 
-            foreach (string table in new[] { "wine", "io", "rack", "rackitem", "owner", "vendor", "ploud" })
+            foreach (string table in new[] { "wine", "io", "rack", "rackitem", "owner", "vendor", "country", "region", "appellation", "color", "grape", "classification", "bottleformat", "ploud" })
             {
                 using SQLiteCommand command = connection.CreateCommand();
                 command.CommandText = $"select * from {table} order by id";

@@ -15,7 +15,9 @@ namespace Ploc.Ploud.Api
 
         public const double MaxLongitude = 180;
 
-        private const string ParentColumn = "parent";
+        protected const string ParentColumn = "parent";
+
+        private const string NameField = "name";
 
         public Type ObjectType => typeof(T);
 
@@ -59,6 +61,24 @@ namespace Ploc.Ploud.Api
             return Task.CompletedTask;
         }
 
+        protected static void ReadName(CellarFields fields, T ploudObject, bool isNew)
+        {
+            fields.RequiredText(NameField, MaxTitleLength, value => ploudObject.Name = value);
+
+            if (isNew && ploudObject.Name == null)
+            {
+                throw fields.Invalid(NameField);
+            }
+        }
+
+        protected static async Task<string> ReadParentAsync<TParent>(CellarChanges changes, CellarFields fields, string name, string currentIdentifier, bool isNew) where TParent : IPloudObject
+        {
+            bool isRequired = isNew || fields.Contains(name);
+            string identifier = await ReadReferenceAsync<TParent>(changes, fields, name, currentIdentifier);
+
+            return identifier != null || !isRequired ? identifier : throw fields.Invalid(name);
+        }
+
         protected static async Task<string> ReadReferenceAsync<TReference>(CellarChanges changes, CellarFields fields, string name, string currentIdentifier) where TReference : IPloudObject
         {
             if (!fields.Contains(name))
@@ -89,6 +109,15 @@ namespace Ploc.Ploud.Api
                 location.RequiredNumber("longitude", -MaxLongitude, MaxLongitude, value => longitude = value);
                 set(latitude, longitude);
             });
+        }
+
+        protected static async Task UpdateLinkedAsync<TLinked>(CellarChanges changes, string column, IEnumerable<string> identifiers, Action<TLinked> update) where TLinked : IPloudObject, new()
+        {
+            foreach (TLinked linkedObject in await changes.Reader.GetAllAsync<TLinked>(column, identifiers, Array.Empty<CellarOrder>()))
+            {
+                update(linkedObject);
+                await changes.UpdateAsync(linkedObject);
+            }
         }
 
         protected static async Task DeleteDocumentsAsync<TParent>(CellarChanges changes, IEnumerable<string> parents) where TParent : IPloudObject

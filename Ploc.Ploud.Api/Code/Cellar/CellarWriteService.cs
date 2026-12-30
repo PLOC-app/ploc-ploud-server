@@ -23,7 +23,14 @@ namespace Ploc.Ploud.Api
             new RackEditor(),
             new RackItemEditor(),
             new OwnerEditor(),
-            new VendorEditor()
+            new VendorEditor(),
+            new CountryEditor(),
+            new RegionEditor(),
+            new AppellationEditor(),
+            new ColorEditor(),
+            new GrapesEditor(),
+            new ClassificationEditor(),
+            new BottleFormatEditor()
         }.ToDictionary(editor => editor.ObjectType);
 
         private readonly TimeProvider timeProvider;
