@@ -62,7 +62,7 @@ namespace Ploc.Ploud.Api
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, Document document, bool isNew)
         {
             ReadName(fields, document, isNew);
-            document.Name = DocumentContent.GetFileName(document.Name, document.ContentType);
+            document.Name = DocumentContent.GetFileName(document.Name, document.ContentType) ?? throw fields.Invalid("name");
             document.OriginalPath = document.Name;
             await ReadParentAsync(changes, fields, document);
             fields.Text("keywords", MaxTextLength, value => document.Keywords = value);

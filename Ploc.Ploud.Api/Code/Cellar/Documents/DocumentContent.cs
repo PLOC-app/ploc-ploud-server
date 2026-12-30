@@ -11,6 +11,12 @@ namespace Ploc.Ploud.Api
 
         private const int PdfDocumentType = 3;
 
+        private const int MaxFileNameLength = 240;
+
+        private const string ReservedCharacters = "/\\:*?\"<>|";
+
+        private static readonly char[] EdgeCharacters = { ' ', '\u00a0', '.' };
+
         private static readonly IReadOnlyDictionary<string, int> DocumentTypes = new Dictionary<string, int>
         {
             ["application/msword"] = 1,
@@ -59,9 +65,20 @@ namespace Ploc.Ploud.Api
 
         public static string GetFileName(string name, string contentType)
         {
-            string[] extensions = FileExtensions[contentType];
+            string fileName = string.Concat(name.Select(character => char.IsControl(character) || ReservedCharacters.Contains(character) ? '-' : character)).Trim(EdgeCharacters);
 
-            return extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase) ? name : string.Concat(name, extensions[0]);
+            if (fileName.Length == 0)
+            {
+                return null;
+            }
+
+            string[] extensions = FileExtensions[contentType];
+            string currentExtension = Path.GetExtension(fileName);
+            bool hasExtension = extensions.Contains(currentExtension, StringComparer.OrdinalIgnoreCase);
+            string title = hasExtension ? Path.GetFileNameWithoutExtension(fileName) : fileName;
+            string extension = hasExtension ? currentExtension : extensions[0];
+
+            return string.Concat(Shorten(title, MaxFileNameLength - extension.Length).TrimEnd(EdgeCharacters), extension);
         }
 
         public static DocumentContent Create(byte[] data, string contentType)
@@ -81,6 +98,13 @@ namespace Ploc.Ploud.Api
             string mediaType = contentType?.Split(';')[0].Trim().ToLowerInvariant() ?? string.Empty;
 
             return DocumentTypes.TryGetValue(mediaType, out int type) ? new DocumentContent(data, mediaType, type, 0, 0) : null;
+        }
+
+        private static string Shorten(string text, int maxLength)
+        {
+            int length = 0;
+
+            return string.Concat(text.EnumerateRunes().TakeWhile(rune => (length += rune.Utf8SequenceLength) <= maxLength));
         }
     }
 }

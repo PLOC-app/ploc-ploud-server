@@ -327,6 +327,14 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("Heic", null, "photo", "photo.heic")]
         [DataRow("Text", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Notes", "Notes.docx")]
         [DataRow("Text", "text/plain; charset=utf-8", "Notes", "Notes.txt")]
+        [DataRow("Pdf", null, "Fiche 2020/2021", "Fiche 2020-2021.pdf")]
+        [DataRow("Pdf", null, "a\\b:c*d?e\"f<g>h|i.pdf", "a-b-c-d-e-f-g-h-i.pdf")]
+        [DataRow("Pdf", null, "../../Fiche", "-..-Fiche.pdf")]
+        [DataRow("Pdf", null, "Fiche\r\n\ttechnique", "Fiche---technique.pdf")]
+        [DataRow("Pdf", null, " .Fiche .pdf .", "Fiche.pdf")]
+        [DataRow("Pdf", null, ".pdf", "pdf.pdf")]
+        [DataRow("Pdf", null, "Fiche.\u00a0", "Fiche.pdf")]
+        [DataRow("Pdf", null, "Crémant 🍾 d'Alsace & Cie #1 100%", "Crémant 🍾 d'Alsace & Cie #1 100%.pdf")]
         public async Task NameHasTheExtensionOfTheFile(string file, string contentType, string name, string expectedName)
         {
             JsonObject body = NewDocument("wine", "w1", file: SampleFiles.Get(file));
@@ -361,6 +369,20 @@ namespace Ploc.Ploud.UnitTests.V2
             DocumentContent content = DocumentContent.Create(SampleFiles.Text, contentType);
 
             Assert.AreEqual(expectedName, DocumentContent.GetFileName("a", content.ContentType));
+        }
+
+        [TestMethod]
+        [DataRow("a", 255, "", 236)]
+        [DataRow("a", 251, ".PDF", 236)]
+        [DataRow("é", 255, "", 118)]
+        [DataRow("🍾", 100, ".pdf", 59)]
+        [DataRow("a", 236, ".pdf", 236)]
+        public void LongNamesAreShortened(string character, int count, string extension, int expectedCount)
+        {
+            string name = string.Concat(string.Concat(Enumerable.Repeat(character, count)), extension);
+            string expectedName = string.Concat(string.Concat(Enumerable.Repeat(character, expectedCount)), extension.Length == 0 ? ".pdf" : extension);
+
+            Assert.AreEqual(expectedName, DocumentContent.GetFileName(name, "application/pdf"));
         }
 
         [TestMethod]
@@ -496,6 +518,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         [DataRow("name", null, "invalid_parameter", "name")]
         [DataRow("name", "\" \"", "invalid_parameter", "name")]
+        [DataRow("name", "\" .. \"", "invalid_parameter", "name")]
         [DataRow("parent", null, "invalid_parameter", "parent")]
         [DataRow("parent", "\"w1\"", "invalid_parameter", "parent")]
         [DataRow("parent", "{}", "invalid_parameter", "parent.type")]

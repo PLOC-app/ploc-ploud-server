@@ -1081,7 +1081,7 @@ Ou donnez son adresse dans `url`, et PLOUD le télécharge :
 
 - `parent.type` vaut `wine` ou `tastingNote`.
 - La première image ajoutée à une note de dégustation en devient l'`image`, même sans `usage`. Un vin n'utilise une image que si `usage` le demande.
-- `name` est un nom de fichier, comme dans les apps. S'il n'a pas l'extension du fichier, le serveur l'ajoute : `Étiquette` devient `Étiquette.jpg`. Sans elle, les apps ne pourraient pas ouvrir un PDF, par exemple.
+- `name` est un nom de fichier, comme dans les apps. S'il n'a pas l'extension du fichier, le serveur l'ajoute : `Étiquette` devient `Étiquette.jpg`. Sans elle, les apps ne pourraient pas ouvrir un PDF, par exemple. Il remplace aussi par `-` les retours à la ligne et les caractères `/ \ : * ? " < > |`, enlève les points et les espaces au début et à la fin, et raccourcit un nom de plus de 240 octets. La réponse contient le nom enregistré.
 - `usage` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un document ne peut pas être les deux à la fois. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
 - Donnez un seul fichier : `file`, `content` ou `url`.
 - Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.
