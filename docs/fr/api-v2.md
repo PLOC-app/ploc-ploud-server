@@ -1081,13 +1081,13 @@ Ou donnez son adresse dans `url`, et PLOUD le télécharge :
 
 - `parent.type` vaut `wine` ou `tastingNote`.
 - La première image ajoutée à une note de dégustation en devient l'`image`, même sans `usage`. Un vin n'utilise une image que si `usage` le demande.
-- `name` est un nom de fichier, comme dans les apps. S'il n'a pas l'extension du fichier, le serveur l'ajoute : `Étiquette` devient `Étiquette.jpg`. Sans elle, les apps ne pourraient pas ouvrir un PDF, par exemple. Il remplace aussi par `-` les retours à la ligne et les caractères `/ \ : * ? " < > |`, enlève les points et les espaces au début et à la fin, et raccourcit un nom de plus de 240 octets. La réponse contient le nom enregistré.
+- `name` est un nom de fichier, comme dans les apps. S'il n'a pas l'extension du fichier, le serveur l'ajoute : `Étiquette` devient `Étiquette.jpg`. Sans elle, les apps ne pourraient pas ouvrir un PDF, par exemple. Il remplace aussi par `-` les tabulations, les retours à la ligne et les caractères `/ \ : * ? " < > |`, enlève les points et les espaces au début et à la fin, et raccourcit un nom de plus de 240 octets. La réponse contient le nom enregistré.
 - `usage` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un document ne peut pas être les deux à la fois. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
 - Donnez un seul fichier : `file`, `content` ou `url`.
 - Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.
 - Les images JPEG, PNG, WebP, GIF et HEIC et les PDF sont reconnus d'après leur contenu.
-- Une image de plus de 1 024 px de côté est réduite à cette taille, comme dans les apps, et enregistrée en JPEG. Une image HEIC est toujours convertie en JPEG, et une photo tournée est redressée. Les autres images restent telles quelles. `contentType`, `size`, `width`, `height` et l'extension du nom sont ceux de l'image enregistrée.
-- Une image de plus de 100 millions de pixels est refusée avec `document_too_large`, et une image à convertir mais illisible avec `invalid_parameter`.
+- Une image de plus de 1 024 px de côté est réduite à cette taille, comme dans les apps, et enregistrée en JPEG. Une image HEIC est toujours convertie en JPEG, et une photo tournée est redressée. Une image animée réduite ne garde que sa première image. Les autres images restent telles quelles, avec les informations de la photo, comme sa position GPS. `contentType`, `size`, `width`, `height` et l'extension du nom sont ceux de l'image enregistrée.
+- Une image de plus de 60 millions de pixels, ou trop lourde à convertir, est refusée avec `document_too_large`, et une image à convertir mais illisible avec `invalid_parameter`.
 - Pour un autre fichier, indiquez `contentType`. Il est facultatif si le bon type est déjà donné par le site de `url` ou par l'en-tête `Content-Type` de la partie `file`.
 
 | `type` obtenu | `contentType` accepté |
@@ -1258,7 +1258,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
 | 409 | `slot_occupied` | L'emplacement contient une bouteille : il ne peut ni en recevoir une autre, ni être supprimé |
 | 413 | `body_too_large` | Corps de plus de 1 Mo, ou de plus de 29 Mo pour `documents` et `batch` |
-| 413 | `document_too_large` | Plus de 20 Mo de fichiers dans la requête, ou une image de plus de 100 millions de pixels |
+| 413 | `document_too_large` | Plus de 20 Mo de fichiers dans la requête, ou une image trop grande |
 | 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` (`multipart/form-data` n'est accepté que par `POST /v2/cellar/documents`) |
 | 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |

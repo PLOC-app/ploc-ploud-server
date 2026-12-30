@@ -9,7 +9,7 @@ namespace Ploc.Ploud.Api
     {
         public const int MaxSideLength = 1024;
 
-        public const int MaxPixels = 100_000_000;
+        public const int MaxPixels = 60_000_000;
 
         public const int JpegQuality = 80;
 
@@ -28,9 +28,10 @@ namespace Ploc.Ploud.Api
         static ImageConverter()
         {
             ResourceLimits.Memory = MaxMemory;
+            ResourceLimits.Disk = 0;
         }
 
-        public static async Task<DocumentContent> FitAsync(DocumentContent content)
+        public static async Task<DocumentContent> FitAsync(DocumentContent content, CancellationToken cancellationToken)
         {
             if ((long)content.Width * content.Height > MaxPixels)
             {
@@ -44,11 +45,15 @@ namespace Ploc.Ploud.Api
                 return content;
             }
 
-            await Conversions.WaitAsync();
+            await Conversions.WaitAsync(cancellationToken);
 
             try
             {
                 return await Task.Run(() => Convert(content, format));
+            }
+            catch (Exception exception) when (exception is MagickCacheErrorException or MagickResourceLimitErrorException)
+            {
+                throw DocumentQuota.TooLarge();
             }
             catch (MagickException)
             {
@@ -92,7 +97,10 @@ namespace Ploc.Ploud.Api
         {
             try
             {
-                return new MagickImageInfo(data, new MagickReadSettings { Format = format }).Orientation is Orientation.Undefined or Orientation.TopLeft;
+                using (MagickImage image = new MagickImage(data, format))
+                {
+                    return image.Orientation is Orientation.Undefined or Orientation.TopLeft;
+                }
             }
             catch (MagickException)
             {

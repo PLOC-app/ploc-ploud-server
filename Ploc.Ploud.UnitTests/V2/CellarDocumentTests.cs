@@ -15,6 +15,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -391,7 +392,7 @@ namespace Ploc.Ploud.UnitTests.V2
 
         [TestMethod]
         [DataRow("photo.heic", 1024, 683)]
-        [DataRow("rotated.heic", 683, 1024)]
+        [DataRow("rotated.heic", 1024, 683)]
         public async Task HeicIsConverted(string file, int width, int height)
         {
             JsonObject body = NewDocument("wine", "w1", file: SampleFiles.Load(file));
@@ -437,9 +438,57 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        public async Task PhotosAreTurnedUpright()
+        public async Task UprightPhotosAreKept()
         {
             byte[] data = NewImage(MagickFormat.Jpeg, 40, 20, image =>
+            {
+                ExifProfile profile = new ExifProfile();
+                profile.SetValue(ExifTag.Orientation, (ushort)1);
+                image.Orientation = Orientation.TopLeft;
+                image.SetProfile(profile);
+            });
+
+            CollectionAssert.AreEqual(data, (await ConvertAsync(data)).Data);
+        }
+
+        [TestMethod]
+        public async Task ColorsAreConvertedForScreens()
+        {
+            DocumentContent print = await ConvertAsync(NewImage(MagickFormat.Jpeg, 1100, 10, image => image.ColorSpace = ColorSpace.CMYK));
+            DocumentContent photo = await ConvertAsync(NewImage(MagickFormat.Png, 1100, 10, image => image.SetProfile(ColorProfiles.AdobeRGB1998), MagickColor.FromRgb(200, 100, 50)));
+            using MagickImage printResult = new MagickImage(print.Data);
+            using MagickImage photoResult = new MagickImage(photo.Data);
+
+            Assert.AreEqual(ColorSpace.sRGB, printResult.ColorSpace);
+            Assert.IsTrue(printResult.GetPixels().GetPixel(5, 5).ToColor().R > 200);
+            Assert.IsTrue(photoResult.GetPixels().GetPixel(5, 5).ToColor().R > 210);
+            Assert.AreEqual((uint)ImageConverter.JpegQuality, photoResult.Quality);
+        }
+
+        [TestMethod]
+        public async Task MemoryIsLimited()
+        {
+            DocumentContent content = await ConvertAsync(NewLargePng(6000, ImageConverter.MaxPixels / 6000, false));
+            Assert.AreEqual((614, 1024), (content.Width, content.Height));
+
+            CellarException exception = await Assert.ThrowsExceptionAsync<CellarException>(() => ConvertAsync(NewLargePng(6000, ImageConverter.MaxPixels / 6000, true)));
+            Assert.AreEqual(413, exception.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task ConversionStopsWithTheRequest()
+        {
+            DocumentContent content = DocumentContent.Create(NewImage(MagickFormat.Png, 1100, 10), null);
+
+            await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => ImageConverter.FitAsync(content, new CancellationToken(true)));
+        }
+
+        [TestMethod]
+        [DataRow(MagickFormat.Jpeg)]
+        [DataRow(MagickFormat.WebP)]
+        public async Task PhotosAreTurnedUpright(MagickFormat format)
+        {
+            byte[] data = NewImage(format, 40, 20, image =>
             {
                 image.Draw(new Drawables().FillColor(MagickColors.Blue).Rectangle(0, 0, 19, 19));
                 image.Orientation = Orientation.RightTop;
@@ -470,11 +519,11 @@ namespace Ploc.Ploud.UnitTests.V2
         public async Task ImagesWithTooManyPixelsAreRejected()
         {
             byte[] data = (byte[])SampleFiles.Png.Clone();
-            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), 10001);
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), 6001);
             BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(20), 10000);
 
             await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: data), HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
-            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), 10000);
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), 6000);
             await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: data), HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
             await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: SampleFiles.Heic), HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
         }
@@ -1029,7 +1078,57 @@ namespace Ploc.Ploud.UnitTests.V2
 
         private static Task<DocumentContent> ConvertAsync(byte[] data)
         {
-            return ImageConverter.FitAsync(DocumentContent.Create(data, null));
+            return ImageConverter.FitAsync(DocumentContent.Create(data, null), CancellationToken.None);
+        }
+
+        private static byte[] NewLargePng(int width, int height, bool hasAlpha)
+        {
+            using MemoryStream data = new MemoryStream();
+            using (ZLibStream compression = new ZLibStream(data, CompressionLevel.Fastest, true))
+            {
+                byte[] line = new byte[1 + width * (hasAlpha ? 4 : 3)];
+
+                for (int index = 0; index < height; index++)
+                {
+                    compression.Write(line);
+                }
+            }
+
+            byte[] header = new byte[13];
+            BinaryPrimitives.WriteInt32BigEndian(header, width);
+            BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+            header[8] = 8;
+            header[9] = (byte)(hasAlpha ? 6 : 2);
+
+            return Convert.FromHexString("89504E470D0A1A0A").Concat(NewChunk("IHDR", header)).Concat(NewChunk("IDAT", data.ToArray())).Concat(NewChunk("IEND", Array.Empty<byte>())).ToArray();
+        }
+
+        private static byte[] NewChunk(string type, byte[] data)
+        {
+            byte[] content = Encoding.ASCII.GetBytes(type).Concat(data).ToArray();
+            byte[] length = new byte[4];
+            byte[] checksum = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(length, data.Length);
+            BinaryPrimitives.WriteUInt32BigEndian(checksum, GetChecksum(content));
+
+            return length.Concat(content).Concat(checksum).ToArray();
+        }
+
+        private static uint GetChecksum(byte[] data)
+        {
+            uint checksum = uint.MaxValue;
+
+            foreach (byte value in data)
+            {
+                checksum ^= value;
+
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    checksum = (checksum & 1) == 1 ? (checksum >> 1) ^ 0xEDB88320 : checksum >> 1;
+                }
+            }
+
+            return ~checksum;
         }
 
         private static byte[] NewImage(MagickFormat format, int width, int height, Action<MagickImage> initialize = null, MagickColor color = null)

@@ -55,7 +55,7 @@ namespace Ploc.Ploud.Api
 
             if (content.Type == CellarEnums.ImageDocumentType)
             {
-                content = await ImageConverter.FitAsync(content) ?? throw fields.Invalid(ContentTypeField);
+                content = await ImageConverter.FitAsync(content, quota.RequestCancellationToken) ?? throw fields.Invalid(ContentTypeField);
             }
 
             return operation with { Content = content };

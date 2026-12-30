@@ -15,11 +15,14 @@ namespace Ploc.Ploud.Api
 
         public DocumentQuota(TimeProvider timeProvider, CancellationToken cancellationToken)
         {
+            this.RequestCancellationToken = cancellationToken;
             this.timeout = new CancellationTokenSource(DownloadTimeout, timeProvider);
             this.cancellation = CancellationTokenSource.CreateLinkedTokenSource(this.timeout.Token, cancellationToken);
         }
 
         public int Remaining { get; private set; } = MaxLength;
+
+        public CancellationToken RequestCancellationToken { get; }
 
         public CancellationToken CancellationToken
         {
