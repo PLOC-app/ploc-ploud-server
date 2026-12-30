@@ -9,6 +9,8 @@ namespace Ploc.Ploud.Api
     {
         Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body, CancellationToken cancellationToken);
 
+        Task<CellarChangesModel> CreateDocumentAsync(SyncSettings cellar, DocumentForm form, CancellationToken cancellationToken);
+
         Task<CellarChangesModel> DuplicateRackAsync(SyncSettings cellar, string identifier);
 
         Task<CellarChangesModel> UpdateAsync(SyncSettings cellar, string type, string identifier, JsonElement body);

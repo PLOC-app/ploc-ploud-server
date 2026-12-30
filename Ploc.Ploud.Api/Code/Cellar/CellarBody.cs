@@ -26,26 +26,32 @@ namespace Ploc.Ploud.Api
                 throw new CellarException(StatusCodes.Status415UnsupportedMediaType, CellarErrors.InvalidBody);
             }
 
-            using (MemoryStream body = new MemoryStream())
+            using (MemoryStream body = await ReadBytesAsync(request, maxLength))
             {
-                byte[] buffer = new byte[BufferLength];
-                int length;
-
-                while ((length = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
-                {
-                    if (body.Length + length > maxLength)
-                    {
-                        throw new CellarException(StatusCodes.Status413PayloadTooLarge, CellarErrors.BodyTooLarge);
-                    }
-
-                    body.Write(buffer, 0, length);
-                }
-
                 return Parse(body.GetBuffer().AsMemory(0, (int)body.Length));
             }
         }
 
-        private static JsonElement Parse(ReadOnlyMemory<byte> body)
+        public static async Task<MemoryStream> ReadBytesAsync(HttpRequest request, int maxLength)
+        {
+            MemoryStream body = new MemoryStream();
+            byte[] buffer = new byte[BufferLength];
+            int length;
+
+            while ((length = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
+            {
+                if (body.Length + length > maxLength)
+                {
+                    throw new CellarException(StatusCodes.Status413PayloadTooLarge, CellarErrors.BodyTooLarge);
+                }
+
+                body.Write(buffer, 0, length);
+            }
+
+            return body;
+        }
+
+        public static JsonElement Parse(ReadOnlyMemory<byte> body)
         {
             try
             {

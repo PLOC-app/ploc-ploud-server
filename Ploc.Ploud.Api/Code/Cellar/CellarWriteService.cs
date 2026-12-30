@@ -44,18 +44,14 @@ namespace Ploc.Ploud.Api
             this.documentLoader = documentLoader;
         }
 
-        public async Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body, CancellationToken cancellationToken)
+        public Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body, CancellationToken cancellationToken)
         {
-            ICellarResource resource = CellarResources.Get(type);
-            CellarFields fields = CellarFields.Parse(body);
-            string identifier = fields.TakeText(CellarWriteOperation.IdentifierField);
+            return this.CreateAsync(cellar, CellarResources.Get(type), body, null, cancellationToken);
+        }
 
-            using (DocumentQuota quota = new DocumentQuota(this.timeProvider, cancellationToken))
-            {
-                CellarWriteOperation operation = await this.LoadAsync(cellar, new CellarWriteOperation(CellarWriteAction.Create, resource, identifier, null, fields), quota);
-
-                return await this.WriteAsync(cellar, operation);
-            }
+        public Task<CellarChangesModel> CreateDocumentAsync(SyncSettings cellar, DocumentForm form, CancellationToken cancellationToken)
+        {
+            return this.CreateAsync(cellar, CellarResources.Get(typeof(Document)), form.Body, form.File, cancellationToken);
         }
 
         public Task<CellarChangesModel> DuplicateRackAsync(SyncSettings cellar, string identifier)
@@ -121,6 +117,19 @@ namespace Ploc.Ploud.Api
 
                 return new CellarOptimizationModel(new CellarSizeModel(sizeBefore, new FileInfo(cellar.PloudFilePath).Length));
             });
+        }
+
+        private async Task<CellarChangesModel> CreateAsync(SyncSettings cellar, ICellarResource resource, JsonElement body, DocumentFile file, CancellationToken cancellationToken)
+        {
+            CellarFields fields = CellarFields.Parse(body);
+            string identifier = fields.TakeText(CellarWriteOperation.IdentifierField);
+
+            using (DocumentQuota quota = new DocumentQuota(this.timeProvider, cancellationToken))
+            {
+                CellarWriteOperation operation = await this.LoadAsync(cellar, new CellarWriteOperation(CellarWriteAction.Create, resource, identifier, null, fields) { File = file }, quota);
+
+                return await this.WriteAsync(cellar, operation);
+            }
         }
 
         private async Task<IReadOnlyList<CellarWriteOperation>> LoadAllAsync(SyncSettings cellar, IReadOnlyList<CellarWriteOperation> operations, CancellationToken cancellationToken)

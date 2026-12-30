@@ -85,7 +85,7 @@ namespace Ploc.Ploud.Api
                 && !ReservedNetworks.Any(network => network.Contains(target));
         }
 
-        public async Task<(byte[] Data, string ContentType)> DownloadAsync(Uri url, DocumentQuota quota)
+        public async Task<DocumentFile> DownloadAsync(Uri url, DocumentQuota quota)
         {
             using (HttpClient client = this.httpClientFactory.CreateClient(HttpClientName))
             using (HttpResponseMessage response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, quota.CancellationToken))
@@ -99,7 +99,7 @@ namespace Ploc.Ploud.Api
 
                 using (Stream stream = await response.Content.ReadAsStreamAsync(quota.CancellationToken))
                 {
-                    return (await ReadAsync(stream, quota), response.Content.Headers.ContentType?.MediaType);
+                    return new DocumentFile(await ReadAsync(stream, quota), response.Content.Headers.ContentType?.MediaType);
                 }
             }
         }

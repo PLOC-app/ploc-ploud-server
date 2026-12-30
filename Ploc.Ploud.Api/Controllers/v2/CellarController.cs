@@ -11,6 +11,7 @@ namespace Ploc.Ploud.Api.Controllers.V2
 {
     [Route("v2/cellar")]
     [PloudRead]
+    [RawForm]
     public class CellarController : V2ControllerBase
     {
         private const string DocumentsType = "documents";
@@ -78,6 +79,11 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [PloudWrite]
         public Task<IActionResult> Create(string type)
         {
+            if (type == DocumentsType && DocumentForm.IsUsed(this.Request))
+            {
+                return this.WriteAsync(async () => await this.cellarWriteService.CreateDocumentAsync(this.Cellar, await this.ReadFormAsync(), this.HttpContext.RequestAborted), StatusCodes.Status201Created);
+            }
+
             return this.WriteAsync(async () => await this.cellarWriteService.CreateAsync(this.Cellar, type, await this.ReadBodyAsync(type == DocumentsType), this.HttpContext.RequestAborted), StatusCodes.Status201Created);
         }
 
@@ -126,6 +132,13 @@ namespace Ploc.Ploud.Api.Controllers.V2
             CellarRequest.RejectParameters(this.Request.Query);
 
             return CellarBody.ReadAsync(this.Request, hasDocuments ? CellarBody.MaxLengthWithDocuments : CellarBody.MaxLength);
+        }
+
+        private Task<DocumentForm> ReadFormAsync()
+        {
+            CellarRequest.RejectParameters(this.Request.Query);
+
+            return DocumentForm.ReadAsync(this.Request);
         }
 
         private Task<IActionResult> WriteAsync(Func<Task<CellarChangesModel>> write, int statusCode = StatusCodes.Status200OK)

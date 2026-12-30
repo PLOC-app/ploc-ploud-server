@@ -868,7 +868,7 @@ Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'in
 | `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
 | `POST /v2/cellar/optimize` | [Réduit le fichier](#optimiser-le-fichier) de la cave |
 
-Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo, ou 29 Mo pour `POST /v2/cellar/documents` et `batch`. `DELETE` et `optimize` n'en ont pas.
+Le corps est en JSON, avec l'en-tête `Content-Type: application/json` (ou en `multipart/form-data` pour [ajouter un document](#ajouter-un-document)), et ne dépasse pas 1 Mo, ou 29 Mo pour `POST /v2/cellar/documents` et `batch`. `DELETE` et `optimize` n'en ont pas.
 
 ### Créer
 
@@ -1050,11 +1050,23 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 
 ### Ajouter un document
 
-Un document est lié à un vin ou à une note de dégustation. Envoyez son fichier en base64 dans `content` :
+Un document est lié à un vin ou à une note de dégustation. Envoyez son fichier tel quel, en `multipart/form-data`, avec les autres champs en JSON dans `data` :
 
 ```bash
-{ printf '{ "name": "Étiquette", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"], "content": "'; base64 < etiquette.jpg | tr -d '\n'; printf '" }'; } |
-  curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary @- "$PLOUD/v2/cellar/documents"
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -F 'data={ "name": "Étiquette", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"] }' \
+  -F 'file=@etiquette.jpg' \
+  "$PLOUD/v2/cellar/documents"
+```
+
+Le corps peut aussi être en JSON, avec le fichier en base64 dans `content`. C'est environ un tiers plus lourd, mais c'est le seul moyen d'envoyer un fichier dans un [lot](#écrire-en-lot) :
+
+```json
+{
+  "name": "Étiquette",
+  "parent": { "type": "wine", "id": "w1" },
+  "content": "/9j/4AAQSkZJRgABAQ..."
+}
 ```
 
 Ou donnez son adresse dans `url`, et PLOUD le télécharge :
@@ -1069,10 +1081,10 @@ Ou donnez son adresse dans `url`, et PLOUD le télécharge :
 
 - `parent.type` vaut `wine` ou `tastingNote`.
 - `usages` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un vin accepte les deux à la fois : `["image", "coverImage"]`. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
-- Envoyez `content` ou `url`, pas les deux.
+- Donnez un seul fichier : `file`, `content` ou `url`.
 - Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.
 - Les images JPEG, PNG, WebP, GIF et HEIC et les PDF sont reconnus d'après leur contenu. Le serveur lit aussi `width` et `height` dans l'image, sans tenir compte de sa rotation.
-- Pour un autre fichier, indiquez `contentType`. Avec `url`, il est facultatif si le site donne le bon type.
+- Pour un autre fichier, indiquez `contentType`. Il est facultatif si le bon type est déjà donné par le site de `url` ou par l'en-tête `Content-Type` de la partie `file`.
 
 | `type` obtenu | `contentType` accepté |
 |---|---|
@@ -1226,7 +1238,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 400 | `unknown_parameter` | Paramètre inconnu, ou non accepté par ce type |
 | 400 | `invalid_parameter` | Valeur refusée, champ obligatoire absent ou paramètre répété |
 | 400 | `download_failed` | Le fichier de `url` n'a pas pu être téléchargé |
-| 400 | `invalid_body` | Corps absent ou JSON incorrect |
+| 400 | `invalid_body` | Corps absent, JSON ou `multipart/form-data` incorrect |
 | 401 | | Token absent, expiré ou refusé |
 | 403 | | Droit insuffisant |
 | 404 | `unknown_type` | Type inconnu |
@@ -1243,7 +1255,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 409 | `slot_occupied` | L'emplacement contient une bouteille : il ne peut ni en recevoir une autre, ni être supprimé |
 | 413 | `body_too_large` | Corps de plus de 1 Mo, ou de plus de 29 Mo pour `documents` et `batch` |
 | 413 | `document_too_large` | Plus de 20 Mo de fichiers dans la requête |
-| 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
+| 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` (`multipart/form-data` n'est accepté que par `POST /v2/cellar/documents`) |
 | 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |

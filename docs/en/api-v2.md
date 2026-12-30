@@ -868,7 +868,7 @@ You need a `write` token. Every type can be changed except, for now, tasting not
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
 | `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
-The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB, or 29 MB for `POST /v2/cellar/documents` and `batch`. `DELETE` and `optimize` have no body.
+The body is JSON, with the `Content-Type: application/json` header (or `multipart/form-data` to [add a document](#adding-a-document)), and at most 1 MB, or 29 MB for `POST /v2/cellar/documents` and `batch`. `DELETE` and `optimize` have no body.
 
 ### Create
 
@@ -1050,11 +1050,23 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 
 ### Adding a document
 
-A document is linked to a wine or a tasting note. Send its file as base64 in `content`:
+A document is linked to a wine or a tasting note. Send its file as is, as `multipart/form-data`, with the other fields as JSON in `data`:
 
 ```bash
-{ printf '{ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"], "content": "'; base64 < label.jpg | tr -d '\n'; printf '" }'; } |
-  curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary @- "$PLOUD/v2/cellar/documents"
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -F 'data={ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"] }' \
+  -F 'file=@label.jpg' \
+  "$PLOUD/v2/cellar/documents"
+```
+
+The body can also be JSON, with the file as base64 in `content`. It is about a third larger, but it is the only way to send a file in a [batch](#batches):
+
+```json
+{
+  "name": "Label",
+  "parent": { "type": "wine", "id": "w1" },
+  "content": "/9j/4AAQSkZJRgABAQ..."
+}
 ```
 
 Or give its address in `url`, and PLOUD downloads it:
@@ -1069,10 +1081,10 @@ Or give its address in `url`, and PLOUD downloads it:
 
 - `parent.type` is `wine` or `tastingNote`.
 - `usages` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A wine accepts both at once: `["image", "coverImage"]`. The file must be an image. The previous image is no longer used, but its document is kept.
-- Send `content` or `url`, not both.
+- Give only one file: `file`, `content` or `url`.
 - The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.
 - JPEG, PNG, WebP, GIF and HEIC images and PDFs are recognized from their content. The server also reads `width` and `height` from the image, ignoring its rotation.
-- For any other file, give `contentType`. With `url`, it is optional if the site sends the right type.
+- For any other file, give `contentType`. It is optional if the right type already comes from the site of `url` or from the `Content-Type` header of the `file` part.
 
 | Resulting `type` | Accepted `contentType` |
 |---|---|
@@ -1226,7 +1238,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 400 | `unknown_parameter` | Unknown parameter, or not accepted by this type |
 | 400 | `invalid_parameter` | Value refused, required field missing, or parameter given twice |
 | 400 | `download_failed` | The file at `url` could not be downloaded |
-| 400 | `invalid_body` | Body missing or invalid JSON |
+| 400 | `invalid_body` | Body missing, or invalid JSON or `multipart/form-data` |
 | 401 | | Token missing, expired or refused |
 | 403 | | Not allowed by this token |
 | 404 | `unknown_type` | Unknown type |
@@ -1243,7 +1255,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 409 | `slot_occupied` | The slot holds a bottle: it can neither receive another one nor be deleted |
 | 413 | `body_too_large` | Body larger than 1 MB, or 29 MB for `documents` and `batch` |
 | 413 | `document_too_large` | More than 20 MB of files in the request |
-| 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
+| 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` (`multipart/form-data` is only accepted by `POST /v2/cellar/documents`) |
 | 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |

@@ -99,6 +99,104 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task BinaryFileIsReadable()
+        {
+            JsonObject body = NewFields();
+            body["id"] = FirstIdentifier;
+            body["usages"] = new JsonArray("image", "coverImage");
+            JsonElement changes = await this.PostFormAsync(HttpStatusCode.Created, DataPart(body), FilePart(SampleFiles.Png, "application/octet-stream"));
+            Wine wine = this.Load<Wine>("w1");
+
+            CollectionAssert.AreEquivalent(new[] { "wine/w1", string.Concat("document/", FirstIdentifier) }, Saved(changes));
+            Assert.AreEqual("image/png", Data(changes, "document").GetProperty("contentType").GetString());
+            Assert.AreEqual((FirstIdentifier, FirstIdentifier), (wine.Image, wine.CoverImage));
+            CollectionAssert.AreEqual(SampleFiles.Png, await this.GetContentAsync(FirstIdentifier));
+        }
+
+        [TestMethod]
+        [DataRow("text/plain", null, "text")]
+        [DataRow("text/plain; charset=utf-8", null, "text")]
+        [DataRow("application/octet-stream", "application/zip", "zip")]
+        public async Task BinaryFileTypeIsRead(string partType, string contentType, string expectedType)
+        {
+            JsonObject body = NewFields();
+            body["contentType"] = contentType;
+            JsonElement changes = await this.PostFormAsync(HttpStatusCode.Created, FilePart(SampleFiles.Text, partType), DataPart(body));
+
+            Assert.AreEqual(expectedType, Data(changes, "document").GetProperty("type").GetString());
+        }
+
+        [TestMethod]
+        public async Task InvalidFormsAreRejected()
+        {
+            (string, HttpContent) Fields() => DataPart(NewFields());
+            (string, HttpContent) Label() => FilePart(SampleFiles.Png, "image/png");
+            JsonObject withContent = NewDocument("wine", "w1");
+            JsonObject withUrl = NewDocument("wine", "w1", Url);
+
+            foreach ((string error, string parameter, (string, HttpContent)[] parts) in new[]
+            {
+                ("invalid_parameter", "file", new[] { Fields() }),
+                ("invalid_parameter", "data", new[] { Label() }),
+                ("invalid_parameter", "data", new[] { Fields(), Fields(), Label() }),
+                ("invalid_parameter", "file", new[] { Fields(), Label(), Label() }),
+                ("invalid_parameter", "file", new[] { Fields(), FilePart(Array.Empty<byte>(), "image/png") }),
+                ("invalid_parameter", "contentType", new[] { Fields(), FilePart(SampleFiles.Text, "application/octet-stream") }),
+                ("invalid_parameter", "contentType", new[] { Fields(), FilePart(SampleFiles.Text, null) }),
+                ("invalid_parameter", "content", new[] { DataPart(withContent), Label() }),
+                ("invalid_parameter", "content", new[] { DataPart(withUrl), Label() }),
+                ("unknown_parameter", "type", new[] { Fields(), Label(), ("type", new StringContent("wines")) }),
+                ("invalid_body", null, new[] { ("data", new StringContent("{")), Label() }),
+                ("invalid_body", null, new[] { (null, new StringContent("{}")), Label() })
+            })
+            {
+                await this.AssertFormFailsAsync(Form(parts), HttpStatusCode.BadRequest, error, parameter);
+            }
+
+            Assert.AreEqual(0, this.downloads.Urls.Count);
+        }
+
+        [TestMethod]
+        [DataRow("multipart/form-data", "--x--")]
+        [DataRow("multipart/form-data; boundary=x", "")]
+        [DataRow("multipart/form-data; boundary=x", "--x\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nabc")]
+        [DataRow("multipart/form-data; boundary=x", "--x\r\nContent-Disposition\r\n\r\nabc\r\n--x--")]
+        public async Task MalformedFormsAreRejected(string contentType, string text)
+        {
+            ByteArrayContent content = new ByteArrayContent(Encoding.UTF8.GetBytes(text));
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+
+            await this.AssertFormFailsAsync(content, HttpStatusCode.BadRequest, "invalid_body", null);
+        }
+
+        [TestMethod]
+        public async Task BinarySizeIsLimited()
+        {
+            await this.PostFormAsync(HttpStatusCode.Created, DataPart(NewFields()), FilePart(PaddedPng(DocumentQuota.MaxLength), "image/png"));
+            await this.AssertFormFailsAsync(Form(DataPart(NewFields()), FilePart(PaddedPng(DocumentQuota.MaxLength + 1), "image/png")), HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
+            await this.AssertFormFailsAsync(Form(DataPart(NewFields()), FilePart(PaddedPng(CellarBody.MaxLengthWithDocuments), "image/png")), HttpStatusCode.RequestEntityTooLarge, "body_too_large", null);
+        }
+
+        [TestMethod]
+        [DataRow("wines")]
+        [DataRow("batch")]
+        [DataRow("documents")]
+        public async Task OtherFormsAreRejected(string query)
+        {
+            HttpContent content = query == "documents"
+                ? new FormUrlEncodedContent(new Dictionary<string, string> { ["type"] = "wines" })
+                : Form(DataPart(NewFields()), FilePart(SampleFiles.Png, "image/png"));
+
+            await this.AssertFormFailsAsync(content, HttpStatusCode.UnsupportedMediaType, "invalid_body", null, query);
+        }
+
+        [TestMethod]
+        public async Task FormsHaveNoQueryParameters()
+        {
+            await this.AssertFormFailsAsync(Form(DataPart(NewFields()), FilePart(SampleFiles.Png, "image/png")), HttpStatusCode.BadRequest, "unknown_parameter", "a", "documents?a=b");
+        }
+
+        [TestMethod]
         public async Task DocumentIsLoadedFromAUrl()
         {
             JsonElement changes = await this.PostAsync("documents", NewDocument("tastingNote", "t1", Url), HttpStatusCode.Created);
@@ -657,6 +755,44 @@ namespace Ploc.Ploud.UnitTests.V2
             return body;
         }
 
+        private static JsonObject NewFields()
+        {
+            JsonObject body = NewDocument("wine", "w1");
+            body.Remove("content");
+
+            return body;
+        }
+
+        private static (string Name, HttpContent Content) DataPart(JsonObject body)
+        {
+            return ("data", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"));
+        }
+
+        private static (string Name, HttpContent Content) FilePart(byte[] data, string contentType)
+        {
+            ByteArrayContent content = new ByteArrayContent(data);
+            content.Headers.ContentType = contentType == null ? null : MediaTypeHeaderValue.Parse(contentType);
+
+            return ("file", content);
+        }
+
+        private static MultipartFormDataContent Form(params (string Name, HttpContent Content)[] parts)
+        {
+            MultipartFormDataContent form = new MultipartFormDataContent();
+
+            foreach ((string name, HttpContent content) in parts)
+            {
+                content.Headers.ContentDisposition = name == null ? null : new ContentDispositionHeaderValue("form-data")
+                {
+                    Name = string.Concat("\"", name, "\""),
+                    FileName = name == "file" ? "\"label.png\"" : null
+                };
+                ((MultipartContent)form).Add(content);
+            }
+
+            return form;
+        }
+
         private static JsonObject Create(JsonObject data, string identifier = null)
         {
             JsonObject operation = new JsonObject { ["action"] = "create", ["type"] = "document", ["data"] = data };
@@ -774,6 +910,28 @@ namespace Ploc.Ploud.UnitTests.V2
             Assert.AreEqual(statusCode, response.StatusCode, content);
 
             return JsonElement.Parse(content);
+        }
+
+        private async Task<JsonElement> PostFormAsync(HttpStatusCode statusCode, params (string Name, HttpContent Content)[] parts)
+        {
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Post, "v2/cellar/documents", Account, PloudAccess.Write, content: Form(parts));
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(statusCode, response.StatusCode, content);
+
+            return JsonElement.Parse(content);
+        }
+
+        private async Task AssertFormFailsAsync(HttpContent form, HttpStatusCode statusCode, string error, string parameter, string query = "documents")
+        {
+            string before = this.Dump();
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Post, string.Concat("v2/cellar/", query), Account, PloudAccess.Write, content: form);
+            string content = await response.Content.ReadAsStringAsync();
+            Assert.AreEqual(statusCode, response.StatusCode, content);
+            JsonElement result = JsonElement.Parse(content);
+
+            Assert.AreEqual(error, result.GetProperty("error").GetString());
+            Assert.AreEqual(parameter, result.TryGetProperty("parameter", out JsonElement value) ? value.GetString() : null);
+            Assert.AreEqual(before, this.Dump());
         }
 
         private async Task<JsonElement> DeleteAsync(string type, string identifier)

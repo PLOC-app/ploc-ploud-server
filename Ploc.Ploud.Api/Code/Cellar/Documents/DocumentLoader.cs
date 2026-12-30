@@ -1,6 +1,7 @@
 using Ploc.Ploud.Library;
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 
@@ -36,26 +37,36 @@ namespace Ploc.Ploud.Api
             string contentType = null;
             fields.Text(ContentTypeField, MaxContentTypeLength, value => contentType = value);
 
-            if (fields.Contains(ContentField) == fields.Contains(UrlField))
+            string source = GetSource(operation);
+            DocumentFile file = source switch
             {
-                throw fields.Invalid(ContentField);
-            }
+                DocumentForm.FilePart => operation.File,
+                UrlField => await this.DownloadAsync(fields, quota),
+                _ => new DocumentFile(fields.TakeBytes(ContentField), null)
+            };
 
-            string source = fields.Contains(UrlField) ? UrlField : ContentField;
-            (byte[] data, string detectedContentType) = source == UrlField ? await this.DownloadAsync(fields, quota) : (fields.TakeBytes(ContentField), null);
-
-            if (data.Length == 0)
+            if (file.Data.Length == 0)
             {
                 throw fields.Invalid(source);
             }
 
-            quota.Use(data.Length);
-            DocumentContent content = DocumentContent.Create(data, contentType ?? detectedContentType) ?? throw fields.Invalid(ContentTypeField);
+            quota.Use(file.Data.Length);
+            DocumentContent content = DocumentContent.Create(file.Data, contentType ?? file.ContentType) ?? throw fields.Invalid(ContentTypeField);
 
             return operation with { Content = content };
         }
 
-        private async Task<(byte[] Data, string ContentType)> DownloadAsync(CellarFields fields, DocumentQuota quota)
+        private static string GetSource(CellarWriteOperation operation)
+        {
+            string[] sources = new[] { ContentField, UrlField }
+                .Where(operation.Fields.Contains)
+                .Concat(operation.File == null ? Array.Empty<string>() : new[] { DocumentForm.FilePart })
+                .ToArray();
+
+            return sources.Length == 1 ? sources[0] : throw operation.Fields.Invalid(ContentField);
+        }
+
+        private async Task<DocumentFile> DownloadAsync(CellarFields fields, DocumentQuota quota)
         {
             string text = fields.TakeText(UrlField);
 
