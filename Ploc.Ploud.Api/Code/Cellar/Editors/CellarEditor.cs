@@ -15,7 +15,9 @@ namespace Ploc.Ploud.Api
 
         public const double MaxLongitude = 180;
 
-        private const string ParentColumn = "parent";
+        protected const string ParentColumn = "parent";
+
+        private const string NameField = "name";
 
         private const string ImageColumn = "image";
 
@@ -74,6 +76,24 @@ namespace Ploc.Ploud.Api
             return Task.CompletedTask;
         }
 
+        protected static void ReadName(CellarFields fields, T ploudObject, bool isNew)
+        {
+            fields.RequiredText(NameField, MaxTitleLength, value => ploudObject.Name = value);
+
+            if (isNew && ploudObject.Name == null)
+            {
+                throw fields.Invalid(NameField);
+            }
+        }
+
+        protected static async Task<string> ReadParentAsync<TParent>(CellarChanges changes, CellarFields fields, string name, string currentIdentifier, bool isNew) where TParent : IPloudObject
+        {
+            bool isRequired = isNew || fields.Contains(name);
+            string identifier = await ReadReferenceAsync<TParent>(changes, fields, name, currentIdentifier);
+
+            return identifier != null || !isRequired ? identifier : throw fields.Invalid(name);
+        }
+
         protected static async Task<string> ReadReferenceAsync<TReference>(CellarChanges changes, CellarFields fields, string name, string currentIdentifier) where TReference : IPloudObject
         {
             if (!fields.Contains(name))
@@ -106,6 +126,15 @@ namespace Ploc.Ploud.Api
             });
         }
 
+        protected static async Task UpdateLinkedAsync<TLinked>(CellarChanges changes, string column, IEnumerable<string> identifiers, Action<TLinked> update) where TLinked : IPloudObject, new()
+        {
+            foreach (TLinked linkedObject in await changes.Reader.GetAllAsync<TLinked>(column, identifiers, Array.Empty<CellarOrder>()))
+            {
+                update(linkedObject);
+                await changes.UpdateAsync(linkedObject);
+            }
+        }
+
         protected static async Task DeleteDocumentsAsync<TParent>(CellarChanges changes, IEnumerable<string> parents) where TParent : IPloudObject
         {
             PloudObjectType expectedType = CellarChanges.GetObjectType<TParent>();
@@ -120,23 +149,9 @@ namespace Ploc.Ploud.Api
 
         protected static async Task UnlinkDocumentsAsync(CellarChanges changes, IReadOnlyList<string> documents)
         {
-            foreach (Wine wine in await changes.Reader.GetAllAsync<Wine>(ImageColumn, documents, Array.Empty<CellarOrder>()))
-            {
-                (wine.Image, wine.ImageWidth, wine.ImageHeight) = (null, 0, 0);
-                await changes.UpdateAsync(wine);
-            }
-
-            foreach (Wine wine in await changes.Reader.GetAllAsync<Wine>(CoverImageColumn, documents, Array.Empty<CellarOrder>()))
-            {
-                (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (null, 0, 0);
-                await changes.UpdateAsync(wine);
-            }
-
-            foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(ImageColumn, documents, Array.Empty<CellarOrder>()))
-            {
-                (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (null, 0, 0);
-                await changes.UpdateAsync(tastingNotes);
-            }
+            await UpdateLinkedAsync<Wine>(changes, ImageColumn, documents, wine => (wine.Image, wine.ImageWidth, wine.ImageHeight) = (null, 0, 0));
+            await UpdateLinkedAsync<Wine>(changes, CoverImageColumn, documents, wine => (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (null, 0, 0));
+            await UpdateLinkedAsync<TastingNotes>(changes, ImageColumn, documents, tastingNotes => (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (null, 0, 0));
         }
 
         protected static async Task<T> NewAsync(CellarChanges changes, string identifier, CellarRequestException invalidIdentifier)

@@ -8,8 +8,6 @@ namespace Ploc.Ploud.Api
 {
     public sealed class DocumentEditor : CellarEditor<Document>
     {
-        private const string NameField = "name";
-
         private const string ParentField = "parent";
 
         private const string ParentTypeField = "type";
@@ -59,13 +57,7 @@ namespace Ploc.Ploud.Api
 
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, Document document, bool isNew)
         {
-            fields.RequiredText(NameField, MaxTitleLength, value => document.Name = value);
-
-            if (document.Name == null)
-            {
-                throw fields.Invalid(NameField);
-            }
-
+            ReadName(fields, document, isNew);
             await ReadParentAsync(changes, fields, document);
             fields.Text("keywords", MaxTextLength, value => document.Keywords = value);
             fields.Text("tags", MaxTextLength, value => document.Tags = value);

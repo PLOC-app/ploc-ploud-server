@@ -9,6 +9,8 @@ namespace Ploc.Ploud.Api
     {
         public const int ImageDocumentType = 5;
 
+        public const int MiscColorFamily = 5;
+
         private static readonly IReadOnlyDictionary<int, string> InventoryModes = new Dictionary<int, string>
         {
             [0] = "automatic",
@@ -125,7 +127,7 @@ namespace Ploc.Ploud.Api
             [1] = "white",
             [2] = "rose",
             [3] = "champagne",
-            [5] = "misc",
+            [MiscColorFamily] = "misc",
             [6] = "sweet"
         };
 
@@ -206,6 +208,11 @@ namespace Ploc.Ploud.Api
         public static DocumentUsage? ParseDocumentUsage(string name)
         {
             return Find(DocumentUsages, name);
+        }
+
+        public static int? ParseColorFamily(string name)
+        {
+            return Find(ColorFamilies, name);
         }
 
         public static bool IsMood(string name)

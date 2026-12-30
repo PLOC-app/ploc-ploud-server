@@ -25,6 +25,13 @@ namespace Ploc.Ploud.Api
             new RackItemEditor(),
             new OwnerEditor(),
             new VendorEditor(),
+            new CountryEditor(),
+            new RegionEditor(),
+            new AppellationEditor(),
+            new ColorEditor(),
+            new GrapesEditor(),
+            new ClassificationEditor(),
+            new BottleFormatEditor(),
             new DocumentEditor()
         }.ToDictionary(editor => editor.ObjectType);
 
