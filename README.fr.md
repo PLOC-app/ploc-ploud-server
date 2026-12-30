@@ -27,13 +27,32 @@ Il vous faut :
 
 > **Choisissez bien votre plateforme.** Les données créées sous IIS sont illisibles par une installation Docker, et inversement. Voir [Changer de serveur](docs/fr/maintenance.md#changer-de-serveur).
 
+## Lire et modifier votre cave avec l'API
+
+En plus de la synchronisation avec PLOC, le serveur propose l'[API v2](docs/fr/api-v2.md), en JSON, pour votre propre client web, script ou assistant :
+
+- **Lire :** vins, casiers, entrées et sorties de bouteilles, notes de dégustation et documents, avec recherche et filtres.
+- **Analyser :** des [statistiques](docs/fr/api-v2.md#statistiques) sur les vins, les mouvements, les casiers et les dégustations, et les [anomalies](docs/fr/api-v2.md#anomalies) détectées dans la cave.
+- **Modifier :** [ajouter, modifier et supprimer](docs/fr/api-v2.md#écrire-dans-la-cave) la plupart des objets, un par un ou par lots. Les appareils PLOC reçoivent les changements en se synchronisant.
+- **Entretenir :** [optimiser le fichier de la cave](docs/fr/api-v2.md#optimiser-le-fichier) pour libérer de l'espace disque.
+
+Pour lire ou modifier une cave, il faut un token, qui donne accès à une seule cave. L'API est activée par défaut. Si vous ne l'utilisez pas, vous pouvez la [désactiver](docs/fr/configuration.md#réglages) sans effet sur la synchronisation.
+
 ## Compiler depuis les sources
 
-Installez le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0), puis lancez :
+Installez le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0), puis lancez les tests :
 
 ```bash
 dotnet test PLOUD.sln
 ```
+
+Si vous utilisez les traductions de l'API v2, [téléchargez les textes](docs/fr/api-v2.md#télécharger-les-textes) avant chaque compilation. Ils ne sont pas dans le dépôt :
+
+```bash
+dotnet run scripts/sync-translations.cs
+```
+
+Pour publier le serveur, suivez le guide [IIS](docs/fr/install-iis.md) ou [Docker](docs/fr/install-docker.md).
 
 ## Licence
 

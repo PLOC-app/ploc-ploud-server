@@ -18,7 +18,7 @@ namespace Ploc.Ploud.Api
 
         private const string ColumnsField = "columns";
 
-        private const string NameField = "name";
+        private const string NameColumn = "name";
 
         private const string RackItemsField = "rackItems";
 
@@ -33,7 +33,7 @@ namespace Ploc.Ploud.Api
         public static async Task DuplicateAsync(CellarChanges changes, string identifier)
         {
             Rack source = await changes.Reader.GetAsync<Rack>(identifier) ?? throw new CellarNotFoundException(CellarErrors.ObjectNotFound);
-            IReadOnlyList<Rack> racks = await changes.Reader.GetPartialAsync<Rack>(new[] { NameField });
+            IReadOnlyList<Rack> racks = await changes.Reader.GetPartialAsync<Rack>(new[] { NameColumn });
             Rack rack = await NewAsync(changes, null, null);
             rack.Name = RackCopyName.Next(source.Name, racks.Select(existing => existing.Name), MaxTitleLength);
             rack.Model = source.Model;
@@ -107,13 +107,7 @@ namespace Ploc.Ploud.Api
 
         protected override Task ReadAsync(CellarChanges changes, CellarFields fields, Rack rack, bool isNew)
         {
-            fields.RequiredText(NameField, MaxTitleLength, value => rack.Name = value);
-
-            if (isNew && rack.Name == null)
-            {
-                throw fields.Invalid(NameField);
-            }
-
+            ReadName(fields, rack, isNew);
             int rows = rack.Rows;
             int columns = rack.Columns;
 

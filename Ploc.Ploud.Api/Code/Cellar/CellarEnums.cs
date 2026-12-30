@@ -9,6 +9,8 @@ namespace Ploc.Ploud.Api
     {
         public const int AnyColorFamily = 255;
 
+        public const int MiscColorFamily = 5;
+
         private const string CustomTemplatePrefix = "PLOUD-";
 
         private static readonly IReadOnlyDictionary<int, string> InventoryModes = new Dictionary<int, string>
@@ -127,7 +129,7 @@ namespace Ploc.Ploud.Api
             [1] = "white",
             [2] = "rose",
             [3] = "champagne",
-            [5] = "misc",
+            [MiscColorFamily] = "misc",
             [6] = "sweet"
         };
 

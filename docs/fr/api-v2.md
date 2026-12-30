@@ -862,7 +862,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Pour l'instant, seuls les vins (`wines`), les entrées et sorties de bouteilles (`orders`), les casiers (`racks`), leurs emplacements (`rack-items`), les notes de dégustation (`tasting-notes`), les domaines et propriétaires (`owners`) et les vendeurs (`vendors`) peuvent être modifiés.
+Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'instant les documents (`documents`).
 
 | Route | Rôle |
 |---|---|
@@ -897,7 +897,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `timestamp` est obligatoire : renvoyez celui que vous avez lu. Si l'objet a changé depuis, l'API répond `object_changed` et ne modifie rien. Relisez alors l'objet avant de recommencer.
-- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date`, `rows`, `columns` et le `wine` d'une entrée ou d'une sortie. Pour `gridLabel`, `gridDirection`, `display` et `contentAlignment`, `null` remet la valeur par défaut. C'est aussi vrai pour `from` et `to` dans `drinkPeriod`, `apogee` et `service`. `location` demande toujours `latitude` et `longitude`.
+- Un champ absent garde sa valeur. `null` l'efface, sauf pour `name`, `isFavorite`, `date`, `rows`, `columns`, `hex`, le `wine` d'une entrée ou d'une sortie, le `country` d'une région et la `region` d'une appellation. Pour `gridLabel`, `gridDirection`, `display`, `contentAlignment` et `ocValue`, `null` remet la valeur par défaut. C'est aussi vrai pour `from` et `to` dans `drinkPeriod`, `apogee` et `service`. `location` demande toujours `latitude` et `longitude`.
 
 ### Supprimer
 
@@ -910,6 +910,17 @@ La suppression d'un vin est définitive. Elle supprime aussi ses entrées et sor
 La suppression d'une note de dégustation supprime aussi ses documents.
 
 La suppression d'un propriétaire ou d'un vendeur supprime aussi ses documents. Ses vins ou ses entrées et sorties sont conservés, mais leur `owner` ou leur `vendor` devient `null` : ils figurent aussi dans la réponse.
+
+Pour les autres types, les vins sont toujours conservés :
+
+| Suppression | Effet |
+|---|---|
+| Pays | Supprime aussi ses régions et leurs appellations. Efface `country`, `region` et `appellation` de ses vins, et `country` des propriétaires et des vendeurs |
+| Région | Supprime aussi ses appellations. Efface `region` et `appellation` des vins, qui gardent leur pays |
+| Appellation, couleur, classement, format de bouteille | Efface le lien des vins |
+| Cépage | Ne change pas les vins : leur champ `grapes` est un texte |
+
+Les documents des objets supprimés sont supprimés avec eux. Supprimer un pays du catalogue fourni par PLOC peut supprimer des centaines d'appellations : elles sont toutes dans `deleted`, et leurs identifiants ne sont pas réutilisables.
 
 ### Réponse
 
@@ -937,10 +948,18 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `rack-items` | `rack`, `row`, `column` (obligatoires, à la création seulement), `shape` (à la création seulement), `display`, `contentAlignment`, `tags`, `qrCode`, `wine` ; `moveTo` et `order` en modification : voir [Ranger et consommer](#ranger-et-consommer) |
 | `tasting-notes` | `name`, `wine`, `date`, `note`, `vintage`, `mood`, `color`, `template` (à la création seulement), `fields`, `source`, `sourceName`, `language`, `location` : voir [Créer une note de dégustation](#créer-une-note-de-dégustation) |
 | `owners`, `vendors` | `name` (obligatoire), `country`, `website`, `contact`, `email`, `phone`, `mobilePhone`, `fax`, `address1`, `address2`, `postalCode`, `city`, `location`, `comments` |
+| `countries`, `classifications`, `grapes` | `name` (obligatoire) |
+| `regions` | `name`, `country` (obligatoires) |
+| `appellations` | `name`, `region` (obligatoires) |
+| `colors` | `name`, `hex` (obligatoires), `ocValue` |
+| `bottle-formats` | `name` (obligatoire), `volume` en litres, de 0 à 1 000 |
 
 - **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes`, ainsi que les textes de `fields` dans une note de dégustation ; 10 pour `language`.
 - **Coordonnées :** le format de `email`, `phone` et `website` n'est pas vérifié. Contrôlez `website` avant d'en faire un lien.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
+- **Changement de pays ou de région :** si vous changez le pays d'une région, ses vins changent aussi de pays. Si vous changez la région d'une appellation, ses vins changent de région et de pays. Ils figurent dans la réponse.
+- **Couleur :** `hex` s'écrit `#` suivi de 6 chiffres hexadécimaux. `ocValue` vaut `misc` par défaut.
+- **Cépage :** renommer un cépage ne change pas le champ `grapes` des vins.
 - **Stock :** `bottles` ne s'écrit pas. Pour ajouter ou retirer des bouteilles, créez une entrée (`purchases`) ou une sortie (`consumptions`). Le serveur recalcule le stock : entrées moins sorties, sans descendre sous le nombre de bouteilles rangées dans les casiers.
 - **Date :** avec un fuseau horaire, par exemple `2024-06-01T10:00:00+02:00`. Sans `date`, une entrée, une sortie ou une note de dégustation est datée du moment de sa création.
 - **Devise :** code ISO à 3 lettres majuscules.
@@ -1137,12 +1156,13 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner` ou `vendor`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification` ou `bottleFormat`.
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
 - Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
 - Un emplacement d'arrivée (`moveTo`) ne compte pas comme une opération sur cet emplacement. Pour le modifier ensuite dans le même lot, envoyez le `timestamp` lu avant le lot.
-- Il en va de même pour les vins d'un propriétaire supprimé et pour les entrées et sorties d'un vendeur supprimé.
+- Il en va de même pour tout objet modifié par une autre opération, par exemple les vins d'un propriétaire supprimé ou d'une région qui change de pays.
+- Un objet supprimé avec un autre, par exemple une région avec son pays, n'existe plus pour les opérations suivantes : l'API répond `object_not_found`.
 - Une opération peut utiliser un objet créé plus tôt dans le lot, si vous avez choisi son `id`. Pour modifier un emplacement créé avec son casier dans le même lot, envoyez `"timestamp": 0`.
 - À la première erreur, rien n'est enregistré. `operation` donne le numéro de l'opération en cause, à partir de 0 :
 

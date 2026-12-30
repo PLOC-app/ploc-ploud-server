@@ -1,5 +1,6 @@
 using Ploc.Ploud.Library;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -19,8 +20,6 @@ namespace Ploc.Ploud.Api
 
         public const double MaxPrice = 10000000;
 
-        private const string NameField = "name";
-
         private const string CountryField = "country";
 
         private const string RegionField = "region";
@@ -29,15 +28,26 @@ namespace Ploc.Ploud.Api
 
         private const string WineColumn = "wine";
 
+        public static async Task ClearPlacesAsync(CellarChanges changes, string country, IReadOnlyCollection<string> regions, IReadOnlyCollection<string> appellations)
+        {
+            IReadOnlyList<Wine> countryWines = await changes.Reader.GetAllAsync<Wine>(CountryField, new[] { country }, Array.Empty<CellarOrder>());
+            IReadOnlyList<Wine> regionWines = await changes.Reader.GetAllAsync<Wine>(RegionField, regions, Array.Empty<CellarOrder>());
+            IReadOnlyList<Wine> appellationWines = await changes.Reader.GetAllAsync<Wine>(AppellationField, appellations, Array.Empty<CellarOrder>());
+            HashSet<string> deletedRegions = regions.ToHashSet(StringComparer.Ordinal);
+
+            foreach (Wine wine in countryWines.Concat(regionWines).Concat(appellationWines).DistinctBy(wine => wine.Identifier))
+            {
+                bool isCountryDeleted = country != null && wine.Country == country;
+                wine.Country = isCountryDeleted ? null : wine.Country;
+                wine.Region = isCountryDeleted || deletedRegions.Contains(wine.Region ?? string.Empty) ? null : wine.Region;
+                wine.Appellation = null;
+                await changes.UpdateAsync(wine);
+            }
+        }
+
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, Wine wine, bool isNew)
         {
-            fields.RequiredText(NameField, MaxTitleLength, value => wine.Name = value);
-
-            if (isNew && wine.Name == null)
-            {
-                throw fields.Invalid(NameField);
-            }
-
+            ReadName(fields, wine, isNew);
             await ReadPlaceAsync(changes, fields, wine);
             wine.Classification = await ReadReferenceAsync<Classification>(changes, fields, "classification", wine.Classification);
             wine.Color = await ReadReferenceAsync<Color>(changes, fields, "color", wine.Color);
@@ -66,11 +76,7 @@ namespace Ploc.Ploud.Api
         {
             string[] identifiers = { wine.Identifier };
 
-            foreach (RackItem rackItem in await changes.Reader.GetAllAsync<RackItem>(WineColumn, identifiers, Array.Empty<CellarOrder>()))
-            {
-                rackItem.Wine = null;
-                await changes.UpdateAsync(rackItem);
-            }
+            await UpdateLinkedAsync<RackItem>(changes, WineColumn, identifiers, rackItem => rackItem.Wine = null);
 
             foreach (Order order in await changes.Reader.GetAllAsync<Order>(WineColumn, identifiers, Array.Empty<CellarOrder>()))
             {
