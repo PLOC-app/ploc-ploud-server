@@ -12,7 +12,7 @@ namespace Ploc.Ploud.Api
 
         private const string ParentTypeField = "type";
 
-        private const string UsagesField = "usages";
+        private const string UsageField = "usage";
 
         public override bool CanUpdate => false;
 
@@ -29,25 +29,25 @@ namespace Ploc.Ploud.Api
 
         protected override async Task InsertAsync(CellarChanges changes, CellarFields fields, Document document)
         {
-            IReadOnlyList<DocumentUsage> usages = Array.Empty<DocumentUsage>();
-            fields.Choices<DocumentUsage>(UsagesField, CellarEnums.ParseDocumentUsage, values => usages = values);
+            DocumentUsage usage = DocumentUsage.None;
+            fields.Choice<DocumentUsage>(UsageField, CellarEnums.ParseDocumentUsage, value => usage = value);
 
-            if (usages.Count > 0 && document.Type != CellarEnums.ImageDocumentType)
+            if (usage != DocumentUsage.None && document.Type != CellarEnums.ImageDocumentType)
             {
-                throw fields.Invalid(UsagesField);
+                throw fields.Invalid(UsageField);
             }
 
             await base.InsertAsync(changes, fields, document);
 
             if (document.ParentType == (int)PloudObjectType.Wine)
             {
-                await UseAsync(changes, await changes.Reader.GetAsync<Wine>(document.Parent), document, usages);
+                await UseAsync(changes, await changes.Reader.GetAsync<Wine>(document.Parent), document, usage);
             }
-            else if (usages.Contains(DocumentUsage.CoverImage))
+            else if (usage == DocumentUsage.CoverImage)
             {
-                throw fields.Invalid(UsagesField);
+                throw fields.Invalid(UsageField);
             }
-            else if (usages.Count > 0)
+            else if (usage == DocumentUsage.Image)
             {
                 TastingNotes tastingNotes = await changes.Reader.GetAsync<TastingNotes>(document.Parent);
                 (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (document.Identifier, document.Width, document.Height);
@@ -99,14 +99,13 @@ namespace Ploc.Ploud.Api
             document.Order = siblings.Where(sibling => sibling.ParentType == document.ParentType).Select(sibling => sibling.Order + 1).DefaultIfEmpty().Max();
         }
 
-        private static Task UseAsync(CellarChanges changes, Wine wine, Document document, IReadOnlyList<DocumentUsage> usages)
+        private static Task UseAsync(CellarChanges changes, Wine wine, Document document, DocumentUsage usage)
         {
-            if (usages.Contains(DocumentUsage.Image))
+            if (usage == DocumentUsage.Image)
             {
                 (wine.Image, wine.ImageWidth, wine.ImageHeight) = (document.Identifier, document.Width, document.Height);
             }
-
-            if (usages.Contains(DocumentUsage.CoverImage))
+            else if (usage == DocumentUsage.CoverImage)
             {
                 (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (document.Identifier, document.Width, document.Height);
             }

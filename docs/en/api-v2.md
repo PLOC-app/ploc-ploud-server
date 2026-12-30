@@ -945,7 +945,7 @@ Fields have the same names as when reading. A link to another object is written 
 | `appellations` | `name`, `region` (required) |
 | `colors` | `name`, `hex` (required), `ocValue` |
 | `bottle-formats` | `name` (required), `volume` in liters, from 0 to 1,000 |
-| `documents` | On creation only: `name`, `parent` (required), `content` or `url`, `contentType`, `usages`, `keywords`, `tags`: see [Adding a document](#adding-a-document) |
+| `documents` | On creation only: `name`, `parent` (required), `content` or `url`, `contentType`, `usage`, `keywords`, `tags`: see [Adding a document](#adding-a-document) |
 
 - **Text:** at most 255 characters; 10,000 for `comments`, `tags`, `keywords` and `grapes`; 10 for `language`.
 - **Contact details:** the format of `email`, `phone` and `website` is not checked. Check `website` before you make it a link.
@@ -1054,7 +1054,7 @@ A document is linked to a wine or a tasting note. Send its file as is, as `multi
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" \
-  -F 'data={ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"] }' \
+  -F 'data={ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usage": "image" }' \
   -F 'file=@label.jpg' \
   "$PLOUD/v2/cellar/documents"
 ```
@@ -1080,7 +1080,7 @@ Or give its address in `url`, and PLOUD downloads it:
 ```
 
 - `parent.type` is `wine` or `tastingNote`.
-- `usages` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A wine accepts both at once: `["image", "coverImage"]`. The file must be an image. The previous image is no longer used, but its document is kept.
+- `usage` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A document can't be both. The file must be an image. The previous image is no longer used, but its document is kept.
 - Give only one file: `file`, `content` or `url`.
 - The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.
 - JPEG, PNG, WebP, GIF and HEIC images and PDFs are recognized from their content. The server also reads `width` and `height` from the image, ignoring its rotation.

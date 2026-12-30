@@ -103,13 +103,13 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonObject body = NewFields();
             body["id"] = FirstIdentifier;
-            body["usages"] = new JsonArray("image", "coverImage");
+            body["usage"] = "coverImage";
             JsonElement changes = await this.PostFormAsync(HttpStatusCode.Created, DataPart(body), FilePart(SampleFiles.Png, "application/octet-stream"));
             Wine wine = this.Load<Wine>("w1");
 
             CollectionAssert.AreEquivalent(new[] { "wine/w1", string.Concat("document/", FirstIdentifier) }, Saved(changes));
             Assert.AreEqual("image/png", Data(changes, "document").GetProperty("contentType").GetString());
-            Assert.AreEqual((FirstIdentifier, FirstIdentifier), (wine.Image, wine.CoverImage));
+            Assert.AreEqual(("png", FirstIdentifier), (wine.Image, wine.CoverImage));
             CollectionAssert.AreEqual(SampleFiles.Png, await this.GetContentAsync(FirstIdentifier));
         }
 
@@ -211,16 +211,14 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("[\"image\"]", true, false)]
-        [DataRow("[\"coverImage\"]", false, true)]
-        [DataRow("[\"image\", \"coverImage\"]", true, true)]
-        [DataRow("[]", false, false)]
+        [DataRow("\"image\"", true, false)]
+        [DataRow("\"coverImage\"", false, true)]
         [DataRow("null", false, false)]
-        public async Task WineUsesTheDocument(string usages, bool isImage, bool isCoverImage)
+        public async Task WineUsesTheDocument(string usage, bool isImage, bool isCoverImage)
         {
             JsonObject body = NewDocument("wine", "w1");
             body["id"] = FirstIdentifier;
-            body["usages"] = JsonNode.Parse(usages);
+            body["usage"] = JsonNode.Parse(usage);
             JsonElement changes = await this.PostAsync("documents", body, HttpStatusCode.Created);
             Wine wine = this.Load<Wine>("w1");
 
@@ -235,7 +233,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             JsonObject body = NewDocument("tastingNote", "t1");
             body["id"] = FirstIdentifier;
-            body["usages"] = new JsonArray("image");
+            body["usage"] = "image";
             this.Save<TastingNotes>("t1", "Note", notes => notes.Image = "png");
             JsonElement changes = await this.PostAsync("documents", body, HttpStatusCode.Created);
 
@@ -344,8 +342,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("parent", "{ \"type\": \"wine\", \"id\": \"t1\" }", "invalid_parameter", "parent.id")]
         [DataRow("parent", "{ \"type\": \"tastingNote\", \"id\": \"w1\" }", "invalid_parameter", "parent.id")]
         [DataRow("parent", "{ \"type\": \"wine\", \"id\": \"w1\", \"name\": \"x\" }", "unknown_parameter", "parent.name")]
-        [DataRow("usages", "\"image\"", "invalid_parameter", "usages")]
-        [DataRow("usages", "[\"unknown\"]", "invalid_parameter", "usages")]
+        [DataRow("usage", "[\"image\"]", "invalid_parameter", "usage")]
+        [DataRow("usage", "\"unknown\"", "invalid_parameter", "usage")]
+        [DataRow("usages", "[\"image\", \"coverImage\"]", "unknown_parameter", "usages")]
         [DataRow("content", null, "invalid_parameter", "content")]
         [DataRow("content", "null", "invalid_parameter", "content")]
         [DataRow("content", "\"\"", "invalid_parameter", "content")]
@@ -369,16 +368,15 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("wine", "w1", "Pdf", "[\"image\"]")]
-        [DataRow("tastingNote", "t1", "Pdf", "[\"image\"]")]
-        [DataRow("tastingNote", "t1", "Png", "[\"coverImage\"]")]
-        [DataRow("tastingNote", "t1", "Png", "[\"image\", \"coverImage\"]")]
-        public async Task ImpossibleUsagesAreRejected(string type, string identifier, string file, string usages)
+        [DataRow("wine", "w1", "Pdf", "image")]
+        [DataRow("tastingNote", "t1", "Pdf", "image")]
+        [DataRow("tastingNote", "t1", "Png", "coverImage")]
+        public async Task ImpossibleUsagesAreRejected(string type, string identifier, string file, string usage)
         {
             JsonObject body = NewDocument(type, identifier, file: SampleFiles.Get(file));
-            body["usages"] = JsonNode.Parse(usages);
+            body["usage"] = usage;
 
-            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "usages");
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "usage");
         }
 
         [TestMethod]
@@ -683,9 +681,9 @@ namespace Ploc.Ploud.UnitTests.V2
         public async Task BatchReplacesTheImageOfAWine()
         {
             JsonObject image = NewDocument("wine", "w1");
-            image["usages"] = new JsonArray("image");
+            image["usage"] = "image";
             JsonObject cover = NewDocument("wine", "w1", Url);
-            cover["usages"] = new JsonArray("coverImage");
+            cover["usage"] = "coverImage";
             long wineTimestamp = await this.GetTimestampAsync("wines/w1");
             JsonElement changes = await this.PostAsync("batch", Batch(
                 Create(image, FirstIdentifier),
@@ -703,14 +701,13 @@ namespace Ploc.Ploud.UnitTests.V2
         public async Task BatchCreatesAWineWithItsImage()
         {
             JsonObject body = NewDocument("wine", FirstIdentifier);
-            body["usages"] = new JsonArray("image", "coverImage");
+            body["usage"] = "image";
             JsonElement changes = await this.PostAsync("batch", Batch(
                 new JsonObject { ["action"] = "create", ["type"] = "wine", ["id"] = FirstIdentifier, ["data"] = new JsonObject { ["name"] = "Nouveau" } },
                 Create(body, SecondIdentifier)));
             JsonElement wine = Data(changes, "wine");
 
             Assert.AreEqual(SecondIdentifier, wine.GetProperty("image").GetProperty("id").GetString());
-            Assert.AreEqual(SecondIdentifier, wine.GetProperty("coverImage").GetProperty("id").GetString());
             Assert.AreEqual(SecondIdentifier, wine.GetProperty("documents")[0].GetProperty("id").GetString());
         }
 

@@ -945,7 +945,7 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `appellations` | `name`, `region` (obligatoires) |
 | `colors` | `name`, `hex` (obligatoires), `ocValue` |
 | `bottle-formats` | `name` (obligatoire), `volume` en litres, de 0 à 1 000 |
-| `documents` | À la création seulement : `name`, `parent` (obligatoires), `content` ou `url`, `contentType`, `usages`, `keywords`, `tags` : voir [Ajouter un document](#ajouter-un-document) |
+| `documents` | À la création seulement : `name`, `parent` (obligatoires), `content` ou `url`, `contentType`, `usage`, `keywords`, `tags` : voir [Ajouter un document](#ajouter-un-document) |
 
 - **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags`, `keywords` et `grapes` ; 10 pour `language`.
 - **Coordonnées :** le format de `email`, `phone` et `website` n'est pas vérifié. Contrôlez `website` avant d'en faire un lien.
@@ -1054,7 +1054,7 @@ Un document est lié à un vin ou à une note de dégustation. Envoyez son fichi
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" \
-  -F 'data={ "name": "Étiquette", "parent": { "type": "wine", "id": "w1" }, "usages": ["image"] }' \
+  -F 'data={ "name": "Étiquette", "parent": { "type": "wine", "id": "w1" }, "usage": "image" }' \
   -F 'file=@etiquette.jpg' \
   "$PLOUD/v2/cellar/documents"
 ```
@@ -1080,7 +1080,7 @@ Ou donnez son adresse dans `url`, et PLOUD le télécharge :
 ```
 
 - `parent.type` vaut `wine` ou `tastingNote`.
-- `usages` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un vin accepte les deux à la fois : `["image", "coverImage"]`. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
+- `usage` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un document ne peut pas être les deux à la fois. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
 - Donnez un seul fichier : `file`, `content` ou `url`.
 - Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.
 - Les images JPEG, PNG, WebP, GIF et HEIC et les PDF sont reconnus d'après leur contenu. Le serveur lit aussi `width` et `height` dans l'image, sans tenir compte de sa rotation.
