@@ -152,20 +152,56 @@ namespace Ploc.Ploud.Api
 
         protected static async Task UnlinkDocumentsAsync(CellarChanges changes, IReadOnlyList<string> documents)
         {
-            await UpdateLinkedAsync<Wine>(changes, ImageColumn, documents, wine => (wine.Image, wine.ImageWidth, wine.ImageHeight) = (null, 0, 0));
-            await UpdateLinkedAsync<Wine>(changes, CoverImageColumn, documents, wine => (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (null, 0, 0));
+            IReadOnlyList<Wine> imageWines = await changes.Reader.GetAllAsync<Wine>(ImageColumn, documents, Array.Empty<CellarOrder>());
+            IReadOnlyList<Wine> coverImageWines = await changes.Reader.GetAllAsync<Wine>(CoverImageColumn, documents, Array.Empty<CellarOrder>());
+
+            foreach (Wine wine in imageWines.Concat(coverImageWines).DistinctBy(wine => wine.Identifier))
+            {
+                if (documents.Contains(wine.Image))
+                {
+                    SetImage(wine, null);
+                }
+
+                if (documents.Contains(wine.CoverImage))
+                {
+                    SetCoverImage(wine, null);
+                }
+
+                if (string.IsNullOrEmpty(wine.Image) && string.IsNullOrEmpty(wine.CoverImage))
+                {
+                    SetImage(wine, await GetFirstImageAsync(changes, wine));
+                }
+
+                await changes.UpdateAsync(wine);
+            }
 
             foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(ImageColumn, documents, Array.Empty<CellarOrder>()))
             {
-                IReadOnlyList<Document> remainingDocuments = await changes.Reader.GetAllAsync<Document>(ParentColumn, new[] { tastingNotes.Identifier }, DocumentOrders);
-                SetImage(tastingNotes, remainingDocuments.FirstOrDefault(document => document.Type == CellarEnums.ImageDocumentType && IsChildOf(document, PloudObjectType.TastingNotes)));
+                SetImage(tastingNotes, await GetFirstImageAsync(changes, tastingNotes));
                 await changes.UpdateAsync(tastingNotes);
             }
+        }
+
+        protected static void SetImage(Wine wine, Document document)
+        {
+            (wine.Image, wine.ImageWidth, wine.ImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
+        }
+
+        protected static void SetCoverImage(Wine wine, Document document)
+        {
+            (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
         }
 
         protected static void SetImage(TastingNotes tastingNotes, Document document)
         {
             (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
+        }
+
+        private static async Task<Document> GetFirstImageAsync<TParent>(CellarChanges changes, TParent parent) where TParent : IPloudObject
+        {
+            IReadOnlyList<Document> documents = await changes.Reader.GetAllAsync<Document>(ParentColumn, new[] { parent.Identifier }, DocumentOrders);
+
+            return documents.FirstOrDefault(document => document.Type == CellarEnums.ImageDocumentType && IsChildOf(document, CellarChanges.GetObjectType<TParent>()));
         }
 
         private static bool IsChildOf(Document document, PloudObjectType expectedType)

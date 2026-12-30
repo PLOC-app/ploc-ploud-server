@@ -296,6 +296,28 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("a", null, "a", "b", null)]
+        [DataRow("a", "c", "a", null, "c")]
+        [DataRow("a", "c", "c", "a", null)]
+        [DataRow(null, "a", "a", "b", null)]
+        [DataRow("a", "a", "a", "b", null)]
+        [DataRow(null, null, "a", null, null)]
+        public async Task NextImageOfAWineIsUsed(string image, string coverImage, string deleted, string expectedImage, string expectedCoverImage)
+        {
+            this.Save<Document>("a", "a", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("w2", (int)PloudObjectType.Wine, 5, 1));
+            this.Save<Document>("c", "c", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("w2", (int)PloudObjectType.Wine, 5, 4));
+            this.Save<Document>("b", "b", document => (document.Parent, document.ParentType, document.Type, document.Order, document.Width, document.Height) = ("w2", (int)PloudObjectType.Wine, 5, 3, 30, 40));
+            this.Save<Document>("pdf", "pdf", document => (document.Parent, document.ParentType, document.Type, document.Order) = ("w2", (int)PloudObjectType.Wine, 1, 2));
+            this.Save<Wine>("w2", "Autre", wine => (wine.Image, wine.CoverImage) = (image, coverImage));
+            JsonElement changes = await this.DeleteAsync("documents", deleted);
+            Wine wine = this.Load<Wine>("w2");
+
+            Assert.AreEqual((expectedImage, expectedCoverImage), (wine.Image, wine.CoverImage));
+            Assert.AreEqual(expectedImage == "b" ? (30, 40) : (0, 0), (wine.ImageWidth, wine.ImageHeight));
+            Assert.AreEqual(image != null || coverImage != null, Saved(changes).Contains("wine/w2"));
+        }
+
+        [TestMethod]
         public async Task NewDocumentsAreAddedLast()
         {
             this.Save<Document>("last", "last", document => (document.Parent, document.ParentType, document.Order) = ("w2", (int)PloudObjectType.Wine, 4));
@@ -649,7 +671,7 @@ namespace Ploc.Ploud.UnitTests.V2
             CollectionAssert.AreEquivalent(new[] { "wine/w1", "wine/w2", "tastingNote/t1" }, Saved(changes));
             Assert.IsNull(this.Load<Document>("png"));
             Wine first = this.Load<Wine>("w1");
-            Assert.AreEqual((null, 0, 0), (first.Image, first.ImageWidth, first.ImageHeight));
+            Assert.AreEqual(("empty", 0, 0), (first.Image, first.ImageWidth, first.ImageHeight));
             Assert.AreEqual((null, 0, 0), (first.CoverImage, first.CoverImageWidth, first.CoverImageHeight));
             Wine second = this.Load<Wine>("w2");
             Assert.AreEqual(("html", null), (second.Image, second.CoverImage));
@@ -708,7 +730,7 @@ namespace Ploc.Ploud.UnitTests.V2
             this.Execute(sql);
 
             CollectionAssert.AreEqual(new[] { "document/png" }, Deleted(await this.DeleteAsync("documents", "png")));
-            Assert.IsNull(this.Load<Wine>("w1").Image);
+            Assert.AreEqual("empty", this.Load<Wine>("w1").Image);
         }
 
         [TestMethod]

@@ -107,11 +107,11 @@ namespace Ploc.Ploud.Api
         {
             if (usage == DocumentUsage.Image)
             {
-                (wine.Image, wine.ImageWidth, wine.ImageHeight) = (document.Identifier, document.Width, document.Height);
+                SetImage(wine, document);
             }
             else if (usage == DocumentUsage.CoverImage)
             {
-                (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (document.Identifier, document.Width, document.Height);
+                SetCoverImage(wine, document);
             }
 
             return changes.UpdateAsync(wine);

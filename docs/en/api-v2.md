@@ -913,7 +913,7 @@ For the other types, wines are always kept:
 
 The documents of deleted objects are deleted with them. Deleting a country from the catalog supplied by PLOC can delete hundreds of appellations: they are all in `deleted`, and their identifiers cannot be reused.
 
-Deleting a document also removes it from the wines and tasting notes that use it: their `image` or `coverImage` becomes `null`, and they are in the response. If a tasting note has other images, the first one replaces it. This also applies when the document is deleted with its wine or another object. Deleting a folder also deletes the documents it contains.
+Deleting a document also removes it from the wines and tasting notes that use it: their `image` or `coverImage` becomes `null`, and they are in the response. If the tasting note has other images left, the first one becomes its `image`. A wine follows the same rule, but only if it has neither an `image` nor a `coverImage` left. This also applies when the document is deleted with its wine or another object. Deleting a folder also deletes the documents it contains.
 
 ### Response
 

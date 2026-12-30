@@ -913,7 +913,7 @@ Pour les autres types, les vins sont toujours conservés :
 
 Les documents des objets supprimés sont supprimés avec eux. Supprimer un pays du catalogue fourni par PLOC peut supprimer des centaines d'appellations : elles sont toutes dans `deleted`, et leurs identifiants ne sont pas réutilisables.
 
-La suppression d'un document l'enlève aussi des vins et des notes de dégustation qui l'utilisent : leur `image` ou leur `coverImage` devient `null`, et ils figurent dans la réponse. Si une note de dégustation a d'autres images, la première la remplace. C'est aussi le cas quand le document est supprimé avec son vin ou un autre objet. Supprimer un dossier supprime aussi les documents qu'il contient.
+La suppression d'un document l'enlève aussi des vins et des notes de dégustation qui l'utilisent : leur `image` ou leur `coverImage` devient `null`, et ils figurent dans la réponse. S'il reste d'autres images à la note de dégustation, la première devient son `image`. Un vin suit la même règle, mais seulement s'il n'a plus ni `image` ni `coverImage`. C'est aussi le cas quand le document est supprimé avec son vin ou un autre objet. Supprimer un dossier supprime aussi les documents qu'il contient.
 
 ### Réponse
 
