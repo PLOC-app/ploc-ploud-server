@@ -14,6 +14,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -30,6 +31,8 @@ namespace Ploc.Ploud.Api
 
         public const string CorsPolicy = "PloudV2";
 
+        private const string DownloadUserAgent = "PLOUD";
+
         private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(10);
 
         private static readonly TimeSpan PreflightMaxAge = TimeSpan.FromMinutes(10);
@@ -40,6 +43,8 @@ namespace Ploc.Ploud.Api
             services.AddSingleton<PloudAccessCache>();
             services.AddSingleton<IPloudAccessService, PloudAccessService>();
             services.AddSingleton<ICellarService, CellarService>();
+            services.AddSingleton<DocumentDownloader>();
+            services.AddSingleton<DocumentLoader>();
             services.AddSingleton<ICellarWriteService, CellarWriteService>();
             services.AddSingleton<CellarChangeNotifier>();
             services.AddSingleton<ICellarChangeNotifier>(provider => provider.GetRequiredService<CellarChangeNotifier>());
@@ -59,6 +64,12 @@ namespace Ploc.Ploud.Api
                 AllowAutoRedirect = false,
                 UseCookies = false
             });
+
+            services.AddHttpClient(DocumentDownloader.HttpClientName, client =>
+            {
+                client.Timeout = Timeout.InfiniteTimeSpan;
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(DownloadUserAgent);
+            }).ConfigurePrimaryHttpMessageHandler(() => DocumentDownloader.CreateHandler(DocumentDownloader.IsAllowed)).RemoveAllLoggers();
 
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, PloudAccessHandler>(PloudAccessHandler.SchemeName, null);

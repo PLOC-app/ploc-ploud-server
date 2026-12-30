@@ -7,6 +7,8 @@ namespace Ploc.Ploud.Api
 {
     public static class CellarEnums
     {
+        public const int ImageDocumentType = 5;
+
         public const int AnyColorFamily = 255;
 
         public const int MiscColorFamily = 5;
@@ -146,7 +148,7 @@ namespace Ploc.Ploud.Api
             [2] = "excel",
             [3] = "pdf",
             [4] = "powerPoint",
-            [5] = "image",
+            [ImageDocumentType] = "image",
             [6] = "rtf",
             [7] = "movie",
             [8] = "html",
@@ -154,6 +156,12 @@ namespace Ploc.Ploud.Api
             [10] = "sound",
             [11] = "zip",
             [12] = "folder"
+        };
+
+        private static readonly IReadOnlyDictionary<DocumentUsage, string> DocumentUsages = new Dictionary<DocumentUsage, string>
+        {
+            [DocumentUsage.Image] = "image",
+            [DocumentUsage.CoverImage] = "coverImage"
         };
 
         public static int? ParseInventoryMode(string name)
@@ -199,6 +207,11 @@ namespace Ploc.Ploud.Api
         public static RackIntervalType? ParseRackInterval(string name)
         {
             return Find(RackIntervalTypes, name);
+        }
+
+        public static DocumentUsage? ParseDocumentUsage(string name)
+        {
+            return Find(DocumentUsages, name);
         }
 
         public static int? ParseColorFamily(string name)

@@ -863,7 +863,7 @@ JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file, including 
 
 ## Writing to the cellar
 
-You need a `write` token. Every type can be changed except, for now, documents (`documents`).
+You need a `write` token. Every type can be changed. A [document](#adding-a-document) can be created and deleted, but not edited.
 
 | Route | Purpose |
 |---|---|
@@ -876,7 +876,7 @@ You need a `write` token. Every type can be changed except, for now, documents (
 | `POST /v2/cellar/batch` | Applies several operations, all or none |
 | `POST /v2/cellar/optimize` | [Shrinks the file](#optimize-the-file) of the cellar |
 
-The body is JSON, with the `Content-Type: application/json` header, and at most 1 MB. `DELETE` and `optimize` have no body.
+The body is JSON, with the `Content-Type: application/json` header (or `multipart/form-data` to [add a document](#adding-a-document)), and at most 1 MB, or 29 MB for `POST /v2/cellar/documents` and `batch`. `DELETE` and `optimize` have no body.
 
 ### Create
 
@@ -923,6 +923,8 @@ For the other types, wines are always kept:
 
 The documents of deleted objects are deleted with them. Deleting a country from the catalog supplied by PLOC can delete hundreds of appellations: they are all in `deleted`, and their identifiers cannot be reused.
 
+Deleting a document also removes it from the wines and tasting notes that use it: their `image` or `coverImage` becomes `null`, and they are in the response. If the tasting note has other images left, the first one becomes its `image`. A wine follows the same rule, but only if it has neither an `image` nor a `coverImage` left. This also applies when the document is deleted with its wine or another object. Deleting a folder also deletes the documents it contains.
+
 ### Response
 
 The response holds every object changed or deleted, including the wine whose stock changed. `data` has the same format as when reading; it is shortened here. A creation answers with code 201. If your values are already those of the object, nothing is saved: `saved` is empty and the `timestamp` does not change.
@@ -954,8 +956,9 @@ Fields have the same names as when reading. A link to another object is written 
 | `appellations` | `name`, `region` (required) |
 | `colors` | `name`, `hex` (required), `ocValue` |
 | `bottle-formats` | `name` (required), `volume` in liters, from 0 to 1,000 |
+| `documents` | On creation only: `name`, `parent` (required), `content` or `url`, `contentType`, `usage`, `keywords`, `tags`: see [Adding a document](#adding-a-document) |
 
-- **Text:** at most 255 characters; 10,000 for `comments`, `tags` and `grapes`, and for the texts of `fields` in a tasting note; 10 for `language`.
+- **Text:** at most 255 characters; 10,000 for `comments`, `tags`, `keywords` and `grapes`, and for the texts of `fields` in a tasting note; 10 for `language`.
 - **Contact details:** the format of `email`, `phone` and `website` is not checked. Check `website` before you make it a link.
 - **Origin:** an appellation sets its region, and a region sets its country. If you only change the country, a region and an appellation from another country are cleared. Contradictory values are refused.
 - **Moving a region or an appellation:** if you change the country of a region, its wines change country too. If you change the region of an appellation, its wines change region and country. They are in the response.
@@ -1084,7 +1087,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - A choice is written with its key, or with its text in one of the PLOC languages: `"tstannin": "Firm"` stores `tstannin3`. Case does not matter, except for the choices of a custom field. In a program, prefer the key: the text may change. Sections and fields are always written with their key, or their name if they have none.
 - A section or field missing from the sheet is refused with `unknown_parameter`, and a choice missing from the list with `invalid_parameter`. A number or a choice already stored by PLOC is always accepted if you send it back as it is.
 - If `fields` is `null` when read, the available fields are those of the template of the note, or of `simple` if PLOUD does not know that template.
-- `image` cannot be changed.
+- `image` cannot be changed directly: [add](#adding-a-document) or delete a document.
 
 ### Sheet templates
 
@@ -1143,6 +1146,70 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - Templates are used by the API. They are not sent to devices and cannot be written in a batch. Notes created with them synchronize normally.
 - The response has the same format as other [writes](#response), with the type `tastingNoteTemplate`.
 
+### Adding a document
+
+A document is linked to a wine or a tasting note. Send its file as is, as `multipart/form-data`, with the other fields as JSON in `data`:
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -F 'data={ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usage": "image" }' \
+  -F 'file=@label.jpg' \
+  "$PLOUD/v2/cellar/documents"
+```
+
+The body can also be JSON, with the file as base64 in `content`. It is about a third larger, but it is the only way to send a file in a [batch](#batches):
+
+```json
+{
+  "name": "Label",
+  "parent": { "type": "wine", "id": "w1" },
+  "content": "/9j/4AAQSkZJRgABAQ..."
+}
+```
+
+Or give its address in `url`, and PLOUD downloads it:
+
+```json
+{
+  "name": "Label",
+  "parent": { "type": "tastingNote", "id": "t1" },
+  "url": "https://example.com/label.jpg"
+}
+```
+
+- `parent.type` is `wine` or `tastingNote`.
+- The first image added to a tasting note becomes its `image`, even without `usage`. A wine only uses an image if `usage` asks for it.
+- `name` is a file name, as in the apps. If it does not have the extension of the file, the server adds it: `Label` becomes `Label.jpg`. Without it, the apps could not open a PDF, for example. It also replaces tabs, line breaks and the characters `/ \ : * ? " < > |` with `-`, removes dots and spaces at the start and end, and shortens names over 240 bytes. The response contains the saved name.
+- `usage` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A document can't be both. The file must be an image. The previous image is no longer used, but its document is kept.
+- Give only one file: `file`, `content` or `url`.
+- The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.
+- JPEG, PNG, WebP, GIF and HEIC images and PDFs are recognized from their content.
+- An image over 1,024 px on a side is reduced to that size, as in the apps, and saved as JPEG. A HEIC image is always converted to JPEG, and a rotated photo is turned upright. An animated image that is reduced only keeps its first frame. Other images are kept as is, with the photo's information, such as its GPS position. `contentType`, `size`, `width`, `height` and the extension of the name are those of the saved image.
+- An image over 60 million pixels, or too heavy to convert, is refused with `document_too_large`, and an image that needs converting but cannot be read with `invalid_parameter`.
+- For any other file, give `contentType`. It is optional if the right type already comes from the site of `url` or from the `Content-Type` header of the `file` part.
+
+| Resulting `type` | Accepted `contentType` |
+|---|---|
+| `word` | `application/msword`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| `excel` | `application/vnd.ms-excel`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `powerPoint` | `application/vnd.ms-powerpoint`, `application/vnd.openxmlformats-officedocument.presentationml.presentation` |
+| `rtf` | `application/rtf`, `text/rtf` |
+| `movie` | `video/mp4`, `video/quicktime` |
+| `html` | `text/html` |
+| `text` | `text/plain` |
+| `sound` | `audio/mpeg`, `audio/mp4`, `audio/wav` |
+| `zip` | `application/zip` |
+
+Any other file is rejected with `invalid_parameter` on `contentType`.
+
+`url` accepts `http` and `https`, without credentials in the address. PLOUD follows at most 5 redirects and refuses private addresses and those of the server's IPv6 network. With Docker, the container can't always see that IPv6 network. All the downloads of a request must finish within 30 seconds. If one fails, the API returns `download_failed` and nothing is saved.
+
+In a batch, all the files are read and downloaded before the first operation. An error on a file is therefore reported before one in an earlier operation.
+
+If a reverse proxy sits in front of PLOUD, it must accept 29 MB bodies.
+
+A document can't be edited: `PATCH` returns `type_not_editable`. To replace it, delete it and create another one, for example in the same batch.
+
 ### Batches
 
 ```bash
@@ -1158,7 +1225,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification` or `bottleFormat`.
+- `action` is `create`, `update` or `delete`. Here, `type` is singular: `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification`, `bottleFormat` or `document` (without `update`).
 - For a creation, `id` goes next to `action`, not inside `data`.
 - A batch holds 1 to 200 operations, applied in order. The same object can only appear once, so a slot cannot be emptied then filled by two operations on its `id`.
 - A batch can create at most 10,000 slots, across all its racks.
@@ -1318,7 +1385,8 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 |---|---|---|
 | 400 | `unknown_parameter` | Unknown parameter, or not accepted by this type |
 | 400 | `invalid_parameter` | Value refused, required field missing, or parameter given twice |
-| 400 | `invalid_body` | Body missing or invalid JSON |
+| 400 | `download_failed` | The file at `url` could not be downloaded |
+| 400 | `invalid_body` | Body missing, or invalid JSON or `multipart/form-data` |
 | 401 | | Token missing, expired or refused |
 | 403 | | Not allowed by this token |
 | 404 | `unknown_type` | Unknown type |
@@ -1328,7 +1396,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
 | 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
-| 405 | `type_not_writable` | Read-only type |
+| 405 | `type_not_editable` | A document can't be edited: delete it and create another one |
 | 405 | | Method not accepted |
 | 409 | `object_changed` | Object changed since you read it: read it again |
 | 409 | `identifier_used` | Identifier already used, including by a deleted object |
@@ -1336,8 +1404,9 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 409 | `template_exists` | A sheet template already has this name |
 | 409 | `template_read_only` | Template provided by PLOUD: it cannot be deleted |
 | 409 | `too_many_templates` | The account already has 100 sheet templates |
-| 413 | `body_too_large` | Body larger than 1 MB |
-| 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` |
+| 413 | `body_too_large` | Body larger than 1 MB, or 29 MB for `documents` and `batch` |
+| 413 | `document_too_large` | More than 20 MB of files in the request, or an image that is too large |
+| 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` (`multipart/form-data` is only accepted by `POST /v2/cellar/documents`) |
 | 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |
 | 503 | | Authorization temporarily impossible: try again later |

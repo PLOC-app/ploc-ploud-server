@@ -11,8 +11,11 @@ namespace Ploc.Ploud.Api.Controllers.V2
 {
     [Route("v2/cellar")]
     [PloudRead]
+    [RawForm]
     public class CellarController : V2ControllerBase
     {
+        private const string DocumentsType = "documents";
+
         private readonly ICellarService cellarService;
         private readonly ICellarWriteService cellarWriteService;
         private readonly ICellarChangeNotifier cellarChangeNotifier;
@@ -102,7 +105,12 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [PloudWrite]
         public Task<IActionResult> Create(string type)
         {
-            return this.WriteAsync(async () => await this.cellarWriteService.CreateAsync(this.Cellar, type, await this.ReadBodyAsync()), StatusCodes.Status201Created);
+            if (type == DocumentsType && DocumentForm.IsUsed(this.Request))
+            {
+                return this.WriteAsync(async () => await this.cellarWriteService.CreateDocumentAsync(this.Cellar, await this.ReadFormAsync(), this.HttpContext.RequestAborted), StatusCodes.Status201Created);
+            }
+
+            return this.WriteAsync(async () => await this.cellarWriteService.CreateAsync(this.Cellar, type, await this.ReadBodyAsync(type == DocumentsType), this.HttpContext.RequestAborted), StatusCodes.Status201Created);
         }
 
         [HttpPost("racks/{id}/duplicate")]
@@ -135,7 +143,7 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [PloudWrite]
         public Task<IActionResult> Batch()
         {
-            return this.WriteAsync(async () => await this.cellarWriteService.ApplyBatchAsync(this.Cellar, await this.ReadBodyAsync()));
+            return this.WriteAsync(async () => await this.cellarWriteService.ApplyBatchAsync(this.Cellar, await this.ReadBodyAsync(true), this.HttpContext.RequestAborted));
         }
 
         [HttpPost("optimize")]
@@ -145,11 +153,18 @@ namespace Ploc.Ploud.Api.Controllers.V2
             return this.HandleAsync(async () => Json(await this.cellarWriteService.OptimizeAsync(this.Cellar, this.Request.Query)));
         }
 
-        private Task<JsonElement> ReadBodyAsync()
+        private Task<JsonElement> ReadBodyAsync(bool hasDocuments = false)
         {
             CellarRequest.RejectParameters(this.Request.Query);
 
-            return CellarBody.ReadAsync(this.Request);
+            return CellarBody.ReadAsync(this.Request, hasDocuments ? CellarBody.MaxLengthWithDocuments : CellarBody.MaxLength);
+        }
+
+        private Task<DocumentForm> ReadFormAsync()
+        {
+            CellarRequest.RejectParameters(this.Request.Query);
+
+            return DocumentForm.ReadAsync(this.Request);
         }
 
         private Task<IActionResult> WriteAsync(Func<Task<CellarChangesModel>> write, int statusCode = StatusCodes.Status200OK)

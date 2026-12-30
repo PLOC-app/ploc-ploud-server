@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -31,23 +32,27 @@ namespace Ploc.Ploud.Api
             new ColorEditor(),
             new GrapesEditor(),
             new ClassificationEditor(),
-            new BottleFormatEditor()
+            new BottleFormatEditor(),
+            new DocumentEditor()
         }.ToDictionary(editor => editor.ObjectType);
 
         private readonly TimeProvider timeProvider;
+        private readonly DocumentLoader documentLoader;
 
-        public CellarWriteService(TimeProvider timeProvider)
+        public CellarWriteService(TimeProvider timeProvider, DocumentLoader documentLoader)
         {
             this.timeProvider = timeProvider;
+            this.documentLoader = documentLoader;
         }
 
-        public Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body)
+        public Task<CellarChangesModel> CreateAsync(SyncSettings cellar, string type, JsonElement body, CancellationToken cancellationToken)
         {
-            ICellarResource resource = CellarResources.Get(type);
-            CellarFields fields = CellarFields.Parse(body);
-            string identifier = fields.TakeText(CellarWriteOperation.IdentifierField);
+            return this.CreateAsync(cellar, CellarResources.Get(type), body, null, cancellationToken);
+        }
 
-            return this.WriteAsync(cellar, new CellarWriteOperation(CellarWriteAction.Create, resource, identifier, null, fields));
+        public Task<CellarChangesModel> CreateDocumentAsync(SyncSettings cellar, DocumentForm form, CancellationToken cancellationToken)
+        {
+            return this.CreateAsync(cellar, CellarResources.Get(typeof(Document)), form.Body, form.File, cancellationToken);
         }
 
         public Task<CellarChangesModel> DuplicateRackAsync(SyncSettings cellar, string identifier)
@@ -71,9 +76,9 @@ namespace Ploc.Ploud.Api
             return this.WriteAsync(cellar, new CellarWriteOperation(CellarWriteAction.Delete, resource, identifier, ParseTimestamp(query), null));
         }
 
-        public async Task<CellarChangesModel> ApplyBatchAsync(SyncSettings cellar, JsonElement body)
+        public async Task<CellarChangesModel> ApplyBatchAsync(SyncSettings cellar, JsonElement body, CancellationToken cancellationToken)
         {
-            IReadOnlyList<CellarWriteOperation> operations = CellarWriteOperation.ParseBatch(body);
+            IReadOnlyList<CellarWriteOperation> operations = await this.LoadAllAsync(cellar, CellarWriteOperation.ParseBatch(body), cancellationToken);
 
             return await this.WriteAsync(cellar, async changes =>
             {
@@ -143,6 +148,55 @@ namespace Ploc.Ploud.Api
             });
         }
 
+        private async Task<CellarChangesModel> CreateAsync(SyncSettings cellar, ICellarResource resource, JsonElement body, DocumentFile file, CancellationToken cancellationToken)
+        {
+            CellarFields fields = CellarFields.Parse(body);
+            string identifier = fields.TakeText(CellarWriteOperation.IdentifierField);
+
+            using (DocumentQuota quota = new DocumentQuota(this.timeProvider, cancellationToken))
+            {
+                CellarWriteOperation operation = await this.LoadAsync(cellar, new CellarWriteOperation(CellarWriteAction.Create, resource, identifier, null, fields) { File = file }, quota);
+
+                return await this.WriteAsync(cellar, operation);
+            }
+        }
+
+        private async Task<IReadOnlyList<CellarWriteOperation>> LoadAllAsync(SyncSettings cellar, IReadOnlyList<CellarWriteOperation> operations, CancellationToken cancellationToken)
+        {
+            List<CellarWriteOperation> loadedOperations = new List<CellarWriteOperation>();
+
+            using (DocumentQuota quota = new DocumentQuota(this.timeProvider, cancellationToken))
+            {
+                for (int i = 0; i < operations.Count; i++)
+                {
+                    try
+                    {
+                        loadedOperations.Add(await this.LoadAsync(cellar, operations[i], quota));
+                    }
+                    catch (CellarException exception)
+                    {
+                        exception.Operation = i;
+
+                        throw;
+                    }
+                }
+            }
+
+            return loadedOperations;
+        }
+
+        private async Task<CellarWriteOperation> LoadAsync(SyncSettings cellar, CellarWriteOperation operation, DocumentQuota quota)
+        {
+            if (!DocumentLoader.IsNeeded(operation))
+            {
+                return operation;
+            }
+
+            EnsureEnabled(cellar);
+
+            return await this.documentLoader.LoadAsync(operation, quota);
+        }
+
         private Task<CellarChangesModel> WriteAsync(SyncSettings cellar, CellarWriteOperation operation)
         {
             ICellarEditor editor = GetEditor(operation);
@@ -170,11 +224,7 @@ namespace Ploc.Ploud.Api
         {
             using (IDisposable ploudLock = await PloudLocks.AcquireAsync(cellar.PloudFilePath, LockTimeout) ?? throw Locked())
             {
-                if (!cellar.IsPloudEnabled)
-                {
-                    throw new CellarNotFoundException(CellarErrors.CellarNotFound);
-                }
-
+                EnsureEnabled(cellar);
                 SqliteLockFile lockFile = new SqliteLockFile(string.Concat(cellar.PloudFilePath, Library.Config.SqliteLockFileExtension));
 
                 if (!await lockFile.LockAsync(LockTimeout))
@@ -195,8 +245,19 @@ namespace Ploc.Ploud.Api
 
         private static ICellarEditor GetEditor(CellarWriteOperation operation)
         {
-            return Editors.GetValueOrDefault(operation.Resource.ObjectType)
-                ?? throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotWritable);
+            ICellarEditor editor = Editors[operation.Resource.ObjectType];
+
+            return operation.Action != CellarWriteAction.Update || editor.CanUpdate
+                ? editor
+                : throw new CellarException(StatusCodes.Status405MethodNotAllowed, CellarErrors.TypeNotEditable);
+        }
+
+        private static void EnsureEnabled(SyncSettings cellar)
+        {
+            if (!cellar.IsPloudEnabled)
+            {
+                throw new CellarNotFoundException(CellarErrors.CellarNotFound);
+            }
         }
 
         private static long? ParseTimestamp(IQueryCollection query)

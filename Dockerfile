@@ -7,6 +7,7 @@ RUN dotnet restore Ploc.Ploud.Api/Ploc.Ploud.Api.csproj
 COPY Ploc.Ploud.Library/ Ploc.Ploud.Library/
 COPY Ploc.Ploud.Api/ Ploc.Ploud.Api/
 RUN dotnet publish Ploc.Ploud.Api/Ploc.Ploud.Api.csproj -c Release --no-restore -o /out \
+    && rm -rf /out/runtimes/win* /out/runtimes/osx* /out/runtimes/linux-musl* \
     && mkdir -p /out/data /out/config
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

@@ -863,7 +863,7 @@ Les images JPEG, PNG, WebP, GIF et HEIC gardent leur type. Tout autre fichier, y
 
 ## Écrire dans la cave
 
-Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'instant les documents (`documents`).
+Il faut un token `write`. Tous les types peuvent être modifiés. Un [document](#ajouter-un-document) se crée et se supprime, mais ne se modifie pas.
 
 | Route | Rôle |
 |---|---|
@@ -876,7 +876,7 @@ Il faut un token `write`. Tous les types peuvent être modifiés, sauf pour l'in
 | `POST /v2/cellar/batch` | Applique plusieurs opérations, toutes ou aucune |
 | `POST /v2/cellar/optimize` | [Réduit le fichier](#optimiser-le-fichier) de la cave |
 
-Le corps est en JSON, avec l'en-tête `Content-Type: application/json`, et ne dépasse pas 1 Mo. `DELETE` et `optimize` n'en ont pas.
+Le corps est en JSON, avec l'en-tête `Content-Type: application/json` (ou en `multipart/form-data` pour [ajouter un document](#ajouter-un-document)), et ne dépasse pas 1 Mo, ou 29 Mo pour `POST /v2/cellar/documents` et `batch`. `DELETE` et `optimize` n'en ont pas.
 
 ### Créer
 
@@ -923,6 +923,8 @@ Pour les autres types, les vins sont toujours conservés :
 
 Les documents des objets supprimés sont supprimés avec eux. Supprimer un pays du catalogue fourni par PLOC peut supprimer des centaines d'appellations : elles sont toutes dans `deleted`, et leurs identifiants ne sont pas réutilisables.
 
+La suppression d'un document l'enlève aussi des vins et des notes de dégustation qui l'utilisent : leur `image` ou leur `coverImage` devient `null`, et ils figurent dans la réponse. S'il reste d'autres images à la note de dégustation, la première devient son `image`. Un vin suit la même règle, mais seulement s'il n'a plus ni `image` ni `coverImage`. C'est aussi le cas quand le document est supprimé avec son vin ou un autre objet. Supprimer un dossier supprime aussi les documents qu'il contient.
+
 ### Réponse
 
 La réponse contient tous les objets modifiés ou supprimés, y compris le vin dont le stock a changé. `data` a le même format qu'en lecture ; il est abrégé ici. Une création répond avec le code 201. Si vos valeurs sont déjà celles de l'objet, rien n'est enregistré : `saved` est vide et le `timestamp` ne change pas.
@@ -954,8 +956,9 @@ Les champs ont le même nom qu'en lecture. Un lien vers un autre objet s'écrit 
 | `appellations` | `name`, `region` (obligatoires) |
 | `colors` | `name`, `hex` (obligatoires), `ocValue` |
 | `bottle-formats` | `name` (obligatoire), `volume` en litres, de 0 à 1 000 |
+| `documents` | À la création seulement : `name`, `parent` (obligatoires), `content` ou `url`, `contentType`, `usage`, `keywords`, `tags` : voir [Ajouter un document](#ajouter-un-document) |
 
-- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags` et `grapes`, ainsi que les textes de `fields` dans une note de dégustation ; 10 pour `language`.
+- **Texte :** 255 caractères au maximum ; 10 000 pour `comments`, `tags`, `keywords` et `grapes`, ainsi que les textes de `fields` dans une note de dégustation ; 10 pour `language`.
 - **Coordonnées :** le format de `email`, `phone` et `website` n'est pas vérifié. Contrôlez `website` avant d'en faire un lien.
 - **Provenance :** une appellation impose sa région, et une région impose son pays. Si vous changez seulement le pays, la région et l'appellation d'un autre pays sont effacées. Des valeurs contradictoires sont refusées.
 - **Changement de pays ou de région :** si vous changez le pays d'une région, ses vins changent aussi de pays. Si vous changez la région d'une appellation, ses vins changent de région et de pays. Ils figurent dans la réponse.
@@ -1084,7 +1087,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - Un choix s'écrit avec sa clé ou avec son texte dans l'une des langues de PLOC : `"tstannin": "Corsé"` enregistre `tstannin3`. Les majuscules ne comptent pas, sauf pour les choix d'un champ personnalisé. Dans un programme, préférez la clé : le texte peut changer. Les sections et les champs s'écrivent toujours avec leur clé, ou leur nom s'ils n'en ont pas.
 - Une section ou un champ absent de la fiche est refusé avec `unknown_parameter`, et un choix absent de la liste avec `invalid_parameter`. Un nombre ou un choix déjà enregistré par PLOC est toujours accepté si vous le renvoyez tel quel.
 - Si `fields` vaut `null` en lecture, les champs disponibles sont ceux du modèle de la note, ou de `simple` si PLOUD ne connaît pas ce modèle.
-- `image` ne se modifie pas.
+- `image` ne se modifie pas directement : [ajoutez](#ajouter-un-document) ou supprimez un document.
 
 ### Modèles de fiche
 
@@ -1143,6 +1146,70 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - Les modèles servent à l'API. Ils ne sont pas envoyés aux appareils et ne s'écrivent pas dans un lot. Les notes créées avec eux se synchronisent normalement.
 - La réponse a le même format que les autres [écritures](#réponse), avec le type `tastingNoteTemplate`.
 
+### Ajouter un document
+
+Un document est lié à un vin ou à une note de dégustation. Envoyez son fichier tel quel, en `multipart/form-data`, avec les autres champs en JSON dans `data` :
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -F 'data={ "name": "Étiquette", "parent": { "type": "wine", "id": "w1" }, "usage": "image" }' \
+  -F 'file=@etiquette.jpg' \
+  "$PLOUD/v2/cellar/documents"
+```
+
+Le corps peut aussi être en JSON, avec le fichier en base64 dans `content`. C'est environ un tiers plus lourd, mais c'est le seul moyen d'envoyer un fichier dans un [lot](#écrire-en-lot) :
+
+```json
+{
+  "name": "Étiquette",
+  "parent": { "type": "wine", "id": "w1" },
+  "content": "/9j/4AAQSkZJRgABAQ..."
+}
+```
+
+Ou donnez son adresse dans `url`, et PLOUD le télécharge :
+
+```json
+{
+  "name": "Étiquette",
+  "parent": { "type": "tastingNote", "id": "t1" },
+  "url": "https://example.com/etiquette.jpg"
+}
+```
+
+- `parent.type` vaut `wine` ou `tastingNote`.
+- La première image ajoutée à une note de dégustation en devient l'`image`, même sans `usage`. Un vin n'utilise une image que si `usage` le demande.
+- `name` est un nom de fichier, comme dans les apps. S'il n'a pas l'extension du fichier, le serveur l'ajoute : `Étiquette` devient `Étiquette.jpg`. Sans elle, les apps ne pourraient pas ouvrir un PDF, par exemple. Il remplace aussi par `-` les tabulations, les retours à la ligne et les caractères `/ \ : * ? " < > |`, enlève les points et les espaces au début et à la fin, et raccourcit un nom de plus de 240 octets. La réponse contient le nom enregistré.
+- `usage` est facultatif. `image` fait du document l'image du vin ou de la note, `coverImage` l'image de couverture du vin. Un document ne peut pas être les deux à la fois. Il faut un fichier image. L'ancienne image n'est plus utilisée, mais son document est conservé.
+- Donnez un seul fichier : `file`, `content` ou `url`.
+- Les fichiers d'une requête ne dépassent pas 20 Mo au total, téléchargements compris, même dans un lot. Au-delà, l'API répond `document_too_large`.
+- Les images JPEG, PNG, WebP, GIF et HEIC et les PDF sont reconnus d'après leur contenu.
+- Une image de plus de 1 024 px de côté est réduite à cette taille, comme dans les apps, et enregistrée en JPEG. Une image HEIC est toujours convertie en JPEG, et une photo tournée est redressée. Une image animée réduite ne garde que sa première image. Les autres images restent telles quelles, avec les informations de la photo, comme sa position GPS. `contentType`, `size`, `width`, `height` et l'extension du nom sont ceux de l'image enregistrée.
+- Une image de plus de 60 millions de pixels, ou trop lourde à convertir, est refusée avec `document_too_large`, et une image à convertir mais illisible avec `invalid_parameter`.
+- Pour un autre fichier, indiquez `contentType`. Il est facultatif si le bon type est déjà donné par le site de `url` ou par l'en-tête `Content-Type` de la partie `file`.
+
+| `type` obtenu | `contentType` accepté |
+|---|---|
+| `word` | `application/msword`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| `excel` | `application/vnd.ms-excel`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `powerPoint` | `application/vnd.ms-powerpoint`, `application/vnd.openxmlformats-officedocument.presentationml.presentation` |
+| `rtf` | `application/rtf`, `text/rtf` |
+| `movie` | `video/mp4`, `video/quicktime` |
+| `html` | `text/html` |
+| `text` | `text/plain` |
+| `sound` | `audio/mpeg`, `audio/mp4`, `audio/wav` |
+| `zip` | `application/zip` |
+
+Tout autre fichier est refusé avec `invalid_parameter` sur `contentType`.
+
+`url` accepte `http` et `https`, sans identifiants dans l'adresse. PLOUD suit 5 redirections au maximum et refuse les adresses privées ainsi que celles du réseau IPv6 du serveur. Avec Docker, ce réseau IPv6 n'est pas toujours visible du conteneur. Tous les téléchargements d'une requête doivent se terminer en 30 secondes. En cas d'échec, l'API répond `download_failed` et rien n'est enregistré.
+
+Dans un lot, tous les fichiers sont lus et téléchargés avant la première opération. Une erreur sur un fichier est donc signalée avant celle d'une opération précédente.
+
+Si un proxy inverse est placé devant PLOUD, il doit accepter des corps de 29 Mo.
+
+Un document ne se modifie pas : `PATCH` répond `type_not_editable`. Pour le remplacer, supprimez-le et créez-en un autre, par exemple dans un même lot.
+
 ### Écrire en lot
 
 ```bash
@@ -1158,7 +1225,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "$PLOUD/v2/cellar/batch"
 ```
 
-- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification` ou `bottleFormat`.
+- `action` vaut `create`, `update` ou `delete`. Ici, `type` est au singulier : `wine`, `order`, `rack`, `rackItem`, `tastingNote`, `owner`, `vendor`, `country`, `region`, `appellation`, `color`, `grape`, `classification`, `bottleFormat` ou `document` (sans `update`).
 - Pour une création, `id` se place à côté de `action`, pas dans `data`.
 - Un lot contient de 1 à 200 opérations, appliquées dans l'ordre. Un même objet n'y figure qu'une fois : un emplacement ne peut donc pas être vidé puis rempli par deux opérations sur son `id`.
 - Un lot peut créer 10 000 emplacements au maximum, tous casiers confondus.
@@ -1318,7 +1385,8 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 |---|---|---|
 | 400 | `unknown_parameter` | Paramètre inconnu, ou non accepté par ce type |
 | 400 | `invalid_parameter` | Valeur refusée, champ obligatoire absent ou paramètre répété |
-| 400 | `invalid_body` | Corps absent ou JSON incorrect |
+| 400 | `download_failed` | Le fichier de `url` n'a pas pu être téléchargé |
+| 400 | `invalid_body` | Corps absent, JSON ou `multipart/form-data` incorrect |
 | 401 | | Token absent, expiré ou refusé |
 | 403 | | Droit insuffisant |
 | 404 | `unknown_type` | Type inconnu |
@@ -1328,7 +1396,7 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
 | 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
-| 405 | `type_not_writable` | Type en lecture seule |
+| 405 | `type_not_editable` | Un document ne se modifie pas : supprimez-le et créez-en un autre |
 | 405 | | Méthode non acceptée |
 | 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
 | 409 | `identifier_used` | Identifiant déjà utilisé, y compris par un objet supprimé |
@@ -1336,8 +1404,9 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 409 | `template_exists` | Un modèle de fiche porte déjà ce nom |
 | 409 | `template_read_only` | Modèle fourni par PLOUD : il ne peut pas être supprimé |
 | 409 | `too_many_templates` | Le compte a déjà 100 modèles de fiche |
-| 413 | `body_too_large` | Corps de plus de 1 Mo |
-| 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` |
+| 413 | `body_too_large` | Corps de plus de 1 Mo, ou de plus de 29 Mo pour `documents` et `batch` |
+| 413 | `document_too_large` | Plus de 20 Mo de fichiers dans la requête, ou une image trop grande |
+| 415 | `invalid_body` | En-tête `Content-Type` absent ou différent de `application/json` (`multipart/form-data` n'est accepté que par `POST /v2/cellar/documents`) |
 | 500 | `cellar_corrupted` | Fichier de la cave abîmé, détecté par [`optimize`](#optimiser-le-fichier) : réessayer ne sert à rien, consultez les journaux du serveur |
 | 503 | `cellar_unavailable` | Cave verrouillée ou illisible : réessayez plus tard. Si l'erreur persiste, consultez les journaux du serveur. |
 | 503 | | Autorisation momentanément impossible : réessayez plus tard |

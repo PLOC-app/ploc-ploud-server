@@ -425,7 +425,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("PATCH", "wines/none", "{ \"timestamp\": 1 }", HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("DELETE", "wines/none?timestamp=1", null, HttpStatusCode.NotFound, "object_not_found", null)]
         [DataRow("POST", "unknown", "{}", HttpStatusCode.NotFound, "unknown_type", null)]
-        [DataRow("POST", "documents", "{}", HttpStatusCode.MethodNotAllowed, "type_not_writable", null)]
+        [DataRow("PATCH", "documents/png", "{ \"timestamp\": 1 }", HttpStatusCode.MethodNotAllowed, "type_not_editable", null)]
         [DataRow("DELETE", "racks/rack-a?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("DELETE", "rack-items/ri4?timestamp=1", null, HttpStatusCode.Conflict, "object_changed", null)]
         [DataRow("POST", "wines", "{", HttpStatusCode.BadRequest, "invalid_body", null)]
@@ -462,6 +462,8 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("POST", "vendors")]
         [DataRow("PATCH", "vendors/vendor")]
         [DataRow("DELETE", "vendors/vendor")]
+        [DataRow("POST", "documents")]
+        [DataRow("DELETE", "documents/png")]
         [DataRow("POST", "owners")]
         [DataRow("PATCH", "owners/owner")]
         [DataRow("DELETE", "owners/owner")]
@@ -1086,15 +1088,13 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("POST", "documents")]
-        [DataRow("DELETE", "documents/png?timestamp=1")]
-        public async Task ReadOnlyTypesAreRejectedWithoutACellar(string method, string query)
+        public async Task DocumentUpdatesAreRejectedWithoutACellar()
         {
             File.Delete(this.path);
-            HttpResponseMessage response = await this.SendAsync(new HttpMethod(method), query, method == "POST" ? "{}" : null);
+            HttpResponseMessage response = await this.SendAsync(HttpMethod.Patch, "documents/png", "{ \"timestamp\": 1 }");
 
             Assert.AreEqual(HttpStatusCode.MethodNotAllowed, response.StatusCode);
-            Assert.AreEqual("type_not_writable", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+            Assert.AreEqual("type_not_editable", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         }
 
         [TestMethod]

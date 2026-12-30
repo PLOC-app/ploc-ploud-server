@@ -1,6 +1,7 @@
 using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.Api
@@ -19,7 +20,15 @@ namespace Ploc.Ploud.Api
 
         private const string NameField = "name";
 
+        private const string ImageColumn = "image";
+
+        private const string CoverImageColumn = "coverimage";
+
+        private static readonly IReadOnlyList<CellarOrder> DocumentOrders = new[] { new CellarOrder("ordr", false) };
+
         public Type ObjectType => typeof(T);
+
+        public virtual bool CanUpdate => true;
 
         public Task ApplyAsync(CellarChanges changes, CellarWriteOperation operation)
         {
@@ -52,11 +61,20 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        protected virtual void OnCreating(CellarWriteOperation operation, T ploudObject)
+        {
+        }
+
         protected virtual void OnSaved(CellarChanges changes, T ploudObject)
         {
         }
 
         protected virtual Task OnDeletingAsync(CellarChanges changes, T ploudObject)
+        {
+            return Task.CompletedTask;
+        }
+
+        protected virtual Task OnDeletedAsync(CellarChanges changes, T ploudObject)
         {
             return Task.CompletedTask;
         }
@@ -123,16 +141,74 @@ namespace Ploc.Ploud.Api
         protected static async Task DeleteDocumentsAsync<TParent>(CellarChanges changes, IEnumerable<string> parents) where TParent : IPloudObject
         {
             PloudObjectType expectedType = CellarChanges.GetObjectType<TParent>();
+            IReadOnlyList<string> identifiers = await DeleteChildDocumentsAsync(changes, expectedType, parents);
 
-            foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
+            while (identifiers.Count > 0)
             {
-                PloudObjectType parentType = (PloudObjectType)document.ParentType;
-
-                if (parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType))
-                {
-                    await changes.DeleteAsync(document);
-                }
+                await UnlinkDocumentsAsync(changes, identifiers);
+                identifiers = await DeleteChildDocumentsAsync(changes, PloudObjectType.Document, identifiers);
             }
+        }
+
+        protected static async Task UnlinkDocumentsAsync(CellarChanges changes, IReadOnlyList<string> documents)
+        {
+            IReadOnlyList<Wine> imageWines = await changes.Reader.GetAllAsync<Wine>(ImageColumn, documents, Array.Empty<CellarOrder>());
+            IReadOnlyList<Wine> coverImageWines = await changes.Reader.GetAllAsync<Wine>(CoverImageColumn, documents, Array.Empty<CellarOrder>());
+
+            foreach (Wine wine in imageWines.Concat(coverImageWines).DistinctBy(wine => wine.Identifier))
+            {
+                if (documents.Contains(wine.Image))
+                {
+                    SetImage(wine, null);
+                }
+
+                if (documents.Contains(wine.CoverImage))
+                {
+                    SetCoverImage(wine, null);
+                }
+
+                if (string.IsNullOrEmpty(wine.Image) && string.IsNullOrEmpty(wine.CoverImage))
+                {
+                    SetImage(wine, await GetFirstImageAsync(changes, wine));
+                }
+
+                await changes.UpdateAsync(wine);
+            }
+
+            foreach (TastingNotes tastingNotes in await changes.Reader.GetAllAsync<TastingNotes>(ImageColumn, documents, Array.Empty<CellarOrder>()))
+            {
+                SetImage(tastingNotes, await GetFirstImageAsync(changes, tastingNotes));
+                await changes.UpdateAsync(tastingNotes);
+            }
+        }
+
+        protected static void SetImage(Wine wine, Document document)
+        {
+            (wine.Image, wine.ImageWidth, wine.ImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
+        }
+
+        protected static void SetCoverImage(Wine wine, Document document)
+        {
+            (wine.CoverImage, wine.CoverImageWidth, wine.CoverImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
+        }
+
+        protected static void SetImage(TastingNotes tastingNotes, Document document)
+        {
+            (tastingNotes.Image, tastingNotes.ImageWidth, tastingNotes.ImageHeight) = (document?.Identifier, document?.Width ?? 0, document?.Height ?? 0);
+        }
+
+        private static async Task<Document> GetFirstImageAsync<TParent>(CellarChanges changes, TParent parent) where TParent : IPloudObject
+        {
+            IReadOnlyList<Document> documents = await changes.Reader.GetAllAsync<Document>(ParentColumn, new[] { parent.Identifier }, DocumentOrders);
+
+            return documents.FirstOrDefault(document => document.Type == CellarEnums.ImageDocumentType && IsChildOf(document, CellarChanges.GetObjectType<TParent>()));
+        }
+
+        private static bool IsChildOf(Document document, PloudObjectType expectedType)
+        {
+            PloudObjectType parentType = (PloudObjectType)document.ParentType;
+
+            return parentType == expectedType || parentType == PloudObjectType.Unknown || !Enum.IsDefined(parentType);
         }
 
         protected static async Task<T> NewAsync(CellarChanges changes, string identifier, CellarRequestException invalidIdentifier)
@@ -155,9 +231,26 @@ namespace Ploc.Ploud.Api
             return new T { Identifier = identifier };
         }
 
+        private static async Task<IReadOnlyList<string>> DeleteChildDocumentsAsync(CellarChanges changes, PloudObjectType expectedType, IEnumerable<string> parents)
+        {
+            List<string> identifiers = new List<string>();
+
+            foreach (Document document in await changes.Reader.GetAllAsync<Document>(ParentColumn, parents, Array.Empty<CellarOrder>()))
+            {
+                if (IsChildOf(document, expectedType))
+                {
+                    await changes.DeleteAsync(document);
+                    identifiers.Add(document.Identifier);
+                }
+            }
+
+            return identifiers;
+        }
+
         private async Task CreateAsync(CellarChanges changes, CellarWriteOperation operation)
         {
             T ploudObject = await NewAsync(changes, operation.Identifier, InvalidOperation(CellarWriteOperation.IdentifierField));
+            this.OnCreating(operation, ploudObject);
             await this.InsertAsync(changes, operation.Fields, ploudObject);
         }
 
@@ -172,6 +265,7 @@ namespace Ploc.Ploud.Api
             T ploudObject = await GetCurrentAsync(changes, operation);
             await this.OnDeletingAsync(changes, ploudObject);
             await changes.DeleteAsync(ploudObject);
+            await this.OnDeletedAsync(changes, ploudObject);
         }
 
         private static async Task<T> GetCurrentAsync(CellarChanges changes, CellarWriteOperation operation)

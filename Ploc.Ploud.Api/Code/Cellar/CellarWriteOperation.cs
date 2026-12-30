@@ -20,6 +20,10 @@ namespace Ploc.Ploud.Api
 
         private const string DataField = "data";
 
+        public DocumentFile File { get; init; }
+
+        public DocumentContent Content { get; init; }
+
         public static IReadOnlyList<CellarWriteOperation> ParseBatch(JsonElement body)
         {
             CellarFields fields = CellarFields.Parse(body);
