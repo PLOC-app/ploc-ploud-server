@@ -1085,7 +1085,9 @@ Or give its address in `url`, and PLOUD downloads it:
 - `usage` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A document can't be both. The file must be an image. The previous image is no longer used, but its document is kept.
 - Give only one file: `file`, `content` or `url`.
 - The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.
-- JPEG, PNG, WebP, GIF and HEIC images and PDFs are recognized from their content. The server also reads `width` and `height` from the image, ignoring its rotation.
+- JPEG, PNG, WebP, GIF and HEIC images and PDFs are recognized from their content.
+- An image over 1,024 px on a side is reduced to that size, as in the apps, and saved as JPEG. A HEIC image is always converted to JPEG, and a rotated photo is turned upright. Other images are kept as is. `contentType`, `size`, `width`, `height` and the extension of the name are those of the saved image.
+- An image over 100 million pixels is refused with `document_too_large`, and an image that needs converting but cannot be read with `invalid_parameter`.
 - For any other file, give `contentType`. It is optional if the right type already comes from the site of `url` or from the `Content-Type` header of the `file` part.
 
 | Resulting `type` | Accepted `contentType` |
@@ -1256,7 +1258,7 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 409 | `identifier_used` | Identifier already used, including by a deleted object |
 | 409 | `slot_occupied` | The slot holds a bottle: it can neither receive another one nor be deleted |
 | 413 | `body_too_large` | Body larger than 1 MB, or 29 MB for `documents` and `batch` |
-| 413 | `document_too_large` | More than 20 MB of files in the request |
+| 413 | `document_too_large` | More than 20 MB of files in the request, or an image over 100 million pixels |
 | 415 | `invalid_body` | `Content-Type` header missing or other than `application/json` (`multipart/form-data` is only accepted by `POST /v2/cellar/documents`) |
 | 500 | `cellar_corrupted` | Cellar file damaged, found by [`optimize`](#optimize-the-file): trying again does not help, check the server logs |
 | 503 | `cellar_unavailable` | Cellar locked or unreadable: try again later. If the error persists, check the server logs. |

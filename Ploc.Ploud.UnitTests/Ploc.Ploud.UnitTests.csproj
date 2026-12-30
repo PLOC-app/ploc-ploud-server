@@ -9,11 +9,15 @@
   <ItemGroup>
     <None Remove="Resources\fr.ploc.co" />
     <None Remove="Resources\logo.webp" />
+    <None Remove="Resources\photo.heic" />
+    <None Remove="Resources\rotated.heic" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\fr.ploc.co" />
     <EmbeddedResource Include="Resources\logo.webp" />
+    <EmbeddedResource Include="Resources\photo.heic" />
+    <EmbeddedResource Include="Resources\rotated.heic" />
   </ItemGroup>
 
   <ItemGroup>

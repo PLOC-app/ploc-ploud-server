@@ -75,7 +75,8 @@ namespace Ploc.Ploud.Api
             string[] extensions = FileExtensions[contentType];
             string currentExtension = Path.GetExtension(fileName);
             bool hasExtension = extensions.Contains(currentExtension, StringComparer.OrdinalIgnoreCase);
-            string title = hasExtension ? Path.GetFileNameWithoutExtension(fileName) : fileName;
+            bool isConverted = !hasExtension && IsImage(contentType) && FileExtensions.Any(type => IsImage(type.Key) && type.Value.Contains(currentExtension, StringComparer.OrdinalIgnoreCase));
+            string title = hasExtension || isConverted ? Path.GetFileNameWithoutExtension(fileName) : fileName;
             string extension = hasExtension ? currentExtension : extensions[0];
 
             return string.Concat(Shorten(title, MaxFileNameLength - extension.Length).TrimEnd(EdgeCharacters), extension);
@@ -98,6 +99,11 @@ namespace Ploc.Ploud.Api
             string mediaType = contentType?.Split(';')[0].Trim().ToLowerInvariant() ?? string.Empty;
 
             return DocumentTypes.TryGetValue(mediaType, out int type) ? new DocumentContent(data, mediaType, type, 0, 0) : null;
+        }
+
+        private static bool IsImage(string contentType)
+        {
+            return contentType.StartsWith("image/", StringComparison.Ordinal);
         }
 
         private static string Shorten(string text, int maxLength)

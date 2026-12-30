@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text;
 
@@ -41,6 +42,15 @@ namespace Ploc.Ploud.UnitTests.V2
         public static byte[] Get(string name)
         {
             return (byte[])typeof(SampleFiles).GetField(name).GetValue(null);
+        }
+
+        public static byte[] Load(string name)
+        {
+            using Stream stream = typeof(SampleFiles).Assembly.GetManifestResourceStream(string.Concat("Ploc.Ploud.UnitTests.Resources.", name));
+            using MemoryStream data = new MemoryStream();
+            stream.CopyTo(data);
+
+            return data.ToArray();
         }
 
         private static string Hex(string text)

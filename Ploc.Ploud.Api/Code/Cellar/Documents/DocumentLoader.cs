@@ -53,6 +53,11 @@ namespace Ploc.Ploud.Api
             quota.Use(file.Data.Length);
             DocumentContent content = DocumentContent.Create(file.Data, contentType ?? file.ContentType) ?? throw fields.Invalid(ContentTypeField);
 
+            if (content.Type == CellarEnums.ImageDocumentType)
+            {
+                content = await ImageConverter.FitAsync(content) ?? throw fields.Invalid(ContentTypeField);
+            }
+
             return operation with { Content = content };
         }
 

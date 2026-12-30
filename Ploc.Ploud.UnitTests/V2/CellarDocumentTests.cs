@@ -1,3 +1,5 @@
+using ImageMagick;
+using ImageMagick.Drawing;
 using Microsoft.ApplicationInsights.Channel;
 using Microsoft.ApplicationInsights.DataContracts;
 using Microsoft.ApplicationInsights.Extensibility;
@@ -8,6 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Ploc.Ploud.Api;
 using Ploc.Ploud.Library;
 using System;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data.SQLite;
@@ -323,8 +326,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("Pdf", null, "Fiche.PDF", "Fiche.PDF")]
         [DataRow("Pdf", null, "Fiche 1.2", "Fiche 1.2.pdf")]
         [DataRow("Jpeg", null, "photo.jpeg", "photo.jpeg")]
-        [DataRow("Jpeg", null, "photo.png", "photo.png.jpg")]
-        [DataRow("Heic", null, "photo", "photo.heic")]
+        [DataRow("Jpeg", null, "photo.PNG", "photo.jpg")]
+        [DataRow("Pdf", null, "photo.png", "photo.png.pdf")]
+        [DataRow("Jpeg", null, "photo.pdf", "photo.pdf.jpg")]
         [DataRow("Text", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Notes", "Notes.docx")]
         [DataRow("Text", "text/plain; charset=utf-8", "Notes", "Notes.txt")]
         [DataRow("Pdf", null, "Fiche 2020/2021", "Fiche 2020-2021.pdf")]
@@ -386,6 +390,96 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("photo.heic", 1024, 683)]
+        [DataRow("rotated.heic", 683, 1024)]
+        public async Task HeicIsConverted(string file, int width, int height)
+        {
+            JsonObject body = NewDocument("wine", "w1", file: SampleFiles.Load(file));
+            body["id"] = FirstIdentifier;
+            body["name"] = file;
+            body["usage"] = "image";
+            JsonElement document = Data(await this.PostAsync("documents", body, HttpStatusCode.Created), "document");
+            byte[] content = await this.GetContentAsync(FirstIdentifier);
+            ImageHeader header = ImageHeader.Read(content);
+            Wine wine = this.Load<Wine>("w1");
+
+            Assert.AreEqual(("image/jpeg", width, height), (header.ContentType, header.Width, header.Height));
+            Assert.AreEqual("image/jpeg", document.GetProperty("contentType").GetString());
+            Assert.AreEqual(content.Length, document.GetProperty("size").GetInt32());
+            Assert.AreEqual(Path.ChangeExtension(file, "jpg"), document.GetProperty("name").GetString());
+            Assert.AreEqual((width, height), (wine.ImageWidth, wine.ImageHeight));
+        }
+
+        [TestMethod]
+        [DataRow(MagickFormat.Jpeg, 2048, 1000, 1024, 500)]
+        [DataRow(MagickFormat.Jpeg, 6000, 3000, 1024, 512)]
+        [DataRow(MagickFormat.Png, 1000, 2048, 500, 1024)]
+        [DataRow(MagickFormat.Gif, 1025, 10, 1024, 10)]
+        [DataRow(MagickFormat.WebP, 1025, 1025, 1024, 1024)]
+        public async Task LargeImagesAreReduced(MagickFormat format, int width, int height, int expectedWidth, int expectedHeight)
+        {
+            DocumentContent content = await ConvertAsync(NewImage(format, width, height));
+
+            Assert.AreEqual(("image/jpeg", expectedWidth, expectedHeight), (content.ContentType, content.Width, content.Height));
+            Assert.AreEqual(new ImageHeader("image/jpeg", expectedWidth, expectedHeight), ImageHeader.Read(content.Data));
+        }
+
+        [TestMethod]
+        [DataRow(MagickFormat.Jpeg)]
+        [DataRow(MagickFormat.Png)]
+        [DataRow(MagickFormat.Gif)]
+        [DataRow(MagickFormat.WebP)]
+        public async Task SmallImagesAreKept(MagickFormat format)
+        {
+            byte[] data = NewImage(format, ImageConverter.MaxSideLength, 20);
+
+            CollectionAssert.AreEqual(data, (await ConvertAsync(data)).Data);
+        }
+
+        [TestMethod]
+        public async Task PhotosAreTurnedUpright()
+        {
+            byte[] data = NewImage(MagickFormat.Jpeg, 40, 20, image =>
+            {
+                image.Draw(new Drawables().FillColor(MagickColors.Blue).Rectangle(0, 0, 19, 19));
+                image.Orientation = Orientation.RightTop;
+                ExifProfile profile = new ExifProfile();
+                profile.SetValue(ExifTag.Orientation, (ushort)6);
+                profile.SetValue(ExifTag.Artist, "secret");
+                image.SetProfile(profile);
+            });
+            DocumentContent content = await ConvertAsync(data);
+            using MagickImage result = new MagickImage(content.Data);
+
+            Assert.AreEqual((20, 40), (content.Width, content.Height));
+            Assert.IsNull(result.GetExifProfile());
+            Assert.IsTrue(result.GetPixels().GetPixel(10, 5).ToColor().B > 200);
+            Assert.IsTrue(result.GetPixels().GetPixel(10, 35).ToColor().B < 50);
+        }
+
+        [TestMethod]
+        public async Task TransparencyBecomesWhite()
+        {
+            DocumentContent content = await ConvertAsync(NewImage(MagickFormat.Png, 1100, 10, color: MagickColors.Transparent));
+            using MagickImage result = new MagickImage(content.Data);
+
+            Assert.IsTrue(result.GetPixels().GetPixel(5, 5).ToColor().G > 250);
+        }
+
+        [TestMethod]
+        public async Task ImagesWithTooManyPixelsAreRejected()
+        {
+            byte[] data = (byte[])SampleFiles.Png.Clone();
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), 10001);
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(20), 10000);
+
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: data), HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), 10000);
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: data), HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
+            await this.AssertFailsAsync("documents", NewDocument("wine", "w1", file: SampleFiles.Heic), HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
+        }
+
+        [TestMethod]
         public async Task LargeDownloadsAreStopped()
         {
             foreach (bool hasLength in new[] { true, false })
@@ -444,7 +538,6 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("LossyWebp", null, "image", "image/webp")]
         [DataRow("LosslessWebp", null, "image", "image/webp")]
         [DataRow("ExtendedWebp", null, "image", "image/webp")]
-        [DataRow("Heic", null, "image", "image/heic")]
         [DataRow("Pdf", null, "pdf", "application/pdf")]
         [DataRow("Text", " Text/Plain; charset=utf-8", "text", "text/plain")]
         [DataRow("Text", "text/html", "html", "text/html")]
@@ -506,10 +599,7 @@ namespace Ploc.Ploud.UnitTests.V2
         [TestMethod]
         public void RealImageIsRead()
         {
-            using Stream stream = typeof(CellarDocumentTests).Assembly.GetManifestResourceStream("Ploc.Ploud.UnitTests.Resources.logo.webp");
-            using MemoryStream data = new MemoryStream();
-            stream.CopyTo(data);
-            ImageHeader header = ImageHeader.Read(data.ToArray());
+            ImageHeader header = ImageHeader.Read(SampleFiles.Load("logo.webp"));
 
             Assert.AreEqual("image/webp", header.ContentType);
             Assert.AreEqual((180, 180), (header.Width, header.Height));
@@ -935,6 +1025,19 @@ namespace Ploc.Ploud.UnitTests.V2
             }
 
             return body;
+        }
+
+        private static Task<DocumentContent> ConvertAsync(byte[] data)
+        {
+            return ImageConverter.FitAsync(DocumentContent.Create(data, null));
+        }
+
+        private static byte[] NewImage(MagickFormat format, int width, int height, Action<MagickImage> initialize = null, MagickColor color = null)
+        {
+            using MagickImage image = new MagickImage(color ?? MagickColors.Red, (uint)width, (uint)height);
+            initialize?.Invoke(image);
+
+            return image.ToByteArray(format);
         }
 
         private static JsonObject NewFields()
