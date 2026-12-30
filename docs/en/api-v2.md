@@ -612,8 +612,8 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/issues?severity=error,w
 | `invalid-stock` | `error` | Stock is negative, or lower than the number of racked bottles | `bottles`, `racked` |
 | `stock-mismatch` | `warning` | Stock differs from what the purchases, consumptions and racks add up to | `actual`, `expected`, `purchases`, `consumptions`, `racked` |
 | `unsupported-inventory-mode` | `info` | Wine whose `inventoryMode` is not `automatic` | `inventoryMode` |
-| `broken-reference` | `error` | Link to an object that does not exist | `field`, `id` |
-| `missing-parent` | `warning` | Order without a wine, or rack item without a rack | `field` |
+| `broken-reference` | `error` | Link to an object that does not exist, for example a document whose wine, tasting note or order was deleted | `field`, `id` |
+| `missing-parent` | `warning` | Order without a wine, rack item without a rack, or document without a parent, except folders and images used by a wine or a tasting note | `field` |
 | `empty-order` | `info` | Order without any bottle purchased or consumed | |
 | `missing-name` | `warning` | Wine without a name | |
 | `missing-region` | `warning` | Appellation without a region, or wine with an appellation but no region | `field`, and `expected` for a wine |

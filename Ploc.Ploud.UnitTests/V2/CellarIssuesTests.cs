@@ -135,6 +135,13 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("update document set type = 3, contenttype = 'application/pdf' where id = 'png'", "invalid-image", "w1", "{\"field\":\"image\",\"document\":\"png\"}")]
         [DataRow("update document set content = x'' where id = 'png'", "empty-image", "w1", "{\"field\":\"image\",\"document\":\"png\"}")]
         [DataRow("update document set parent = 'gone' where id = 'png'", "broken-reference", "png", "{\"field\":\"parent\",\"id\":\"gone\"}")]
+        [DataRow("update document set parent = null where id = 'html'", "missing-parent", "html", "{\"field\":\"parent\"}")]
+        [DataRow("update document set parent = '' where id = 'html'", "missing-parent", "html", "{\"field\":\"parent\"}")]
+        [DataRow("update document set parent = 'gone', parenttype = 113 where id = 'html'", "broken-reference", "html", "{\"field\":\"parent\",\"id\":\"gone\"}")]
+        [DataRow("update document set parent = null, parenttype = 113 where id = 'html'", "missing-parent", "html", "{\"field\":\"parent\"}")]
+        [DataRow("update document set parent = 'o1', parenttype = 113 where id = 'html'; delete from io where id = 'o1'", "broken-reference", "html", "{\"field\":\"parent\",\"id\":\"o1\"}")]
+        [DataRow("update document set parent = 'gone', parenttype = 0 where id = 'html'", "broken-reference", "html", "{\"field\":\"parent\",\"id\":\"gone\"}")]
+        [DataRow("update document set parent = 'gone', parenttype = 999 where id = 'html'", "broken-reference", "html", "{\"field\":\"parent\",\"id\":\"gone\"}")]
         [DataRow("update tastingnotes set image = 'gone' where id = 't1'", "missing-image", "t1", "{\"field\":\"image\",\"document\":\"gone\"}")]
         [DataRow("update tastingnotes set wine = 'gone' where id = 't1'", "broken-reference", "t1", "{\"field\":\"wine\",\"id\":\"gone\"}")]
         [DataRow("update tastingnotes set note = 200 where id = 't1'", "invalid-value", "t1", "{\"field\":\"note\",\"value\":200}")]
@@ -352,6 +359,28 @@ namespace Ploc.Ploud.UnitTests.V2
             this.Save<Vendor>("free-vendor", "Libre");
 
             CollectionAssert.AreEqual(new[] { "free-appellation null", "free-region null", "free-vendor null" }, await this.FindAsync("code=unused"));
+        }
+
+        [TestMethod]
+        public async Task DocumentsOfOrdersAreNotReported()
+        {
+            this.Execute("update document set parent = 'o1', parenttype = 113 where id = 'html'");
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), await this.FindAsync(string.Empty, "html"));
+        }
+
+        [TestMethod]
+        [DataRow("update document set type = 12, parent = null where id = 'html'")]
+        [DataRow("update document set parenttype = 0 where id = 'html'")]
+        [DataRow("update document set parenttype = 'abc' where id = 'html'")]
+        [DataRow("update document set parent = null where id = 'html'; update wine set image = 'html' where id = 'w1'")]
+        [DataRow("update document set parent = null where id = 'html'; update wine set coverimage = 'html' where id = 'w1'")]
+        [DataRow("update document set parent = null where id = 'html'; update tastingnotes set image = 'html' where id = 't1'")]
+        public async Task DocumentsMayHaveNoParent(string sql)
+        {
+            this.Execute(sql);
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), await this.FindAsync("code=missing-parent,broken-reference", "html"));
         }
 
         [TestMethod]
