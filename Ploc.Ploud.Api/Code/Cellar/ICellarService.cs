@@ -5,17 +5,17 @@ namespace Ploc.Ploud.Api
 {
     public interface ICellarService
     {
-        Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query);
+        Task<CellarSummaryModel> GetSummaryAsync(SyncSettings cellar, IQueryCollection query, IHeaderDictionary headers);
 
-        Task<CellarPageModel> ListAsync(SyncSettings cellar, string type, IQueryCollection query);
+        Task<CellarPageModel> ListAsync(SyncSettings cellar, string type, IQueryCollection query, IHeaderDictionary headers);
 
-        Task<object> GetAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query);
+        Task<object> GetAsync(SyncSettings cellar, string type, string identifier, IQueryCollection query, IHeaderDictionary headers);
 
         Task<object> GetStatsAsync(SyncSettings cellar, string type, IQueryCollection query);
 
-        Task<TastingNotesTemplatesModel> GetTemplatesAsync(SyncSettings cellar, IQueryCollection query);
+        Task<TastingNotesTemplatesModel> GetTemplatesAsync(SyncSettings cellar, IQueryCollection query, IHeaderDictionary headers);
 
-        Task<TastingNotesTemplateModel> GetTemplateAsync(SyncSettings cellar, string name, IQueryCollection query);
+        Task<TastingNotesTemplateModel> GetTemplateAsync(SyncSettings cellar, string name, IQueryCollection query, IHeaderDictionary headers);
 
         Task<CellarPageModel> GetIssuesAsync(SyncSettings cellar, IQueryCollection query);
 

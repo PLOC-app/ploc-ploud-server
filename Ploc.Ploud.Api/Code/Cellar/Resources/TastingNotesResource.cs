@@ -16,6 +16,11 @@ namespace Ploc.Ploud.Api
 
         protected override IReadOnlyList<CellarOrder> Orders { get; } = new[] { new CellarOrder("date", true) };
 
+        public override bool HasTastingNotes(IReadOnlySet<string> includes)
+        {
+            return true;
+        }
+
         protected override async Task<IReadOnlySet<string>> GetMatchesAsync(ICellarReader reader, StatsRequest request)
         {
             return (await TastingNotesStats.GetRowsAsync(reader, request)).Select(row => row.TastingNotes.Identifier).ToHashSet(StringComparer.Ordinal);

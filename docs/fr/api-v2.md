@@ -240,11 +240,11 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
   - `consumptions` : sorties. `orders` compte les mouvements et `bottles` les bouteilles sorties, y compris les ventes (`sale`), les pertes (`beurk`) et les corrections d'inventaire (`inventory`) : `occasions` les répartit par [occasion](#commande). Un mouvement qui a des entrées et des sorties compte aussi dans `purchases`.
   - `tastingNotes` : notes de dégustation de toutes les sources. `averageNote` est la moyenne des `rated` notes chiffrées, ou `null`.
   - `month` et `year` : le mois et l'année en cours, jusqu'à aujourd'hui. `lastMonth` : le mois précédent, en entier. `last12Months` : les 12 derniers mois. `from` et `to` sont inclus, et peuvent être passés à `/v2/cellar/stats/orders` et `/v2/cellar/stats/tasting-notes`.
-  - Les jours suivent `UTC`. Pour un autre fuseau horaire, ajoutez par exemple `?timeZone=Europe/Paris`. C'est le seul paramètre accepté.
+  - Les jours suivent `UTC`. Pour un autre fuseau horaire, ajoutez par exemple `?timeZone=Europe/Paris`. Seuls `timeZone` et [`language`](#langue) sont acceptés.
 - `latest` : les 5 derniers objets de chaque type, le plus récent d'abord. Pour tout lire, utilisez les routes de la cave.
   - `wines` : les dernières fiches de vin créées.
   - `orders` : les dernières entrées et sorties de bouteilles, selon leur date.
-  - `tastingNotes` : les dernières dégustations, selon leur date. `vintage` est le millésime dégusté et `color` la couleur observée. `fields` est décrit dans [Note de dégustation](#note-de-dégustation). `tspeople` est un champ privé : évitez de l'afficher publiquement.
+  - `tastingNotes` : les dernières dégustations, selon leur date. `vintage` est le millésime dégusté et `color` la couleur observée. `fields` est décrit dans [Note de dégustation](#note-de-dégustation). `tspeople` est un champ privé : évitez de l'afficher publiquement. Les textes des clés sont dans [`translations`](#textes-des-fiches), à la racine de la réponse.
   - Le `wine` d'une commande ou d'une dégustation donne aussi le millésime et la couleur de la fiche. Si le vin a été supprimé, seul `id` est renseigné.
   - Dans `latest`, la couleur d'un vin contient aussi `hex` et `ocValue`, la famille de couleur (`red`, `white`, `rose`, `champagne`, `misc` ou `sweet`).
 
@@ -740,6 +740,7 @@ Tous les objets ont `id`, `name`, `timeCreated`, `timeLastModified` et `timestam
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/wines?inStock=true&include=rackItems,orders,tastingNotes,documents"
 ```
 
+- Chaque élément de `tastingNotes` contient ses `fields`, décrits dans [Note de dégustation](#note-de-dégustation). Les textes des clés sont dans [`translations`](#textes-des-fiches).
 - `note` va de 1 à 100.
 - `apogee` et `drinkPeriod` sont des années ; `service` est la température de service en °C.
 - `isPreSheet` : `true` tant que PLOC n'a pas fini de créer la fiche demandée. Ses informations peuvent être incomplètes.
@@ -799,7 +800,7 @@ Pour un emplacement :
 - Tous les champs de la fiche sont présents : `null` veut dire que le champ n'est pas rempli. La date et la couleur n'y figurent pas : elles sont dans `date` et `color`.
 - Un champ personnalisé peut être un texte ou une liste de choix. Si deux champs d'une section portent le même nom, seul le premier est renvoyé. Les autres types personnalisés ne sont pas renvoyés, mais l'API les conserve.
 - Plusieurs personnes ou plusieurs plats sont séparés par des virgules. PLOC considère `tspeople` comme un champ privé : évitez de l'afficher publiquement.
-- [`/v2/translations`](#traductions) donne le texte des clés dans chaque langue.
+- `translations` donne le texte des clés de la réponse : voir [Textes des fiches](#textes-des-fiches).
 
 | Clé | Champ | Valeur |
 |---|---|---|
@@ -1135,6 +1136,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - Les champs `tsdate` et `tsplace` sont obligatoires.
 - Une clé ne figure qu'une fois dans le modèle. Un nom ne figure qu'une fois dans sa section, sans tenir compte des majuscules, et ne peut pas être une clé PLOC. Deux sections ne peuvent pas porter le même nom.
 - Un modèle ne contient pas de valeur (`v`). Il a 100 champs au maximum, et 100 choix par liste.
+- En lecture, `translations` donne le texte des sections, des champs et de tous leurs choix : voir [Textes des fiches](#textes-des-fiches).
 - `isBuiltIn` vaut `true` pour un modèle fourni par PLOUD. Il ne peut pas être supprimé.
 - Un modèle ne se modifie pas : supprimez-le, puis ajoutez-le à nouveau. Chaque note garde ses propres champs : elle ne change pas et reste modifiable, même si son modèle est supprimé.
 - Un compte peut ajouter 100 modèles au maximum.
@@ -1228,13 +1230,60 @@ curl "$PLOUD/v2/translations?language=fr"
 }
 ```
 
-- `language` : `fr`, `en`, `es`, `de`, `it` ou `pt`. Sans ce paramètre, la langue vient de l'en-tête `Accept-Language`, puis l'anglais est utilisé.
+La langue se choisit comme indiqué dans [Langue](#langue).
 
 | Clé | Texte |
 |---|---|
 | `order.occasion.{valeur}` | Valeurs de `occasion` d'une commande |
 | `wine.meals.{valeur}` | Valeurs de `meals` d'un vin |
 | Autres clés | Clés de PLOC, inchangées, par exemple `tslimpidity` pour « Limpidité » et `tslimpidity1` pour « Limpide » |
+
+### Langue
+
+La langue est la première trouvée parmi :
+
+1. le paramètre `language`, par exemple `?language=fr`. Une langue non prise en charge donne `invalid_parameter` ;
+2. l'en-tête `x-ploc-language`, par exemple `x-ploc-language: fr`. `fr-CA` et `fr_CA` donnent `fr`. Une langue non prise en charge est ignorée ;
+3. l'en-tête `Accept-Language` ;
+4. l'anglais.
+
+`GET /v2/translations/languages` donne les langues prises en charge. Elle ne demande pas de token et n'accepte aucun paramètre.
+
+```json
+{
+  "items": [
+    { "code": "fr", "name": "Français", "emoji": "🇫🇷" },
+    { "code": "en", "name": "English", "emoji": "🇬🇧" },
+    { "code": "es", "name": "Español", "emoji": "🇪🇸" },
+    { "code": "de", "name": "Deutsch", "emoji": "🇩🇪" },
+    { "code": "it", "name": "Italiano", "emoji": "🇮🇹" },
+    { "code": "pt", "name": "Português", "emoji": "🇵🇹" }
+  ]
+}
+```
+
+### Textes des fiches
+
+Les réponses qui contiennent des fiches de dégustation donnent aussi le texte de leurs clés, dans `translations`, à la racine :
+
+```json
+{
+  "fields": { "tsvisual": { "tslimpidity": "tslimpidity1" } },
+  "translations": {
+    "tsdate": "Date de la dégustation",
+    "tscolor": "Couleur du vin",
+    "tsvisual": "Visuel",
+    "tslimpidity": "Limpidité",
+    "tslimpidity1": "Limpide"
+  }
+}
+```
+
+- Routes : `/v2/cellar`, `/v2/cellar/tasting-notes`, `/v2/cellar/tasting-notes/{id}`, `/v2/cellar/wines/{id}`, `/v2/cellar/wines` avec `include=tastingNotes`, `/v2/cellar/tasting-note-templates` et `/v2/cellar/tasting-note-templates/{name}`. Elles acceptent `language` et `x-ploc-language`.
+- `translations` ne contient que les clés de la réponse, avec toujours `tsdate` et `tscolor`. Dans une liste, il est commun à toute la page.
+- Un nom personnalisé, comme `Verre INAO`, n'y figure pas : affichez-le tel quel.
+- `translations` est vide si PLOUD a été compilé sans les textes.
+- Les réponses des écritures ne le contiennent pas.
 
 ### Télécharger les textes
 

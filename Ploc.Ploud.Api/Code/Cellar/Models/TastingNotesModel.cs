@@ -1,10 +1,11 @@
 using Ploc.Ploud.Library;
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Ploc.Ploud.Api
 {
-    public sealed class TastingNotesModel : CellarObjectModel
+    public sealed class TastingNotesModel : CellarObjectModel, ITastingNotesSheets
     {
         public TastingNotesModel(TastingNotes tastingNotes)
             : base(tastingNotes)
@@ -48,5 +49,11 @@ namespace Ploc.Ploud.Api
         public LocationModel Location { get; }
 
         public ImageModel Image { get; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyOrder(4)]
+        public IReadOnlyDictionary<string, string> Translations { get; set; }
+
+        IEnumerable<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>> ITastingNotesSheets.Sheets => [this.Fields];
     }
 }

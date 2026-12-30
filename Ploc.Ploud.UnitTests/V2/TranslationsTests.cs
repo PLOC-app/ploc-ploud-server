@@ -113,6 +113,46 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("fr", "fr")]
+        [DataRow("fr-CA", "fr")]
+        [DataRow("pt_BR", "pt")]
+        [DataRow("FR", "fr")]
+        [DataRow("nl", "pt")]
+        [DataRow("", "pt")]
+        public async Task PlocHeaderWinsOverBrowserLanguage(string header, string expected)
+        {
+            await this.StartAsync();
+
+            Assert.AreEqual(expected, await this.GetLanguageAsync("v2/translations", "pt", header));
+            Assert.AreEqual("en", await this.GetLanguageAsync("v2/translations?language=en", "pt", header));
+        }
+
+        [TestMethod]
+        public async Task LanguagesArePublic()
+        {
+            await this.StartAsync();
+
+            using HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, "v2/translations/languages", null);
+            JsonElement items = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items");
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            CollectionAssert.AreEqual(
+                new[] { "fr Français 🇫🇷", "en English 🇬🇧", "pt Português 🇵🇹" },
+                items.EnumerateArray().Select(item => $"{item.GetProperty("code").GetString()} {item.GetProperty("name").GetString()} {item.GetProperty("emoji").GetString()}").ToArray());
+
+            using HttpResponseMessage invalid = await this.server.SendAsync(HttpMethod.Get, "v2/translations/languages?language=fr", null);
+            Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        [TestMethod]
+        public void EveryEmbeddedLanguageIsListed()
+        {
+            TranslationService service = new TranslationService(Languages.ToDictionary(language => language, language => new Dictionary<string, string>()));
+
+            CollectionAssert.AreEquivalent(Languages, service.Languages.Select(language => language.Code).ToArray());
+        }
+
+        [TestMethod]
         public async Task ParameterWinsOverBrowserLanguage()
         {
             await this.StartAsync();
@@ -139,12 +179,14 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        public async Task MissingTranslationsAreReported()
+        [DataRow("v2/translations")]
+        [DataRow("v2/translations/languages")]
+        public async Task MissingTranslationsAreReported(string path)
         {
             this.server = new CellarTestServer();
             await this.server.StartAsync(translations: new TranslationService(new Dictionary<string, Dictionary<string, string>>()));
 
-            using HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, "v2/translations", null);
+            using HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, path, null);
             JsonElement content = await response.Content.ReadFromJsonAsync<JsonElement>();
 
             Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
@@ -167,9 +209,9 @@ namespace Ploc.Ploud.UnitTests.V2
             await this.server.StartAsync(translations: new TranslationService(Resources));
         }
 
-        private async Task<string> GetLanguageAsync(string path, string acceptLanguage)
+        private async Task<string> GetLanguageAsync(string path, string acceptLanguage, string plocLanguage = null)
         {
-            using HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, path, null, acceptLanguage: acceptLanguage);
+            using HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Get, path, null, acceptLanguage: acceptLanguage, headers: plocLanguage == null ? null : new Dictionary<string, string> { ["x-ploc-language"] = plocLanguage });
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
 
             return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("language").GetString();

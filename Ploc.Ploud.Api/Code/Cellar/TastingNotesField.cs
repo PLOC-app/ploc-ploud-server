@@ -183,7 +183,7 @@ namespace Ploc.Ploud.Api
             return value.ValueKind == JsonValueKind.String ? CellarValues.Text(value.GetString()) : GetText(value, NameProperty);
         }
 
-        private static string GetText(JsonElement element, string property)
+        public static string GetText(JsonElement element, string property)
         {
             return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
                 ? CellarValues.Text(value.GetString())

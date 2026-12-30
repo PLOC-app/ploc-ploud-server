@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
 namespace Ploc.Ploud.UnitTests.V2
@@ -169,7 +170,7 @@ namespace Ploc.Ploud.UnitTests.V2
                     "occasion": "gift", "vendor": { "id": "vendor", "name": "Caviste" }, "comments": "Salon", "timestamp": 1714653000123 }],
                   "tastingNotes": [{
                     "id": "full-notes", "name": "Dégustation", "date": "2024-05-04T12:30:00Z", "note": 88, "vintage": 2017, "mood": "happy",
-                    "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "image": { "id": "i3", "width": 303, "height": 204 } }],
+                    "color": { "r": 201, "g": 25, "b": 58, "hex": "#c9193a", "ocValue": "rose" }, "fields": null, "image": { "id": "i3", "width": 303, "height": 204 } }],
                   "documents": [{ "id": "full-document", "type": "pdf", "size": 1234, "width": 640, "height": 481, "timeCreated": "2024-05-01T12:30:00Z" }],
                   "timeCreated": "2024-05-01T12:30:00Z", "timeLastModified": "2024-05-02T12:30:00Z", "timestamp": 1714653000123
                 }
@@ -475,7 +476,10 @@ namespace Ploc.Ploud.UnitTests.V2
 
         private async Task AssertContentAsync(string query, string expected)
         {
-            Assert.AreEqual(Normalize(expected), Normalize((await this.GetAsync(query)).GetRawText()));
+            JsonObject content = JsonNode.Parse((await this.GetAsync(query)).GetRawText()).AsObject();
+            content.Remove("translations");
+
+            Assert.AreEqual(Normalize(expected), Normalize(content.ToJsonString()));
         }
     }
 }

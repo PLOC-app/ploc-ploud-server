@@ -21,6 +21,8 @@ namespace Ploc.Ploud.Api
 
         IReadOnlySet<string> Includes { get; }
 
+        bool HasTastingNotes(IReadOnlySet<string> includes);
+
         Task<CellarPageModel> ListAsync(ICellarReader reader, CellarRequest request);
 
         Task<object> GetAsync(ICellarReader reader, string identifier);

@@ -418,6 +418,7 @@ namespace Ploc.Ploud.UnitTests.V2
             string headers = response.Headers.GetValues("Access-Control-Allow-Headers").Single().ToLowerInvariant();
             StringAssert.Contains(headers, "authorization");
             StringAssert.Contains(headers, "content-type");
+            StringAssert.Contains(headers, "x-ploc-language");
             Assert.IsFalse(response.Headers.Contains("Access-Control-Allow-Credentials"));
             Assert.AreEqual(0, this.ploc.Count(FakePlocServer.AccessPath));
         }
@@ -513,7 +514,7 @@ namespace Ploc.Ploud.UnitTests.V2
             using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Options, path);
             request.Headers.Add("Origin", Origin);
             request.Headers.Add("Access-Control-Request-Method", method);
-            request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type");
+            request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type,x-ploc-language");
 
             return await this.client.SendAsync(request);
         }
