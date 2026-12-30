@@ -27,13 +27,32 @@ You need:
 
 > **Choose your platform with care.** Data created on IIS cannot be read by a Docker installation, or the other way round. See [Moving to another server](docs/en/maintenance.md#moving-to-another-server).
 
+## Read and change your cellar with the API
+
+Besides syncing with PLOC, the server provides [API v2](docs/en/api-v2.md), in JSON, for your own web client, script or assistant:
+
+- **Read:** wines, racks, bottles in and out, tasting notes and documents, with search and filters.
+- **Analyze:** [statistics](docs/en/api-v2.md#statistics) about wines, movements, racks and tastings, and [issues](docs/en/api-v2.md#issues) found in the cellar.
+- **Change:** [add, edit and delete](docs/en/api-v2.md#writing-to-the-cellar) most objects, one by one or in batches. PLOC devices receive the changes when they sync.
+- **Maintain:** [optimize the cellar file](docs/en/api-v2.md#optimize-the-file) to free up disk space.
+
+Reading or changing a cellar requires a token, which gives access to one cellar only. The API is enabled by default. If you do not use it, you can [disable it](docs/en/configuration.md#settings) without affecting syncing.
+
 ## Build from source
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run:
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run the tests:
 
 ```bash
 dotnet test PLOUD.sln
 ```
+
+If you use the API v2 translations, [download the texts](docs/en/api-v2.md#download-the-texts) before each build. They are not in the repository:
+
+```bash
+dotnet run scripts/sync-translations.cs
+```
+
+To publish the server, follow the guide for [IIS](docs/en/install-iis.md) or [Docker](docs/en/install-docker.md).
 
 ## License
 
