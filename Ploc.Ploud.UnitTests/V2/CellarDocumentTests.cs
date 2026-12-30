@@ -80,7 +80,8 @@ namespace Ploc.Ploud.UnitTests.V2
             JsonElement document = await this.GetAsync(string.Concat("documents/", FirstIdentifier));
 
             CollectionAssert.AreEqual(new[] { string.Concat("document/", FirstIdentifier) }, Saved(changes));
-            Assert.AreEqual("Étiquette", document.GetProperty("name").GetString());
+            Assert.AreEqual("Étiquette.png", document.GetProperty("name").GetString());
+            Assert.AreEqual("Étiquette.png", this.Load<Document>(FirstIdentifier).OriginalPath);
             Assert.AreEqual("{\"type\":\"wine\",\"id\":\"w1\",\"name\":\"Château Margaux\"}", JsonSerializer.Serialize(document.GetProperty("parent"), Unescaped));
             Assert.AreEqual("image", document.GetProperty("type").GetString());
             Assert.AreEqual("image/png", document.GetProperty("contentType").GetString());
@@ -318,13 +319,99 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        [DataRow("Pdf", null, "Fiche", "Fiche.pdf")]
+        [DataRow("Pdf", null, "Fiche.PDF", "Fiche.PDF")]
+        [DataRow("Pdf", null, "Fiche 1.2", "Fiche 1.2.pdf")]
+        [DataRow("Jpeg", null, "photo.jpeg", "photo.jpeg")]
+        [DataRow("Jpeg", null, "photo.png", "photo.png.jpg")]
+        [DataRow("Heic", null, "photo", "photo.heic")]
+        [DataRow("Text", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Notes", "Notes.docx")]
+        [DataRow("Text", "text/plain; charset=utf-8", "Notes", "Notes.txt")]
+        public async Task NameHasTheExtensionOfTheFile(string file, string contentType, string name, string expectedName)
+        {
+            JsonObject body = NewDocument("wine", "w1", file: SampleFiles.Get(file));
+            body["id"] = FirstIdentifier;
+            body["name"] = name;
+            body["contentType"] = contentType;
+            await this.PostAsync("documents", body, HttpStatusCode.Created);
+            Document document = this.Load<Document>(FirstIdentifier);
+
+            Assert.AreEqual((expectedName, expectedName), (document.Name, document.OriginalPath));
+        }
+
+        [TestMethod]
+        [DataRow("application/msword", "a.doc")]
+        [DataRow("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "a.docx")]
+        [DataRow("application/vnd.ms-excel", "a.xls")]
+        [DataRow("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "a.xlsx")]
+        [DataRow("application/vnd.ms-powerpoint", "a.ppt")]
+        [DataRow("application/vnd.openxmlformats-officedocument.presentationml.presentation", "a.pptx")]
+        [DataRow("application/rtf", "a.rtf")]
+        [DataRow("text/rtf", "a.rtf")]
+        [DataRow("video/mp4", "a.mp4")]
+        [DataRow("video/quicktime", "a.mov")]
+        [DataRow("text/html", "a.html")]
+        [DataRow("text/plain", "a.txt")]
+        [DataRow("audio/mpeg", "a.mp3")]
+        [DataRow("audio/mp4", "a.m4a")]
+        [DataRow("audio/wav", "a.wav")]
+        [DataRow("application/zip", "a.zip")]
+        public void EveryTypeHasAnExtension(string contentType, string expectedName)
+        {
+            DocumentContent content = DocumentContent.Create(SampleFiles.Text, contentType);
+
+            Assert.AreEqual(expectedName, DocumentContent.GetFileName("a", content.ContentType));
+        }
+
+        [TestMethod]
+        public async Task LargeDownloadsAreStopped()
+        {
+            foreach (bool hasLength in new[] { true, false })
+            {
+                CountingStream stream = new CountingStream();
+                this.downloads.Respond = _ =>
+                {
+                    HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) };
+                    response.Content.Headers.ContentLength = hasLength ? DocumentQuota.MaxLength + 1 : null;
+
+                    return response;
+                };
+                await this.AssertFailsAsync("documents", NewDocument("wine", "w1", Url), HttpStatusCode.RequestEntityTooLarge, "document_too_large", null);
+
+                Assert.IsTrue(stream.Count <= (hasLength ? 0 : DocumentQuota.MaxLength + CellarBody.MaxLength), stream.Count.ToString());
+            }
+        }
+
+        [TestMethod]
+        public async Task ContentTypeLengthIsLimited()
+        {
+            JsonObject body = NewDocument("wine", "w1");
+            body["contentType"] = new string('a', 255);
+            await this.PostAsync("documents", body, HttpStatusCode.Created);
+            body["contentType"] = new string('a', 256);
+            await this.AssertFailsAsync("documents", body, HttpStatusCode.BadRequest, "invalid_parameter", "contentType");
+        }
+
+        [TestMethod]
+        public async Task FormTypeIsCaseInsensitive()
+        {
+            MultipartFormDataContent form = Form(DataPart(NewFields()), FilePart(SampleFiles.Png, "image/png"));
+            string contentType = form.Headers.ContentType.ToString().Replace("multipart/form-data", "Multipart/Form-Data");
+            form.Headers.Remove("Content-Type");
+            form.Headers.TryAddWithoutValidation("Content-Type", contentType);
+            HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Post, "v2/cellar/documents", Account, PloudAccess.Write, content: form);
+
+            Assert.AreEqual(HttpStatusCode.Created, response.StatusCode);
+        }
+
+        [TestMethod]
         public async Task NewDocumentsAreAddedLast()
         {
             this.Save<Document>("last", "last", document => (document.Parent, document.ParentType, document.Order) = ("w2", (int)PloudObjectType.Wine, 4));
             this.Save<Document>("other", "other", document => (document.Parent, document.ParentType, document.Order) = ("w2", (int)PloudObjectType.Rack, 9));
 
             Assert.AreEqual(5, Data(await this.PostAsync("documents", NewDocument("wine", "w2"), HttpStatusCode.Created), "document").GetProperty("order").GetInt32());
-            Assert.AreEqual(0, Data(await this.PostAsync("documents", NewDocument("tastingNote", "t2"), HttpStatusCode.Created), "document").GetProperty("order").GetInt32());
+            Assert.AreEqual(1, Data(await this.PostAsync("documents", NewDocument("tastingNote", "t2"), HttpStatusCode.Created), "document").GetProperty("order").GetInt32());
         }
 
         [TestMethod]
@@ -577,7 +664,7 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [Timeout(60000)]
+        [Timeout(15000)]
         public async Task DownloadTimeIsLimited()
         {
             await this.server.DisposeAsync();
@@ -594,7 +681,7 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [Timeout(60000)]
+        [Timeout(15000)]
         [DataRow("documents")]
         [DataRow("batch")]
         public async Task DownloadStopsWithTheRequest(string query)
@@ -1062,6 +1149,45 @@ namespace Ploc.Ploud.UnitTests.V2
             {
                 this.Items.Enqueue(telemetry);
             }
+        }
+
+        private sealed class CountingStream : Stream
+        {
+            private const long MaxCount = 4L * DocumentQuota.MaxLength;
+
+            public long Count { get; private set; }
+
+            public override bool CanRead => true;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => false;
+
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                int length = (int)Math.Min(count, MaxCount - this.Count);
+                this.Count += length;
+
+                return length;
+            }
+
+            public override void Flush()
+            {
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
         private sealed class UnknownLengthStream : MemoryStream

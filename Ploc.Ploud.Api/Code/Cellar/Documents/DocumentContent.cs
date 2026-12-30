@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 
 namespace Ploc.Ploud.Api
 {
@@ -28,6 +30,39 @@ namespace Ploc.Ploud.Api
             ["audio/wav"] = 10,
             ["application/zip"] = 11
         };
+
+        private static readonly IReadOnlyDictionary<string, string[]> FileExtensions = new Dictionary<string, string[]>
+        {
+            ["application/msword"] = new[] { ".doc" },
+            ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = new[] { ".docx" },
+            ["application/vnd.ms-excel"] = new[] { ".xls" },
+            ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = new[] { ".xlsx" },
+            ["application/vnd.ms-powerpoint"] = new[] { ".ppt" },
+            ["application/vnd.openxmlformats-officedocument.presentationml.presentation"] = new[] { ".pptx" },
+            ["application/rtf"] = new[] { ".rtf" },
+            ["text/rtf"] = new[] { ".rtf" },
+            ["video/mp4"] = new[] { ".mp4", ".m4v" },
+            ["video/quicktime"] = new[] { ".mov" },
+            ["text/html"] = new[] { ".html", ".htm" },
+            ["text/plain"] = new[] { ".txt" },
+            ["audio/mpeg"] = new[] { ".mp3" },
+            ["audio/mp4"] = new[] { ".m4a", ".mp4" },
+            ["audio/wav"] = new[] { ".wav" },
+            ["application/zip"] = new[] { ".zip" },
+            ["image/jpeg"] = new[] { ".jpg", ".jpeg" },
+            ["image/png"] = new[] { ".png" },
+            ["image/gif"] = new[] { ".gif" },
+            ["image/webp"] = new[] { ".webp" },
+            ["image/heic"] = new[] { ".heic", ".heif" },
+            ["application/pdf"] = new[] { ".pdf" }
+        };
+
+        public static string GetFileName(string name, string contentType)
+        {
+            string[] extensions = FileExtensions[contentType];
+
+            return extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase) ? name : string.Concat(name, extensions[0]);
+        }
 
         public static DocumentContent Create(byte[] data, string contentType)
         {

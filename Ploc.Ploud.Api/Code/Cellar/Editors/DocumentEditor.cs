@@ -62,6 +62,8 @@ namespace Ploc.Ploud.Api
         protected override async Task ReadAsync(CellarChanges changes, CellarFields fields, Document document, bool isNew)
         {
             ReadName(fields, document, isNew);
+            document.Name = DocumentContent.GetFileName(document.Name, document.ContentType);
+            document.OriginalPath = document.Name;
             await ReadParentAsync(changes, fields, document);
             fields.Text("keywords", MaxTextLength, value => document.Keywords = value);
             fields.Text("tags", MaxTextLength, value => document.Tags = value);
@@ -100,7 +102,7 @@ namespace Ploc.Ploud.Api
 
             parent.RejectOthers();
             IReadOnlyList<Document> siblings = await changes.Reader.GetAllAsync<Document>(ParentField, new[] { document.Parent }, Array.Empty<CellarOrder>());
-            document.Order = siblings.Where(sibling => sibling.ParentType == document.ParentType).Select(sibling => sibling.Order + 1).DefaultIfEmpty().Max();
+            document.Order = siblings.Where(sibling => sibling.ParentType == document.ParentType).Select(sibling => sibling.Order).DefaultIfEmpty().Max() + 1;
         }
 
         private static Task UseAsync(CellarChanges changes, Wine wine, Document document, DocumentUsage usage)

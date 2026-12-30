@@ -1081,6 +1081,7 @@ Or give its address in `url`, and PLOUD downloads it:
 
 - `parent.type` is `wine` or `tastingNote`.
 - The first image added to a tasting note becomes its `image`, even without `usage`. A wine only uses an image if `usage` asks for it.
+- `name` is a file name, as in the apps. If it does not have the extension of the file, the server adds it: `Label` becomes `Label.jpg`. Without it, the apps could not open a PDF, for example.
 - `usage` is optional. `image` makes the document the image of the wine or tasting note, `coverImage` the cover image of the wine. A document can't be both. The file must be an image. The previous image is no longer used, but its document is kept.
 - Give only one file: `file`, `content` or `url`.
 - The files in a request total at most 20 MB, downloads included, even in a batch. Beyond that, the API returns `document_too_large`.
