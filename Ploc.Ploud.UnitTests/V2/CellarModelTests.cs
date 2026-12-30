@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Ploc.Ploud.Api;
 using Ploc.Ploud.Library;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Ploc.Ploud.UnitTests.V2
@@ -111,58 +112,34 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("tsintensity", "1=pale,2=medium,3=deep")]
-        [DataRow("tslimpidity", "1=clear,2=veiled,3=hazy,4=cloudy")]
-        [DataRow("tsshine", "1=dull,2=matt,3=bright,4=brilliant,5=crystalClear")]
-        [DataRow("tsfluidity", "1=viscous,2=oily,3=thick,4=flowing,5=fluid")]
-        [DataRow("tsfeeling", "1=defect,2=dubious,3=simple,4=clean,5=complex")]
-        [DataRow("tsintensityv", "1=closed,2=discreet,3=aromatic,4=intense")]
-        [DataRow("tsattaque", "1=weak,2=broad,3=clean,4=powerful")]
-        [DataRow("tssugar", "1=dry,1b=offDry,2=soft,3=mediumSweet,4=sweet")]
-        [DataRow("tsalcohol", "1=low,2=generous,3=rich,4=hot")]
-        [DataRow("tsacidity", "1=flat,2=soft,3=fresh,4=crisp")]
-        [DataRow("tstannin", "1=light,2=rough,3=firm,4=powerful")]
-        [DataRow("tssalty", "1=absent,2=iodized,3=marine,4=seaweed")]
-        [DataRow("tspersistence", "1=short,2=medium,3=long,4=lasting")]
-        public void SheetOptionsHaveStableNames(string field, string expected)
-        {
-            foreach (string option in expected.Split(','))
-            {
-                string[] parts = option.Split('=');
-
-                Assert.AreEqual(parts[1], TastingNotesOptions.GetName(field, string.Concat(field, parts[0])), option);
-            }
-        }
-
-        [TestMethod]
-        [DataRow("tslimpidity", "Limpide,Clear,Límpida,Klar,Limpida,limpide , CLEAR", "clear")]
-        [DataRow("tssugar", "Liquoreux,Sweet,Dulce,Süß,Dolce,Doce", "sweet")]
-        [DataRow("tssugar", "Moelleux,Medium sweet,Semidulce,Lieblich,Amabile,Meio-doce", "mediumSweet")]
-        [DataRow("tsalcohol", "Échauffant,Hot,Ardiente,Hitzig,Alcolico,Caloroso", "hot")]
-        [DataRow("tspersistence", "Longue,Long,Larga,Lang,Lunga,Longa", "long")]
-        public void TranslatedOptionsGiveTheSameName(string field, string texts, string expected)
+        [DataRow("tslimpidity", "Limpide,Clear,Límpida,Klar,Limpida,limpide , CLEAR,TSLIMPIDITY1", "tslimpidity1")]
+        [DataRow("tssugar", "Liquoreux,Sweet,Dulce,Süß,Dolce,Doce", "tssugar4")]
+        [DataRow("tssugar", "Moelleux,Medium sweet,Semidulce,Lieblich,Amabile,Meio-doce", "tssugar3")]
+        [DataRow("tsalcohol", "Échauffant,Hot,Ardiente,Hitzig,Alcolico,Caloroso", "tsalcohol4")]
+        [DataRow("tspersistence", "Longue,Long,Larga,Lang,Lunga,Longa", "tspersistence3")]
+        public void TranslatedOptionsGiveTheSameKey(string field, string texts, string expected)
         {
             foreach (string text in texts.Split(','))
             {
-                Assert.AreEqual(expected, TastingNotesOptions.GetName(field, text), text);
+                Assert.AreEqual(expected, TastingNotesOptions.FindKey(field, text), text);
             }
         }
 
         [TestMethod]
         [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[\"Presque clair\"]}]", "Presque clair")]
-        [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[{\"n\":\"Limpide\"}]}]", "clear")]
-        [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[{\"l\":\"tslimpidity9\"}]}]", null)]
+        [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[{\"n\":\"Limpide\"}]}]", "tslimpidity1")]
+        [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[{\"l\":\"tslimpidity9\"}]}]", "tslimpidity9")]
         [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[\"\"]}]", null)]
         [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"v\":[3]}]", null)]
         [DataRow("[{\"t\":64,\"l\":\"tslimpidity\",\"o\":[{\"l\":\"tslimpidity1\"}]}]", null)]
         [DataRow("[{\"t\":4096,\"v\":[0]},{\"t\":1024,\"v\":[-3]},{\"t\":32768,\"v\":[1e999]}]", null)]
         [DataRow("[{\"t\":16384,\"v\":[{\"h\":\"#ffffff\"}, 3]}]", null)]
         [DataRow("[{\"t\":8192,\"v\":[\"\\ud800\"]}]", null)]
-        public void SheetIgnoresUnexpectedContent(string json, string limpidity)
+        public void FieldsIgnoreUnexpectedContent(string json, string limpidity)
         {
-            TastingNotesSheetModel sheet = TastingNotesFields.Parse(json).Sheet;
+            object[] values = TastingNotesFields.Parse(json).ToModel()?.Values.SelectMany(section => section.Values).Where(value => value != null).ToArray() ?? Array.Empty<object>();
 
-            Assert.AreEqual(limpidity == null ? null : new TastingNotesSheetModel(null, null, null, new TastingNotesVisualModel(null, limpidity, null, null), null, null), sheet);
+            CollectionAssert.AreEqual(limpidity == null ? Array.Empty<object>() : new object[] { limpidity }, values);
         }
 
         [TestMethod]
@@ -173,9 +150,9 @@ namespace Ploc.Ploud.UnitTests.V2
         [DataRow("", null)]
         public void AromaColorIsNullWhenItIsNotValid(string color, string expected)
         {
-            TastingNotesSheetModel sheet = TastingNotesFields.Parse($"[{{\"t\":16384,\"v\":[{{\"n\":\"cerise\",\"h\":\"{color}\"}}]}}]").Sheet;
+            TastingNotesFields fields = TastingNotesFields.Parse($"[{{\"t\":16384,\"v\":[{{\"n\":\"cerise\",\"h\":\"{color}\"}}]}}]");
 
-            Assert.AreEqual(new AromaModel("cerise", expected), sheet.Nose.Aromas.Single());
+            Assert.AreEqual(new AromaModel("cerise", expected), fields.Aromas.Single());
         }
 
         [TestMethod]
@@ -195,7 +172,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             TastingNotesFields fields = TastingNotesFields.Parse(json);
 
-            Assert.AreEqual(expected, fields.Comments);
+            Assert.AreEqual(expected, fields.ToModel()?.Values.First().GetValueOrDefault("tscomments"));
             Assert.IsNull(fields.Place);
             Assert.IsNull(fields.People);
             Assert.IsNull(fields.Meals);

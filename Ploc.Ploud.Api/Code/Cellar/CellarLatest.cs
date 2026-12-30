@@ -66,8 +66,6 @@ namespace Ploc.Ploud.Api
 
         private static LatestTastingNotesModel MapTastingNotes(TastingNotes notes, IReadOnlyDictionary<string, Wine> wines, IReadOnlyDictionary<string, Color> colors)
         {
-            TastingNotesFields fields = TastingNotesFields.Parse(notes.Fields);
-
             return new LatestTastingNotesModel(
                 notes.Identifier,
                 CellarValues.Text(notes.Name),
@@ -76,10 +74,7 @@ namespace Ploc.Ploud.Api
                 CellarValues.Number(notes.Note),
                 CellarEnums.Mood(notes.Mood),
                 TastingNotesColorModel.From(notes.Red, notes.Green, notes.Blue, notes.OcColor),
-                fields.Comments,
-                fields.Place,
-                fields.People,
-                fields.Meals,
+                TastingNotesFields.Parse(notes.Fields).ToModel(),
                 LatestWineReferenceModel.From(notes.Wine, wines, colors));
         }
 

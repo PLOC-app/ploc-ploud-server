@@ -16,6 +16,8 @@
   <ItemGroup>
     <Content Remove="Resources\Translations\*.json" />
     <EmbeddedResource Include="Resources\Translations\*.json" LogicalName="Translations.%(Filename)" WithCulture="false" />
+    <Content Remove="Resources\TastingNotes\**\*.json" />
+    <EmbeddedResource Include="Resources\TastingNotes\Templates\*.json" LogicalName="TastingNotes.Templates.%(Filename)" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>

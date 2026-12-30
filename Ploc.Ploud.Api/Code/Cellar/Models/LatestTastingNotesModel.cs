@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Ploc.Ploud.Api
 {
@@ -10,9 +11,6 @@ namespace Ploc.Ploud.Api
         int? Note,
         string Mood,
         TastingNotesColorModel Color,
-        string Comments,
-        string Place,
-        string People,
-        string Meals,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> Fields,
         LatestWineReferenceModel Wine);
 }

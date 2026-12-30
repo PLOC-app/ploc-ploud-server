@@ -7,6 +7,8 @@ namespace Ploc.Ploud.Api
     {
         public const string ListSeparator = ",";
 
+        private const int ColorLength = 7;
+
         private const int MinYear = 1900;
 
         private const string DefaultCurrency = "EUR";
@@ -66,6 +68,18 @@ namespace Ploc.Ploud.Api
         public static string Color(int red, int green, int blue)
         {
             return IsColorComponent(red) && IsColorComponent(green) && IsColorComponent(blue) ? $"#{red:x2}{green:x2}{blue:x2}" : null;
+        }
+
+        public static (int Red, int Green, int Blue)? ParseColor(string value)
+        {
+            if (value?.Length != ColorLength || value[0] != '#' || !value.Skip(1).All(char.IsAsciiHexDigit))
+            {
+                return null;
+            }
+
+            byte[] components = Convert.FromHexString(value.AsSpan(1));
+
+            return (components[0], components[1], components[2]);
         }
 
         private static bool IsColorComponent(int value)
