@@ -638,7 +638,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/issues?severity=error,w
 | `duplicate-position` | `warning` | Plusieurs bouteilles à la même place d'un casier, sauf dans les emplacements `box` | `row`, `column`, `ids` |
 | `outside-rack` | `warning` | Emplacement hors des limites de son casier | `row`, `column`, `rows`, `columns` |
 | `unreadable-object` | `error` | Objet dont un champ est illisible. Il peut empêcher la lecture de toute sa liste (`cellar_unavailable`) | `fields` |
-| `deleted-object` | `error` | Objet présent mais marqué comme supprimé : la synchronisation ignore ses modifications | |
+| `deleted-object` | `error` | Objet présent mais marqué comme supprimé : la synchronisation ignore les modifications d'un appareil qui n'a pas encore reçu la suppression | |
 | `ambiguous-identifier` | `warning` | Identifiants du même type qui ne diffèrent que par les majuscules | `ids` |
 | `invalid-value` | `warning` | Valeur hors limites, par exemple une note supérieure à 100, un prix négatif ou une devise incorrecte | `field`, `value` |
 | `reversed-period` | `warning` | `drinkPeriod`, `apogee` ou `service` dont le début dépasse la fin | `field`, `from`, `to` |

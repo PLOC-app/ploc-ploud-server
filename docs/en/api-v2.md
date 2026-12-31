@@ -638,7 +638,7 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar/issues?severity=error,w
 | `duplicate-position` | `warning` | Several bottles in the same place of a rack, except in `box` rack items | `row`, `column`, `ids` |
 | `outside-rack` | `warning` | Rack item outside the limits of its rack | `row`, `column`, `rows`, `columns` |
 | `unreadable-object` | `error` | Object with an unreadable field. It can prevent its whole list from being read (`cellar_unavailable`) | `fields` |
-| `deleted-object` | `error` | Object that is present but marked as deleted: sync ignores its changes | |
+| `deleted-object` | `error` | Object that is present but marked as deleted: sync ignores changes from a device that has not received the deletion yet | |
 | `ambiguous-identifier` | `warning` | Identifiers of the same type that differ only by case | `ids` |
 | `invalid-value` | `warning` | Value out of range, such as a rating above 100, a negative price or an invalid currency | `field`, `value` |
 | `reversed-period` | `warning` | `drinkPeriod`, `apogee` or `service` that starts after it ends | `field`, `from`, `to` |

@@ -99,6 +99,7 @@ namespace Ploc.Ploud.Api
                 }
             }
 
+            HashSet<(Type Type, string Identifier)> recreatedKeys = RemoveOutdatedDeletions(syncObjects);
             PloudObjectCollection<DeletedObject> deletedObjects = syncObjects.AllDeletedObjects(cellar);
             
             if (deletedObjects != null && deletedObjects.Count > 0)
@@ -123,12 +124,7 @@ namespace Ploc.Ploud.Api
 
             if (ploudObjectsToUpdate != null && ploudObjectsToUpdate.Count > 0)
             {
-                ploudObjectsToUpdate = await this.RemoveDeletedObjectsAsync(cellar, ploudObjectsToUpdate);
-
-                if (ploudObjectsToUpdate.Count > 0)
-                {
-                    await cellar.SaveAsync(ploudObjectsToUpdate);
-                }
+                await this.SaveObjectsAsync(cellar, syncRequest, ploudObjectsToUpdate, recreatedKeys);
             }
 
             SyncObjectsOptions syncObjectsOptions = new SyncObjectsOptions(syncRequest.LastSyncTime, syncRequest.Device);
@@ -140,61 +136,130 @@ namespace Ploc.Ploud.Api
             return syncResponse;
         }
 
-        private async Task<PloudObjectCollection<IPloudObject>> RemoveDeletedObjectsAsync(ICellar cellar, PloudObjectCollection<IPloudObject> ploudObjects)
+        private static HashSet<(Type Type, string Identifier)> RemoveOutdatedDeletions(SyncObjects syncObjects)
         {
-            if (!ploudObjects.Any(ploudObject => !(ploudObject is DeletedObject)))
+            HashSet<(Type Type, string Identifier)> recreatedKeys = new HashSet<(Type, string)>();
+
+            if (syncObjects.DeletedObjects == null || syncObjects.DeletedObjects.Count == 0)
             {
-                return ploudObjects;
+                return recreatedKeys;
             }
 
-            PloudObjectCollection<DeletedObject> knownDeletedObjects = await cellar.GetAllAsync<DeletedObject>();
-            HashSet<(Type Type, string Identifier)> deletedKeys = new HashSet<(Type, string)>();
+            Dictionary<(Type Type, string Identifier), long> deletionTimes = new Dictionary<(Type, string), long>();
 
-            if (knownDeletedObjects != null)
+            foreach (DeletedObject deletedObject in syncObjects.DeletedObjects)
             {
-                foreach (DeletedObject deletedObject in knownDeletedObjects)
+                if (!TryGetDeletedKey(deletedObject, out (Type Type, string Identifier) key))
                 {
-                    AddDeletedKey(deletedKeys, deletedObject);
-                }
-            }
-
-            foreach (IPloudObject ploudObject in ploudObjects)
-            {
-                if (ploudObject is DeletedObject requestDeletedObject)
-                {
-                    AddDeletedKey(deletedKeys, requestDeletedObject);
-                }
-            }
-
-            PloudObjectCollection<IPloudObject> result = new PloudObjectCollection<IPloudObject>();
-
-            foreach (IPloudObject ploudObject in ploudObjects)
-            {
-                if (!(ploudObject is DeletedObject) && deletedKeys.Contains((ploudObject.GetType(), ploudObject.Identifier)))
-                {
-                    this.logger.LogInformation("SyncService: ignoring update of deleted object {Identifier}", ploudObject.Identifier);
                     continue;
                 }
 
-                result.Add(ploudObject);
+                if (!deletionTimes.TryGetValue(key, out long deletionTime) || deletedObject.Timestamp > deletionTime)
+                {
+                    deletionTimes[key] = deletedObject.Timestamp;
+                }
             }
 
-            return result;
+            foreach (IPloudObject ploudObject in syncObjects.GetReceivedObjects())
+            {
+                (Type Type, string Identifier) key = (ploudObject.GetType(), ploudObject.Identifier);
+
+                if (deletionTimes.TryGetValue(key, out long deletionTime) && ploudObject.Timestamp > deletionTime)
+                {
+                    recreatedKeys.Add(key);
+                }
+            }
+
+            syncObjects.DeletedObjects.RemoveAll(deletedObject => TryGetDeletedKey(deletedObject, out (Type Type, string Identifier) key) && recreatedKeys.Contains(key));
+
+            return recreatedKeys;
         }
 
-        private static void AddDeletedKey(HashSet<(Type Type, string Identifier)> deletedKeys, DeletedObject deletedObject)
+        private async Task SaveObjectsAsync(ICellar cellar, SyncRequest syncRequest, PloudObjectCollection<IPloudObject> ploudObjects, HashSet<(Type Type, string Identifier)> recreatedKeys)
         {
-            if (!Enum.IsDefined(typeof(PloudObjectType), deletedObject.Type))
+            HashSet<(Type Type, string Identifier)> rejectedKeys = new HashSet<(Type, string)>();
+            Dictionary<(Type Type, string Identifier), DeletedObject> knownDeletions = new Dictionary<(Type, string), DeletedObject>();
+
+            if (ploudObjects.Any(ploudObject => !(ploudObject is DeletedObject)))
+            {
+                foreach (DeletedObject deletedObject in await cellar.GetAllAsync<DeletedObject>() ?? new PloudObjectCollection<DeletedObject>())
+                {
+                    if (!TryGetDeletedKey(deletedObject, out (Type Type, string Identifier) key))
+                    {
+                        continue;
+                    }
+
+                    knownDeletions[key] = deletedObject;
+
+                    if (IsSentInResponse(deletedObject, syncRequest) && !recreatedKeys.Contains(key))
+                    {
+                        rejectedKeys.Add(key);
+                    }
+                }
+
+                foreach (DeletedObject deletedObject in ploudObjects.OfType<DeletedObject>())
+                {
+                    if (TryGetDeletedKey(deletedObject, out (Type Type, string Identifier) key))
+                    {
+                        rejectedKeys.Add(key);
+                    }
+                }
+            }
+
+            PloudObjectCollection<IPloudObject> objectsToSave = new PloudObjectCollection<IPloudObject>();
+            PloudObjectCollection<DeletedObject> deletionsToRemove = new PloudObjectCollection<DeletedObject>();
+
+            foreach (IPloudObject ploudObject in ploudObjects)
+            {
+                if (!(ploudObject is DeletedObject))
+                {
+                    (Type Type, string Identifier) key = (ploudObject.GetType(), ploudObject.Identifier);
+
+                    if (rejectedKeys.Contains(key))
+                    {
+                        this.logger.LogInformation("SyncService: ignoring update of deleted object {Identifier}", ploudObject.Identifier);
+                        continue;
+                    }
+
+                    if (knownDeletions.TryGetValue(key, out DeletedObject knownDeletion))
+                    {
+                        this.logger.LogInformation("SyncService: recreating deleted object {Type} {Identifier}", key.Type.Name, key.Identifier);
+                        deletionsToRemove.Add(knownDeletion);
+                    }
+                }
+
+                objectsToSave.Add(ploudObject);
+            }
+
+            if (objectsToSave.Count == 0)
             {
                 return;
             }
 
-            Type ploudObjectType = deletedObject.Type.GetAttribute<MappingToAttribute>()?.Type;
+            bool isSaved = await cellar.SaveAsync(objectsToSave);
 
-            if (ploudObjectType != null)
+            if (isSaved && deletionsToRemove.Count > 0)
             {
-                deletedKeys.Add((ploudObjectType, deletedObject.Identifier));
+                await cellar.DeleteAsync(deletionsToRemove);
             }
+        }
+
+        private static bool IsSentInResponse(DeletedObject deletedObject, SyncRequest syncRequest)
+        {
+            return deletedObject.Timestamp >= syncRequest.LastSyncTime
+                && deletedObject.DeviceIdentifier != null
+                && deletedObject.DeviceIdentifier != syncRequest.Device;
+        }
+
+        private static bool TryGetDeletedKey(DeletedObject deletedObject, out (Type Type, string Identifier) key)
+        {
+            Type ploudObjectType = Enum.IsDefined(typeof(PloudObjectType), deletedObject.Type)
+                ? deletedObject.Type.GetAttribute<MappingToAttribute>()?.Type
+                : null;
+
+            key = (ploudObjectType, deletedObject.Identifier);
+
+            return ploudObjectType != null;
         }
 
         public async Task<Document> GetDocumentAsync(DocumentRequest documentRequest, SyncSettings syncSettings)
