@@ -11,6 +11,8 @@ PLOUD="https://ploud.example.com"
 TOKEN="fake-token"
 ```
 
+For a web front end, the [JavaScript SDK](sdk-js.md) covers the whole API.
+
 ## Postman
 
 The [openapi-v2.yaml](../openapi-v2.yaml) file describes every route in the OpenAPI format. Postman, Bruno and Insomnia can import it.
@@ -25,7 +27,7 @@ Identifiers such as `w1` are examples: replace them with those of your cellar. W
 
 ## Authentication
 
-Send your PLOUD token in the `Authorization` header of every request, except for [translations](#translations). It is not accepted anywhere else, neither in the address nor in a cookie.
+Send your PLOUD token in the `Authorization` header of every request, except for [translations](#translations) and the [SDK](sdk-js.md). It is not accepted anywhere else, neither in the address nor in a cookie.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
@@ -39,6 +41,25 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/token` | What the token allows (`access`) and when it expires (`expires`) |
 | `POST /v2/token/renew` | Extends the token |
 | `POST /v2/token/revoke` | Revokes the token |
+
+### Sign someone in
+
+A web front end gets a token from PLOC, without going through your server. The [SDK](sdk-js.md#sign-in) does this for you. Without it:
+
+1. Create two random values, `state` (256 characters at most) and `verifier` (43 to 128 characters), and keep them in the tab. Compute `challenge`, the SHA-256 of `verifier` in base64url without `=`.
+2. Open `https://api.PLOC.co/v1/sdk/auth?redirect_uri=…&state=…&access=read&challenge=…` in the browser. `access` is `read` or `write`. `redirect_uri` is your page, in `https` with a domain name.
+3. The person comes back to `redirect_uri` with `#code=…&state=…`, or `#error=access_denied&state=…` if they refused. Check that `state` is yours.
+4. Send `{ "Code": "…", "Verifier": "…", "Redirect_Uri": "…" }` with `POST` to `https://api.PLOC.co/v1/sdk/token`, with the same `redirect_uri`. The answer contains `ploud_token`, `access`, `expires` and `server`. A 400 error means that the code is refused, and 503 that PLOC is unavailable.
+5. Check that `server` is the address of your server before sending it the token: the account may belong to another PLOUD server.
+
+### From a browser
+
+A page on any site can call API v2 and `/version` (CORS). The token is still required. Only the `Authorization`, `Content-Type` and `x-ploc-language` headers are accepted, and `Content-Disposition` can be read in the response.
+
+| Route | Purpose |
+|---|---|
+| `GET /v2/sdk/ploud.js` | The [JavaScript SDK](sdk-js.md), without a token |
+| `GET /v2/sdk/version` | Its version, for example `{ "version": "2.0.0" }`, without a token |
 
 ## Cellar routes
 
@@ -1400,14 +1421,15 @@ On a Synology NAS, run the Docker command over SSH, with `sudo` before `docker`.
 | 400 | `download_failed` | The file at `url` could not be downloaded |
 | 400 | `invalid_body` | Body missing, or invalid JSON or `multipart/form-data` |
 | 401 | | Token missing, expired or refused |
-| 403 | | Not allowed by this token |
+| 403 | | Not allowed by this token, or PLOC refuses to extend or revoke it |
 | 404 | `unknown_type` | Unknown type |
 | 404 | `object_not_found` | Object not found |
 | 404 | `template_not_found` | [Sheet template](#sheet-templates) not found |
 | 404 | `content_not_found` | Document without content |
 | 404 | `cellar_not_found` | No cellar on this server for this account |
 | 404 | `translations_not_found` | Texts missing from this version of PLOUD |
-| 404 | | Unknown address, or API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
+| 404 | `api_disabled` | API v2 [disabled](configuration.md#settings) on this server: `/version` then returns `"api": false` under `features` |
+| 404 | | Unknown address |
 | 405 | `type_not_editable` | A document can't be edited: delete it and create another one |
 | 405 | | Method not accepted |
 | 409 | `object_changed` | Object changed since you read it: read it again |
@@ -1427,4 +1449,4 @@ Parameter names are case-sensitive: `pageSize`, not `pagesize`.
 
 ## Privacy
 
-Responses must not be cached (`Cache-Control: no-store`). With the default settings, PLOUD does not write the searched text to its logs. Your web server or proxy, however, may record the full address of each request, including `q`: IIS often does. Turn off query string logging if you want to avoid this.
+Responses must not be cached (`Cache-Control: no-store`), except the SDK file. With the default settings, PLOUD does not write the searched text to its logs. Your web server or proxy, however, may record the full address of each request, including `q`: IIS often does. Turn off query string logging if you want to avoid this.

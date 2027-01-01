@@ -680,6 +680,21 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
+        public async Task PlocIsNotifiedBeforeTheTokenIsRevoked()
+        {
+            int notifications = 0;
+            this.server.Ploc.Respond(FakePlocServer.RevokePath, 200);
+            this.server.Ploc.Received += path => notifications = path == FakePlocServer.RevokePath ? this.server.Ploc.Count(NotificationPath) : notifications;
+            await this.UpdateAsync("wines", "w1", "\"note\": 80");
+            using HttpResponseMessage response = await this.server.SendAsync(HttpMethod.Post, "v2/token/revoke", Account, PloudAccess.Write);
+            await this.server.StopAsync();
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.AreEqual(1, notifications);
+            Assert.AreEqual(1, this.server.Ploc.Count(NotificationPath));
+        }
+
+        [TestMethod]
         public async Task FailedWriteIsNotNotified()
         {
             await this.AssertUpdateFailsAsync("wines", "w1", "\"note\": 101", HttpStatusCode.BadRequest, "invalid_parameter", "note");

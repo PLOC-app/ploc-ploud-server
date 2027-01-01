@@ -48,6 +48,21 @@ namespace Ploc.Ploud.Api
             }
         }
 
+        public Task FlushAsync(SyncSettings cellar)
+        {
+            PendingNotification notification;
+
+            lock (this.gate)
+            {
+                if (!this.notifications.Remove(cellar.PloudFilePath, out notification))
+                {
+                    return Task.CompletedTask;
+                }
+            }
+
+            return this.SendAsync(notification);
+        }
+
         public Task StartAsync(CancellationToken cancellationToken)
         {
             return Task.CompletedTask;

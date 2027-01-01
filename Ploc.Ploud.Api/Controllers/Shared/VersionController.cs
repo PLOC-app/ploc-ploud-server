@@ -1,10 +1,12 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Cors;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ploc.Ploud.Api.Controllers
 {
     [Route("[controller]")]
     [ApiController]
+    [EnableCors(PloudV2.CorsPolicy)]
     public class VersionController : ApiControllerBase
     {
         private readonly PloudSettings ploudSettings;

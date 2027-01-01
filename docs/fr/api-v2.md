@@ -11,6 +11,8 @@ PLOUD="https://ploud.example.com"
 TOKEN="token-fictif"
 ```
 
+Pour un front web, le [SDK JavaScript](sdk-js.md) couvre toute l'API.
+
 ## Postman
 
 Le fichier [openapi-v2.yaml](../openapi-v2.yaml) décrit toutes les routes au format OpenAPI, en anglais. Postman, Bruno et Insomnia savent l'importer.
@@ -25,7 +27,7 @@ Les identifiants comme `w1` sont des exemples : remplacez-les par ceux de votre 
 
 ## Authentification
 
-Envoyez votre token PLOUD dans l'en-tête `Authorization` de chaque requête, sauf pour les [traductions](#traductions). Il n'est accepté nulle part ailleurs, ni dans l'adresse ni dans un cookie.
+Envoyez votre token PLOUD dans l'en-tête `Authorization` de chaque requête, sauf pour les [traductions](#traductions) et le [SDK](sdk-js.md). Il n'est accepté nulle part ailleurs, ni dans l'adresse ni dans un cookie.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
@@ -39,6 +41,25 @@ curl -H "Authorization: Bearer $TOKEN" "$PLOUD/v2/cellar"
 | `GET /v2/token` | Droit du token (`access`) et date d'expiration (`expires`) |
 | `POST /v2/token/renew` | Prolonge le token |
 | `POST /v2/token/revoke` | Révoque le token |
+
+### Connecter un utilisateur
+
+Un front web obtient un token auprès de PLOC, sans passer par votre serveur. Le [SDK](sdk-js.md#connexion) s'en charge. Sans lui :
+
+1. Créez deux valeurs aléatoires, `state` (256 caractères au maximum) et `verifier` (43 à 128 caractères), et gardez-les dans l'onglet. Calculez `challenge`, le SHA-256 de `verifier` en base64url sans `=`.
+2. Ouvrez `https://api.PLOC.co/v1/sdk/auth?redirect_uri=…&state=…&access=read&challenge=…` dans le navigateur. `access` vaut `read` ou `write`. `redirect_uri` est votre page, en `https` avec un nom de domaine.
+3. La personne revient sur `redirect_uri` avec `#code=…&state=…`, ou `#error=access_denied&state=…` si elle a refusé. Vérifiez que `state` est bien le vôtre.
+4. Envoyez `{ "Code": "…", "Verifier": "…", "Redirect_Uri": "…" }` en `POST` à `https://api.PLOC.co/v1/sdk/token`, avec la même adresse `redirect_uri`. La réponse contient `ploud_token`, `access`, `expires` et `server`. Une erreur 400 signifie que le code est refusé, et 503 que PLOC est indisponible.
+5. Vérifiez que `server` est l'adresse de votre serveur avant de lui envoyer le token : le compte peut être rattaché à un autre serveur PLOUD.
+
+### Depuis un navigateur
+
+Une page de n'importe quel site peut appeler l'API v2 et `/version` (CORS). Le token reste nécessaire. Seuls les en-têtes `Authorization`, `Content-Type` et `x-ploc-language` sont acceptés, et `Content-Disposition` est lisible dans la réponse.
+
+| Route | Rôle |
+|---|---|
+| `GET /v2/sdk/ploud.js` | Le [SDK JavaScript](sdk-js.md), sans token |
+| `GET /v2/sdk/version` | Sa version, par exemple `{ "version": "2.0.0" }`, sans token |
 
 ## Routes de la cave
 
@@ -1400,14 +1421,15 @@ Sur un NAS Synology, lancez la commande Docker en SSH, avec `sudo` devant `docke
 | 400 | `download_failed` | Le fichier de `url` n'a pas pu être téléchargé |
 | 400 | `invalid_body` | Corps absent, JSON ou `multipart/form-data` incorrect |
 | 401 | | Token absent, expiré ou refusé |
-| 403 | | Droit insuffisant |
+| 403 | | Droit insuffisant, ou PLOC refuse de prolonger ou de révoquer le token |
 | 404 | `unknown_type` | Type inconnu |
 | 404 | `object_not_found` | Objet introuvable |
 | 404 | `template_not_found` | [Modèle de fiche](#modèles-de-fiche) introuvable |
 | 404 | `content_not_found` | Document sans contenu |
 | 404 | `cellar_not_found` | Aucune cave sur ce serveur pour ce compte |
 | 404 | `translations_not_found` | Textes absents de cette version de PLOUD |
-| 404 | | Adresse inconnue, ou API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
+| 404 | `api_disabled` | API v2 [désactivée](configuration.md#réglages) sur ce serveur : `/version` renvoie alors `"api": false` dans `features` |
+| 404 | | Adresse inconnue |
 | 405 | `type_not_editable` | Un document ne se modifie pas : supprimez-le et créez-en un autre |
 | 405 | | Méthode non acceptée |
 | 409 | `object_changed` | Objet modifié depuis votre lecture : relisez-le |
@@ -1427,4 +1449,4 @@ Les noms de paramètres respectent les majuscules : `pageSize`, pas `pagesize`.
 
 ## Confidentialité
 
-Les réponses ne doivent pas être mises en cache (`Cache-Control: no-store`). PLOUD n'écrit pas le texte recherché dans ses journaux avec les réglages fournis. Votre serveur web ou votre proxy peut en revanche enregistrer l'adresse complète des requêtes, `q` compris : c'est souvent le cas d'IIS. Désactivez l'enregistrement de la chaîne de requête si vous voulez l'éviter.
+Les réponses ne doivent pas être mises en cache (`Cache-Control: no-store`), sauf le fichier du SDK. PLOUD n'écrit pas le texte recherché dans ses journaux avec les réglages fournis. Votre serveur web ou votre proxy peut en revanche enregistrer l'adresse complète des requêtes, `q` compris : c'est souvent le cas d'IIS. Désactivez l'enregistrement de la chaîne de requête si vous voulez l'éviter.

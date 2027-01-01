@@ -54,6 +54,7 @@ namespace Ploc.Ploud.Api
             }
 
             app.UsePloudV2Errors();
+            app.UsePloudV2Cors();
             app.UsePloudFeatures();
             app.UseHttpsRedirection();
             app.UseRouting();

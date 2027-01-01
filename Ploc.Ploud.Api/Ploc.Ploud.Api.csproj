@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Version>2.0.0</Version>
     <UserSecretsId>7c5f9fb4-7587-4019-8e5f-f94e80b113fc</UserSecretsId>
   </PropertyGroup>
 
@@ -19,6 +20,7 @@
     <EmbeddedResource Include="Resources\Translations\*.json" LogicalName="Translations.%(Filename)" WithCulture="false" />
     <Content Remove="Resources\TastingNotes\**\*.json" />
     <EmbeddedResource Include="Resources\TastingNotes\Templates\*.json" LogicalName="TastingNotes.Templates.%(Filename)" WithCulture="false" />
+    <EmbeddedResource Include="..\sdk\js\src\ploud.js" LogicalName="Sdk.ploud.js" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>

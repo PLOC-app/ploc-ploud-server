@@ -25,6 +25,8 @@ namespace Ploc.Ploud.UnitTests.V2
         private readonly ConcurrentQueue<(string Path, string Body)> calls = new();
         private IHost host;
 
+        public event Action<string> Received;
+
         public Uri BaseAddress { get; private set; }
 
         public TimeSpan Delay { get; set; }
@@ -80,6 +82,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             using StreamReader reader = new StreamReader(context.Request.Body);
             this.calls.Enqueue((context.Request.Path, await reader.ReadToEndAsync()));
+            this.Received?.Invoke(context.Request.Path);
 
             await Task.Delay(this.Delay, context.RequestAborted).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 

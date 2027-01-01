@@ -6,6 +6,7 @@ COPY Ploc.Ploud.Api/Ploc.Ploud.Api.csproj Ploc.Ploud.Api/
 RUN dotnet restore Ploc.Ploud.Api/Ploc.Ploud.Api.csproj
 COPY Ploc.Ploud.Library/ Ploc.Ploud.Library/
 COPY Ploc.Ploud.Api/ Ploc.Ploud.Api/
+COPY sdk/js/src/ sdk/js/src/
 RUN dotnet publish Ploc.Ploud.Api/Ploc.Ploud.Api.csproj -c Release --no-restore -o /out \
     && rm -rf /out/runtimes/win* /out/runtimes/osx* /out/runtimes/linux-musl* \
     && mkdir -p /out/data /out/config
