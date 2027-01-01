@@ -8,36 +8,109 @@ namespace Ploc.Ploud.Library
     public sealed class LinuxCryptoServiceProvider : ICryptoServiceProvider
     {
         private static readonly RSAEncryptionPadding RSAEncryptionPadding = RSAEncryptionPadding.OaepSHA256;
+        private static readonly object WriteGate = new object();
+        private readonly string rsaFilePath;
         private RSA rsa;
 
         public LinuxCryptoServiceProvider(int keySize)
+            : this(keySize, GetRsaFilePath())
         {
+        }
+
+        public LinuxCryptoServiceProvider(int keySize, string rsaFilePath)
+        {
+            this.rsaFilePath = rsaFilePath;
             this.Initialize(keySize);
         }
 
         private void Initialize(int keySize)
         {
-            string rsaFilePath = GetRsaFilePath();
-            
-            if (File.Exists(rsaFilePath))
+            this.rsa = RSA.Create(keySize);
+
+            if (!File.Exists(this.rsaFilePath) && this.SaveKey(false))
             {
-                string xmlData = File.ReadAllText(rsaFilePath, Encoding.UTF8);
-                this.rsa = RSA.Create(keySize);
-                this.Import(xmlData);
+                return;
             }
-            else
+
+            this.rsa.FromXmlString(File.ReadAllText(this.rsaFilePath, Encoding.UTF8));
+        }
+
+        private bool SaveKey(bool replaceExisting)
+        {
+            lock (WriteGate)
             {
-                this.rsa = RSA.Create(keySize);
-                this.SaveToFile();
+                if (!replaceExisting && File.Exists(this.rsaFilePath))
+                {
+                    return false;
+                }
+
+                string temporaryFilePath = this.WriteTemporaryFile();
+
+                try
+                {
+                    return this.PublishKey(temporaryFilePath, replaceExisting);
+                }
+                finally
+                {
+                    File.Delete(temporaryFilePath);
+                }
             }
         }
 
-        private void SaveToFile()
+        private bool PublishKey(string temporaryFilePath, bool replaceExisting)
         {
-            string rsaFilePath = GetRsaFilePath();
-            string xmlData = this.Export();
-            
-            File.WriteAllText(rsaFilePath, xmlData);
+            SqliteLockFile lockFile = new SqliteLockFile(string.Concat(this.rsaFilePath, Config.SqliteLockFileExtension));
+
+            if (!lockFile.Lock())
+            {
+                throw new IOException("The encryption key file could not be locked.");
+            }
+
+            try
+            {
+                bool exists = File.Exists(this.rsaFilePath);
+
+                if (exists && !replaceExisting)
+                {
+                    return false;
+                }
+
+                if (exists && !OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(temporaryFilePath, File.GetUnixFileMode(this.rsaFilePath));
+                }
+
+                File.Move(temporaryFilePath, this.rsaFilePath, replaceExisting);
+
+                return true;
+            }
+            finally
+            {
+                lockFile.Unlock();
+            }
+        }
+
+        private string WriteTemporaryFile()
+        {
+            byte[] data = Encoding.UTF8.GetBytes(this.Export());
+            string temporaryFilePath = string.Concat(this.rsaFilePath, ".", Guid.NewGuid().ToString("N"), ".tmp");
+
+            try
+            {
+                using (FileStream fileStream = new FileStream(temporaryFilePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    fileStream.Write(data, 0, data.Length);
+                    fileStream.Flush(true);
+                }
+            }
+            catch
+            {
+                File.Delete(temporaryFilePath);
+
+                throw;
+            }
+
+            return temporaryFilePath;
         }
 
         public string Encrypt(byte[] data)
@@ -64,10 +137,10 @@ namespace Ploc.Ploud.Library
         {
             this.rsa.FromXmlString(data);
 
-            this.SaveToFile();
+            this.SaveKey(true);
         }
 
-        private string GetRsaFilePath()
+        private static string GetRsaFilePath()
         {
             string assemblyLocation = typeof(ICryptoProvider).Assembly.Location;
             string appDirectory = Path.GetDirectoryName(assemblyLocation);

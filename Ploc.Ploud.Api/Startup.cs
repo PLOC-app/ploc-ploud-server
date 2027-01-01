@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Ploc.Ploud.Api.Code.ModelBinders;
+using System.Text.Json.Serialization;
 
 namespace Ploc.Ploud.Api
 {
@@ -37,10 +38,11 @@ namespace Ploc.Ploud.Api
 
             }).AddJsonOptions(options =>
             {
-                options.JsonSerializerOptions.IgnoreNullValues = true;
+                options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             });
 
             services.AddMemoryCache();
+            services.AddPloudV2();
             services.AddApplicationInsightsTelemetry();
         }
 
@@ -51,12 +53,16 @@ namespace Ploc.Ploud.Api
                 app.UseDeveloperExceptionPage();
             }
 
+            app.UsePloudV2Errors();
+            app.UsePloudV2Cors();
+            app.UsePloudFeatures();
             app.UseHttpsRedirection();
             app.UseRouting();
+            app.UseCors();
             app.UseAuthorization();
             app.UseEndpoints(endpoints =>
             {
-                endpoints.MapControllers();
+                endpoints.MapControllers().SecurePloudV2();
             });
         }
     }

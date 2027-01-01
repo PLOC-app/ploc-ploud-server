@@ -79,7 +79,7 @@ namespace Ploc.Ploud.Library
             return this.DeletedObjects;
         }
 
-        public PloudObjectCollection<IPloudObject> AllObjects(ICellar cellar)
+        public PloudObjectCollection<IPloudObject> GetReceivedObjects()
         {
             PloudObjectCollection<IPloudObject> allObjects = new PloudObjectCollection<IPloudObject>();
 
@@ -168,6 +168,12 @@ namespace Ploc.Ploud.Library
                 allObjects.AddRange(this.DeletedObjects);
             }
 
+            return allObjects;
+        }
+
+        public PloudObjectCollection<IPloudObject> AllObjects(ICellar cellar)
+        {
+            PloudObjectCollection<IPloudObject> allObjects = this.GetReceivedObjects();
             DateTime utcNow = DateTime.UtcNow;
 
             foreach (IPloudObject ploudObject in allObjects)

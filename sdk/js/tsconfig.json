@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": [],
+    "strict": true,
+    "exactOptionalPropertyTypes": false,
+    "noEmit": true
+  },
+  "files": ["src/ploud.d.ts", "test/types.ts"]
+}

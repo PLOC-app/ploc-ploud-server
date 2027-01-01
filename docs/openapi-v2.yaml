@@ -1,0 +1,3879 @@
+openapi: 3.0.3
+info:
+  title: PLOUD API
+  version: "2.0"
+  description: |-
+    Read and change a PLOC cellar stored on a PLOUD server.
+
+    The rules, limits and effects of each operation are in the [documentation](https://github.com/PLOC-app/ploc-ploud-server/blob/main/docs/en/api-v2.md).
+    Parameter names are case-sensitive, and an unknown parameter or field is refused.
+externalDocs:
+  description: API v2 documentation
+  url: https://github.com/PLOC-app/ploc-ploud-server/blob/main/docs/en/api-v2.md
+servers:
+  - url: https://ploud.example.com
+    description: Your PLOUD server
+security:
+  - ploudToken: []
+tags:
+  - name: Token
+    description: The token used for the request
+  - name: Cellar
+    description: Summary, issues, batches and file size
+  - name: Statistics
+    description: Counts and totals, with groups
+  - name: Wines
+  - name: Racks
+  - name: Rack slots
+  - name: Tasting notes
+  - name: Orders
+  - name: Documents
+  - name: Countries
+  - name: Regions
+  - name: Appellations
+  - name: Classifications
+  - name: Colors
+  - name: Grapes
+  - name: Bottle formats
+  - name: Owners
+  - name: Vendors
+  - name: Sheet templates
+    description: Fields of the tasting sheets
+  - name: Translations
+    description: Texts to display. No token needed
+  - name: JavaScript SDK
+    description: Client for web pages, served by PLOUD. No token needed
+paths:
+  /v2/token:
+    get:
+      tags: [Token]
+      operationId: getToken
+      summary: Read what the token allows
+      responses:
+        "200":
+          description: Access and expiry of the token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Token' }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/token/renew:
+    post:
+      tags: [Token]
+      operationId: renewToken
+      summary: Extend the token
+      responses:
+        "200":
+          description: New expiry of the token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenRenewal' }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/token/revoke:
+    post:
+      tags: [Token]
+      operationId: revokeToken
+      summary: Revoke the token
+      description: "The token stops working at once."
+      responses:
+        "200":
+          description: Token revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar:
+    get:
+      tags: [Cellar]
+      operationId: getSummary
+      summary: Read the summary of the cellar
+      parameters:
+        - $ref: '#/components/parameters/timeZone'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: Summary of the cellar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Summary' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/issues:
+    get:
+      tags: [Cellar]
+      operationId: listIssues
+      summary: List the issues of the cellar
+      description: "Nothing is changed or repaired."
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/issueCode'
+        - $ref: '#/components/parameters/issueType'
+        - $ref: '#/components/parameters/issueSeverity'
+      responses:
+        "200":
+          description: A page of issues
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssuePage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/batch:
+    post:
+      tags: [Cellar]
+      operationId: applyBatch
+      summary: Apply several operations, all or none
+      description: "Operations are applied in order. At the first error, nothing is saved and `operation` gives the number of the operation at fault, starting at 0. The body is at most 29 MB."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Batch'
+            example:
+              operations:
+                - { action: update, type: wine, id: w1, timestamp: 1717264800000, data: { note: 92 } }
+                - { action: create, type: order, data: { wine: w1, consumptions: 1, occasion: enjoy } }
+                - { action: update, type: rackItem, id: ri1, timestamp: 1717264800000, data: { moveTo: ri2 } }
+                - { action: delete, type: order, id: o1, timestamp: 1714566600000 }
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/NotEditable" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/optimize:
+    post:
+      tags: [Cellar]
+      operationId: optimizeCellar
+      summary: Shrink the file of the cellar
+      description: "Checks the integrity of the file first. Nothing is done if less than 10% can be recovered. No body."
+      responses:
+        "200":
+          description: Size of the file before and after
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Optimization' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Corrupted" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/stats/wines:
+    get:
+      tags: [Statistics]
+      operationId: getWineStats
+      summary: Count wines and bottles
+      parameters:
+        - name: groupBy
+          in: query
+          description: One or two axes, with only one that has several values per object. Without it, only `total` is filled in.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 2
+            uniqueItems: true
+            items:
+              type: string
+              enum: [wine, country, region, appellation, classification, color, vintage, bottleFormat, owner, isFavorite, phase, grape, meal, tag]
+        - name: sort
+          in: query
+          description: Orders the groups by a measure, from largest to smallest.
+          schema:
+            type: string
+            enum: [wines, bottles, unracked, estimateValue, estimatedBottles]
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/inStock'
+        - $ref: '#/components/parameters/timeZone'
+        - $ref: '#/components/parameters/phaseYear'
+      responses:
+        "200":
+          description: Total and groups
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WineStats' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/stats/orders:
+    get:
+      tags: [Statistics]
+      operationId: getOrderStats
+      summary: Count purchases, consumptions and spending
+      parameters:
+        - name: groupBy
+          in: query
+          description: One or two axes, with only one that has several values per object. Without it, only `total` is filled in.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 2
+            uniqueItems: true
+            items:
+              type: string
+              enum: [wine, country, region, appellation, classification, color, vintage, bottleFormat, owner, isFavorite, phase, grape, meal, tag, year, month, occasion, vendor]
+        - name: sort
+          in: query
+          description: Orders the groups by a measure, from largest to smallest.
+          schema:
+            type: string
+            enum: [orders, purchases, consumptions, lastDate]
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/year'
+        - $ref: '#/components/parameters/month'
+        - $ref: '#/components/parameters/occasion'
+        - $ref: '#/components/parameters/vendor'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - $ref: '#/components/parameters/direction'
+        - $ref: '#/components/parameters/timeZone'
+      responses:
+        "200":
+          description: Total and groups
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderStats' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/stats/racks:
+    get:
+      tags: [Statistics]
+      operationId: getRackStats
+      summary: Count the slots of the racks
+      description: "With a wine axis or filter, only occupied slots are counted, and `sort` refuses `capacity` and `free`."
+      parameters:
+        - name: groupBy
+          in: query
+          description: One or two axes, with only one that has several values per object. Without it, only `total` is filled in.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 2
+            uniqueItems: true
+            items:
+              type: string
+              enum: [wine, country, region, appellation, classification, color, vintage, bottleFormat, owner, isFavorite, phase, grape, meal, tag, rack, rackItemTag]
+        - name: sort
+          in: query
+          description: Orders the groups by a measure, from largest to smallest.
+          schema:
+            type: string
+            enum: [wines, occupied, capacity, free]
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/rack'
+        - $ref: '#/components/parameters/rackItemTag'
+        - $ref: '#/components/parameters/timeZone'
+        - $ref: '#/components/parameters/phaseYear'
+      responses:
+        "200":
+          description: Total and groups
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackStats' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/stats/tasting-notes:
+    get:
+      tags: [Statistics]
+      operationId: getTastingNoteStats
+      summary: Count tasting notes and compute their average
+      parameters:
+        - name: groupBy
+          in: query
+          description: One or two axes, with only one that has several values per object. Without it, only `total` is filled in.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 2
+            uniqueItems: true
+            items:
+              type: string
+              enum: [wine, country, region, appellation, classification, color, vintage, bottleFormat, owner, isFavorite, phase, grape, meal, tag, year, month, mood, source, template, tastingNoteVintage, place, person, tastingNoteMeal, aroma]
+        - name: sort
+          in: query
+          description: Orders the groups by a measure, from largest to smallest.
+          schema:
+            type: string
+            enum: [tastingNotes, rated, averageNote, minNote, maxNote, lastDate]
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/year'
+        - $ref: '#/components/parameters/month'
+        - $ref: '#/components/parameters/mood'
+        - $ref: '#/components/parameters/source'
+        - $ref: '#/components/parameters/template'
+        - $ref: '#/components/parameters/tastingNoteVintage'
+        - $ref: '#/components/parameters/place'
+        - $ref: '#/components/parameters/person'
+        - $ref: '#/components/parameters/tastingNoteMeal'
+        - $ref: '#/components/parameters/aroma'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - $ref: '#/components/parameters/timeZone'
+      responses:
+        "200":
+          description: Total and groups
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TastingNoteStats' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/wines:
+    get:
+      tags: [Wines]
+      operationId: listWines
+      summary: List wines
+      description: "`rackItems`, `orders`, `tastingNotes` and `documents` are only present when `include` asks for them."
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/include'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/inStock'
+        - $ref: '#/components/parameters/timeZone'
+        - $ref: '#/components/parameters/phaseYear'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: A page of wines
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WinePage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Wines]
+      operationId: createWine
+      summary: Create a wine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/WineFields'
+              required: [name]
+            example:
+              name: Château Exemple
+              vintage: 2018
+              appellation: "2719"
+              grapes: 87% Cabernet sauvignon, 13% Merlot
+              estimatePrice: 45
+              drinkPeriod: { from: 2025, to: 2040 }
+              meals: [redMeat, cheese]
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/wines/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Wines]
+      operationId: getWine
+      summary: Read a wine
+      description: "`rackItems`, `orders`, `tastingNotes` and `documents` are always present."
+      parameters:
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: The wine
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WineDetail' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Wines]
+      operationId: updateWine
+      summary: Change a wine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/WineFields'
+            example:
+              timestamp: 1717264800000
+              note: 92
+              comments: null
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Wines]
+      operationId: deleteWine
+      summary: Delete a wine
+      description: "Permanent. Also deletes its orders, tasting notes and documents. Its slots stay in the racks, empty."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/racks:
+    get:
+      tags: [Racks]
+      operationId: listRacks
+      summary: List racks
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of racks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Racks]
+      operationId: createRack
+      summary: Create a rack
+      description: "Choose either `populateRackItems` or `rackItems`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/NewRackFields'
+              required: [name, rows, columns]
+            example:
+              name: Wall
+              rows: 6
+              columns: 8
+              populateRackItems: true
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/racks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Racks]
+      operationId: getRack
+      summary: Read a rack
+      responses:
+        "200":
+          description: The rack
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rack' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Racks]
+      operationId: updateRack
+      summary: Change a rack
+      description: "A smaller grid deletes the slots outside it, unless one holds a bottle."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/RackChanges'
+            example:
+              timestamp: 1717264800000
+              name: Cellar wall
+              rows: 8
+              populateRackItems: true
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Racks]
+      operationId: deleteRack
+      summary: Delete a rack
+      description: "Also deletes its slots. Refused with `slot_occupied` if a slot holds a bottle."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/racks/{id}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [Racks]
+      operationId: duplicateRack
+      summary: Duplicate a rack, without its wines
+      description: "No body. Each call creates a copy."
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/rack-items:
+    get:
+      tags: [Rack slots]
+      operationId: listRackItems
+      summary: List slots
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/rack'
+        - $ref: '#/components/parameters/rackItemTag'
+        - $ref: '#/components/parameters/timeZone'
+        - $ref: '#/components/parameters/phaseYear'
+      responses:
+        "200":
+          description: A page of slots
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackItemPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Rack slots]
+      operationId: createRackItem
+      summary: Create a slot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/NewRackItemFields'
+              required: [rack, row, column]
+            example:
+              rack: r1
+              row: 0
+              column: 1
+              wine: w1
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/rack-items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Rack slots]
+      operationId: getRackItem
+      summary: Read a slot
+      responses:
+        "200":
+          description: The slot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackItem' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Rack slots]
+      operationId: updateRackItem
+      summary: Change a slot
+      description: "Also places, moves, takes out or drinks a bottle. `moveTo` is used without `wine` or `order`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/RackItemChanges'
+            examples:
+              drink:
+                summary: Drink the bottle
+                value: { timestamp: 1717264800000, wine: null, order: { occasion: enjoy } }
+              place:
+                summary: Place a bottle
+                value: { timestamp: 1717264800000, wine: w1 }
+              buy:
+                summary: Place a bottle and create the purchase
+                value: { timestamp: 1717264800000, wine: w1, order: { purchases: 6, unitPrice: 14.5 } }
+              move:
+                summary: Move the bottle to another slot
+                value: { timestamp: 1717264800000, moveTo: ri2 }
+              takeOut:
+                summary: Take the bottle out without drinking it
+                value: { timestamp: 1717264800000, wine: null }
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Rack slots]
+      operationId: deleteRackItem
+      summary: Delete a slot
+      description: "Refused with `slot_occupied` if the slot holds a bottle."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/tasting-notes:
+    get:
+      tags: [Tasting notes]
+      operationId: listTastingNotes
+      summary: List tasting notes
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/year'
+        - $ref: '#/components/parameters/month'
+        - $ref: '#/components/parameters/mood'
+        - $ref: '#/components/parameters/source'
+        - $ref: '#/components/parameters/template'
+        - $ref: '#/components/parameters/tastingNoteVintage'
+        - $ref: '#/components/parameters/place'
+        - $ref: '#/components/parameters/person'
+        - $ref: '#/components/parameters/tastingNoteMeal'
+        - $ref: '#/components/parameters/aroma'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - $ref: '#/components/parameters/timeZone'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: A page of tasting notes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TastingNotePage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Tasting notes]
+      operationId: createTastingNote
+      summary: Create a tasting note
+      description: "`name` is required without `wine`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/NewTastingNoteFields'
+            example:
+              wine: w1
+              template: expert
+              note: 92
+              mood: happy
+              color: { hex: "#800000" }
+              fields:
+                introduction: { tsplace: Chez Paul, tscarafage: 2 }
+                tsvisual: { tslimpidity: tslimpidity1 }
+                tsnose: { tsaromas: [{ name: cherry, hex: "#c9193a" }] }
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/tasting-notes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Tasting notes]
+      operationId: getTastingNote
+      summary: Read a tasting note
+      parameters:
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: The tasting note
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TastingNoteDetail' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Tasting notes]
+      operationId: updateTastingNote
+      summary: Change a tasting note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/TastingNoteFields'
+            example:
+              timestamp: 1717264800000
+              note: 94
+              fields:
+                introduction: { tspeople: "Anne, Marc" }
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Tasting notes]
+      operationId: deleteTastingNote
+      summary: Delete a tasting note
+      description: "Also deletes its documents."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/orders:
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: List orders
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/wine'
+        - $ref: '#/components/parameters/country'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/appellation'
+        - $ref: '#/components/parameters/classification'
+        - $ref: '#/components/parameters/color'
+        - $ref: '#/components/parameters/vintage'
+        - $ref: '#/components/parameters/bottleFormat'
+        - $ref: '#/components/parameters/owner'
+        - $ref: '#/components/parameters/isFavorite'
+        - $ref: '#/components/parameters/phase'
+        - $ref: '#/components/parameters/grape'
+        - $ref: '#/components/parameters/meal'
+        - $ref: '#/components/parameters/tag'
+        - $ref: '#/components/parameters/year'
+        - $ref: '#/components/parameters/month'
+        - $ref: '#/components/parameters/occasion'
+        - $ref: '#/components/parameters/vendor'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - $ref: '#/components/parameters/direction'
+        - $ref: '#/components/parameters/timeZone'
+      responses:
+        "200":
+          description: A page of orders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Create an order
+      description: "`purchases` or `consumptions` must be above 0. The stock of the wine is worked out again."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/OrderFields'
+              required: [wine]
+            example:
+              wine: w1
+              purchases: 6
+              date: "2024-06-01T10:00:00+02:00"
+              unitPrice: 14.5
+              currency: EUR
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Read an order
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Orders]
+      operationId: updateOrder
+      summary: Change an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/OrderFields'
+            example:
+              timestamp: 1717264800000
+              unitPrice: 15
+              comments: null
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Orders]
+      operationId: deleteOrder
+      summary: Delete an order
+      description: "The stock of the wine is worked out again."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/documents:
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: List documents
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/parent'
+      responses:
+        "200":
+          description: A page of documents
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Documents]
+      operationId: createDocument
+      summary: Add a document
+      description: "Give only one file: the `file` part, or `content` or `url` in JSON. The files of a request total at most 20 MB, and the body is at most 29 MB."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data, file]
+              properties:
+                data:
+                  type: string
+                  description: JSON object with the same fields as the JSON body, except `content` and `url`
+                file:
+                  type: string
+                  format: binary
+            example:
+              data: '{ "name": "Label", "parent": { "type": "wine", "id": "w1" }, "usage": "image" }'
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/DocumentFields'
+                - $ref: '#/components/schemas/DocumentSource'
+            example:
+              name: Note
+              parent: { type: wine, id: w1 }
+              content: VW5lIG5vdGU=
+              contentType: text/plain
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/documents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: Read a document
+      responses:
+        "200":
+          description: The document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Documents]
+      operationId: deleteDocument
+      summary: Delete a document
+      description: "Also removes it from the wines and tasting notes that use it. Deleting a folder deletes the documents it contains."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/documents/{id}/content:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Documents]
+      operationId: getDocumentContent
+      summary: Download the file of a document
+      description: "JPEG, PNG, WebP, GIF and HEIC images keep their type. Any other file is an attachment."
+      responses:
+        "200":
+          description: The file
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/countries:
+    get:
+      tags: [Countries]
+      operationId: listCountries
+      summary: List countries
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of countries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CountryPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Countries]
+      operationId: createCountry
+      summary: Create a country
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/NameFields'
+              required: [name]
+            example:
+              name: Exampleland
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/countries/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Countries]
+      operationId: getCountry
+      summary: Read a country
+      responses:
+        "200":
+          description: The country
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Country' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Countries]
+      operationId: updateCountry
+      summary: Change a country
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/NameFields'
+            example:
+              timestamp: 1717264800000
+              name: New name
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Countries]
+      operationId: deleteCountry
+      summary: Delete a country
+      description: "Also deletes its regions and their appellations. Wines are kept, without these links."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/regions:
+    get:
+      tags: [Regions]
+      operationId: listRegions
+      summary: List regions
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/countryId'
+      responses:
+        "200":
+          description: A page of regions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegionPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Regions]
+      operationId: createRegion
+      summary: Create a region
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/RegionFields'
+              required: [name, country]
+            example:
+              name: Example region
+              country: "2584"
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/regions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Regions]
+      operationId: getRegion
+      summary: Read a region
+      responses:
+        "200":
+          description: The region
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Region' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Regions]
+      operationId: updateRegion
+      summary: Change a region
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/RegionFields'
+            example:
+              timestamp: 1717264800000
+              name: New name
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Regions]
+      operationId: deleteRegion
+      summary: Delete a region
+      description: "Also deletes its appellations. Wines are kept, with their country."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/appellations:
+    get:
+      tags: [Appellations]
+      operationId: listAppellations
+      summary: List appellations
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/regionId'
+        - $ref: '#/components/parameters/countryId'
+      responses:
+        "200":
+          description: A page of appellations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppellationPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Appellations]
+      operationId: createAppellation
+      summary: Create an appellation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/AppellationFields'
+              required: [name, region]
+            example:
+              name: Example appellation
+              region: "2686"
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/appellations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Appellations]
+      operationId: getAppellation
+      summary: Read an appellation
+      responses:
+        "200":
+          description: The appellation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appellation' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Appellations]
+      operationId: updateAppellation
+      summary: Change an appellation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/AppellationFields'
+            example:
+              timestamp: 1717264800000
+              name: New name
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Appellations]
+      operationId: deleteAppellation
+      summary: Delete an appellation
+      description: "Wines are kept, without this link."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/classifications:
+    get:
+      tags: [Classifications]
+      operationId: listClassifications
+      summary: List classifications
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of classifications
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClassificationPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Classifications]
+      operationId: createClassification
+      summary: Create a classification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/NameFields'
+              required: [name]
+            example:
+              name: Example classification
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/classifications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Classifications]
+      operationId: getClassification
+      summary: Read a classification
+      responses:
+        "200":
+          description: The classification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Classification' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Classifications]
+      operationId: updateClassification
+      summary: Change a classification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/NameFields'
+            example:
+              timestamp: 1717264800000
+              name: New name
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Classifications]
+      operationId: deleteClassification
+      summary: Delete a classification
+      description: "Wines are kept, without this link."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/colors:
+    get:
+      tags: [Colors]
+      operationId: listColors
+      summary: List colors
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of colors
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ColorPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Colors]
+      operationId: createColor
+      summary: Create a color
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/ColorFields'
+              required: [name, hex]
+            example:
+              name: Orange
+              hex: "#e08a3c"
+              ocValue: misc
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/colors/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Colors]
+      operationId: getColor
+      summary: Read a color
+      responses:
+        "200":
+          description: The color
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Color' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Colors]
+      operationId: updateColor
+      summary: Change a color
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/ColorFields'
+            example:
+              timestamp: 1717264800000
+              hex: "#d9822b"
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Colors]
+      operationId: deleteColor
+      summary: Delete a color
+      description: "Wines are kept, without this link."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/grapes:
+    get:
+      tags: [Grapes]
+      operationId: listGrapes
+      summary: List grapes
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of grapes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrapePage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Grapes]
+      operationId: createGrape
+      summary: Create a grape
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/NameFields'
+              required: [name]
+            example:
+              name: Example grape
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/grapes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Grapes]
+      operationId: getGrape
+      summary: Read a grape
+      responses:
+        "200":
+          description: The grape
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grape' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Grapes]
+      operationId: updateGrape
+      summary: Change a grape
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/NameFields'
+            example:
+              timestamp: 1717264800000
+              name: New name
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Grapes]
+      operationId: deleteGrape
+      summary: Delete a grape
+      description: "Does not change wines: their `grapes` field is a text."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/bottle-formats:
+    get:
+      tags: [Bottle formats]
+      operationId: listBottleFormats
+      summary: List bottle formats
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of bottle formats
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleFormatPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Bottle formats]
+      operationId: createBottleFormat
+      summary: Create a bottle format
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/BottleFormatFields'
+              required: [name]
+            example:
+              name: Magnum
+              volume: 1.5
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/bottle-formats/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Bottle formats]
+      operationId: getBottleFormat
+      summary: Read a bottle format
+      responses:
+        "200":
+          description: The bottle format
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleFormat' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Bottle formats]
+      operationId: updateBottleFormat
+      summary: Change a bottle format
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/BottleFormatFields'
+            example:
+              timestamp: 1717264800000
+              volume: 3
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Bottle formats]
+      operationId: deleteBottleFormat
+      summary: Delete a bottle format
+      description: "Wines are kept, without this link."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/owners:
+    get:
+      tags: [Owners]
+      operationId: listOwners
+      summary: List owners
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of owners
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnerPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Owners]
+      operationId: createOwner
+      summary: Create an owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/ContactFields'
+              required: [name]
+            example:
+              name: Domaine Exemple
+              country: "2584"
+              website: https://example.com
+              city: Margaux
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/owners/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Owners]
+      operationId: getOwner
+      summary: Read an owner
+      responses:
+        "200":
+          description: The owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactDetail' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Owners]
+      operationId: updateOwner
+      summary: Change an owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/ContactFields'
+            example:
+              timestamp: 1717264800000
+              email: contact@example.com
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Owners]
+      operationId: deleteOwner
+      summary: Delete an owner
+      description: "Also deletes its documents. Wines are kept, without this owner."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/vendors:
+    get:
+      tags: [Vendors]
+      operationId: listVendors
+      summary: List vendors
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/q'
+      responses:
+        "200":
+          description: A page of vendors
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VendorPage' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Vendors]
+      operationId: createVendor
+      summary: Create a vendor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewObject'
+                - $ref: '#/components/schemas/ContactFields'
+              required: [name]
+            example:
+              name: Wine shop
+              country: "2584"
+              website: https://example.com
+              city: Bordeaux
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/vendors/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Vendors]
+      operationId: getVendor
+      summary: Read a vendor
+      responses:
+        "200":
+          description: The vendor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactDetail' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [Vendors]
+      operationId: updateVendor
+      summary: Change a vendor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ObjectVersion'
+                - $ref: '#/components/schemas/ContactFields'
+            example:
+              timestamp: 1717264800000
+              email: contact@example.com
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Vendors]
+      operationId: deleteVendor
+      summary: Delete a vendor
+      description: "Also deletes its documents. Orders are kept, without this vendor."
+      parameters:
+        - $ref: '#/components/parameters/timestamp'
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/tasting-note-templates:
+    get:
+      tags: [Sheet templates]
+      operationId: listTemplates
+      summary: List the sheet templates
+      parameters:
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: All templates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TemplateList' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Sheet templates]
+      operationId: createTemplate
+      summary: Add a sheet template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTemplate'
+            example:
+              name: quick
+              fields:
+                - t: 1
+                  f:
+                    - { t: 65552, l: tsdate }
+                    - { t: 67586, l: tsplace }
+                    - { t: 2, n: INAO glass }
+                - t: 1
+                  n: Pairings
+                  f:
+                    - { t: 64, n: Cheese, o: [{ n: Comté }, { n: Brie }] }
+      responses:
+        "201": { $ref: '#/components/responses/Created' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/cellar/tasting-note-templates/{name}:
+    parameters:
+      - $ref: '#/components/parameters/templateName'
+    get:
+      tags: [Sheet templates]
+      operationId: getTemplate
+      summary: Read a sheet template
+      parameters:
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: The template
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Sheet templates]
+      operationId: deleteTemplate
+      summary: Delete an added sheet template
+      description: "`simple` and `expert` cannot be deleted. Existing notes do not change."
+      responses:
+        "200": { $ref: '#/components/responses/Changed' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/translations:
+    get:
+      tags: [Translations]
+      operationId: getTranslations
+      summary: Read the texts to display
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/languageHeader'
+      responses:
+        "200":
+          description: Texts in the chosen language
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Translations' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v2/translations/languages:
+    get:
+      tags: [Translations]
+      operationId: listLanguages
+      summary: List the supported languages
+      security: []
+      responses:
+        "200":
+          description: Supported languages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageList' }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v2/sdk/ploud.js:
+    get:
+      tags: [JavaScript SDK]
+      operationId: getSdk
+      summary: Download the JavaScript SDK
+      description: "ES module in the same version as the server. See the [guide](https://github.com/PLOC-app/ploc-ploud-server/blob/main/docs/en/sdk-js.md)."
+      security: []
+      responses:
+        "200":
+          description: The module
+          content:
+            text/javascript:
+              schema: { type: string }
+  /v2/sdk/version:
+    get:
+      tags: [JavaScript SDK]
+      operationId: getSdkVersion
+      summary: Read the version of the JavaScript SDK
+      security: []
+      responses:
+        "200":
+          description: Version of the SDK and of the server
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SdkVersion' }
+components:
+  securitySchemes:
+    ploudToken:
+      type: http
+      scheme: bearer
+      description: PLOUD token. `read` and `write` tokens can read, only `write` tokens can write.
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      description: Identifier of the object
+      schema: { type: string }
+    templateName:
+      name: name
+      in: path
+      required: true
+      description: Name of the template
+      schema: { type: string }
+      example: expert
+    timestamp:
+      name: timestamp
+      in: query
+      required: true
+      description: Version of the object, as you read it
+      schema: { type: integer, format: int64 }
+      example: 1717264800000
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    pageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    q:
+      name: q
+      in: query
+      description: Every word must be in the name, ignoring accents and case. For wines, the cuvée is searched too.
+      schema: { type: string, minLength: 2, maxLength: 100 }
+      example: chateau margaux
+    include:
+      name: include
+      in: query
+      description: Lists to add to each wine
+      style: form
+      explode: false
+      schema:
+        type: array
+        items: { type: string, enum: [rackItems, orders, tastingNotes, documents] }
+    language:
+      name: language
+      in: query
+      description: Language of `translations`
+      schema: { type: string }
+      example: en
+    languageHeader:
+      name: x-ploc-language
+      in: header
+      description: Language of `translations`, used without `language` and before `Accept-Language`. An unsupported language is ignored.
+      schema: { type: string }
+      example: en
+    timeZone:
+      name: timeZone
+      in: query
+      description: Time zone of the days, months and years
+      schema: { type: string, default: UTC }
+      example: Europe/Paris
+    phaseYear:
+      name: phaseYear
+      in: query
+      description: Year used to compute `phase`. The current year by default.
+      schema: { type: integer, minimum: 1, maximum: 9999 }
+      example: 2028
+    inStock:
+      name: inStock
+      in: query
+      description: "`true` for at least one bottle, `false` for none"
+      schema: { type: boolean }
+    from:
+      name: from
+      in: query
+      description: First day, included
+      schema: { type: string, format: date }
+      example: "2026-01-01"
+    to:
+      name: to
+      in: query
+      description: Last day, included
+      schema: { type: string, format: date }
+      example: "2026-12-31"
+    direction:
+      name: direction
+      in: query
+      description: "`in` for purchases, `out` for consumptions"
+      schema: { type: string, enum: [in, out] }
+    limit:
+      name: limit
+      in: query
+      description: Maximum number of groups
+      schema: { type: integer, minimum: 1 }
+      example: 10
+    countryId:
+      name: country
+      in: query
+      description: Identifier of the country
+      schema: { type: string }
+      example: "2584"
+    regionId:
+      name: region
+      in: query
+      description: Identifier of the region
+      schema: { type: string }
+      example: "2686"
+    parent:
+      name: parent
+      in: query
+      description: Identifier of the parent object
+      schema: { type: string }
+      example: w1
+    wine:
+      name: wine
+      in: query
+      description: "Identifier of the wine, or several separated by commas"
+      schema: { type: string }
+      example: w1
+    country:
+      name: country
+      in: query
+      description: "Identifier of the country, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "2584"
+    region:
+      name: region
+      in: query
+      description: "Identifier of the region, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "2686"
+    appellation:
+      name: appellation
+      in: query
+      description: "Identifier of the appellation, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "2719"
+    classification:
+      name: classification
+      in: query
+      description: "Identifier of the classification, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: c1
+    color:
+      name: color
+      in: query
+      description: "Identifier of the color, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "8024"
+    vintage:
+      name: vintage
+      in: query
+      description: "Vintage of the wine record, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "2018"
+    bottleFormat:
+      name: bottleFormat
+      in: query
+      description: "Identifier of the bottle format, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "7585"
+    owner:
+      name: owner
+      in: query
+      description: "Identifier of the owner, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: p1
+    isFavorite:
+      name: isFavorite
+      in: query
+      description: "`true` or `false`"
+      schema: { type: string }
+      example: "true"
+    phase:
+      name: phase
+      in: query
+      description: "`tooYoung`, `ready`, `apogee` or `past`, or several separated by commas. `none` if unknown."
+      schema: { type: string }
+      example: "ready,apogee"
+    grape:
+      name: grape
+      in: query
+      description: "Name of the grape, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: Merlot
+    meal:
+      name: meal
+      in: query
+      description: "Value of `meals`, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: redMeat
+    tag:
+      name: tag
+      in: query
+      description: "Tag of the wine, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: keep
+    year:
+      name: year
+      in: query
+      description: "Year, or several separated by commas. `none` without a date."
+      schema: { type: string }
+      example: "2026"
+    month:
+      name: month
+      in: query
+      description: "Month, or several separated by commas. `none` without a date."
+      schema: { type: string }
+      example: 2026-05
+    occasion:
+      name: occasion
+      in: query
+      description: "Occasion of the order, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: enjoy
+    vendor:
+      name: vendor
+      in: query
+      description: "Identifier of the vendor, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: v1
+    rack:
+      name: rack
+      in: query
+      description: "Identifier of the rack, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: r1
+    rackItemTag:
+      name: rackItemTag
+      in: query
+      description: "Tag of the slot, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: keep
+    mood:
+      name: mood
+      in: query
+      description: "Mood, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: happy
+    source:
+      name: source
+      in: query
+      description: "`me`, `professional`, `winery`, `plocr` or `paid`, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: me
+    template:
+      name: template
+      in: query
+      description: "Sheet template, or several separated by commas. `none` if PLOUD does not recognize it."
+      schema: { type: string }
+      example: expert
+    tastingNoteVintage:
+      name: tastingNoteVintage
+      in: query
+      description: "Vintage tasted, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: "2018"
+    place:
+      name: place
+      in: query
+      description: "Place of the tasting, one value only. `none` if not filled in."
+      schema: { type: string }
+      example: Chez Paul
+    person:
+      name: person
+      in: query
+      description: "Person present, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: Anne
+    tastingNoteMeal:
+      name: tastingNoteMeal
+      in: query
+      description: "Dish, or several separated by commas. `none` if not filled in."
+      schema: { type: string }
+      example: Lamb
+    aroma:
+      name: aroma
+      in: query
+      description: "Aroma of the sheet, one value only. `none` if not filled in."
+      schema: { type: string }
+      example: cherry
+    issueCode:
+      name: code
+      in: query
+      style: form
+      explode: false
+      schema:
+        type: array
+        items: { $ref: '#/components/schemas/IssueCode' }
+    issueType:
+      name: type
+      in: query
+      style: form
+      explode: false
+      schema:
+        type: array
+        items: { $ref: '#/components/schemas/IssueObjectType' }
+    issueSeverity:
+      name: severity
+      in: query
+      style: form
+      explode: false
+      schema:
+        type: array
+        items: { $ref: '#/components/schemas/IssueSeverity' }
+  responses:
+    Created:
+      description: Objects saved and deleted
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Changes' }
+    Changed:
+      description: Objects saved and deleted. Both lists are empty if nothing had to change.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Changes' }
+    BadRequest:
+      description: "`unknown_parameter`, `invalid_parameter`, `download_failed` or `invalid_body`"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: invalid_parameter, parameter: pageSize }
+    Unauthorized:
+      description: "Token missing, expired or refused"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error }
+    Forbidden:
+      description: "Not allowed by this token"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error }
+    NotFound:
+      description: "`unknown_type`, `object_not_found`, `template_not_found`, `content_not_found`, `cellar_not_found`, `translations_not_found` or `api_disabled`"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: object_not_found }
+    NotEditable:
+      description: "`type_not_editable`: a document cannot be changed"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: type_not_editable }
+    Conflict:
+      description: "`object_changed`, `identifier_used`, `slot_occupied`, `template_exists`, `template_read_only` or `too_many_templates`"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: object_changed }
+    TooLarge:
+      description: "`body_too_large` or `document_too_large`"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: body_too_large }
+    UnsupportedMediaType:
+      description: "`invalid_body`: `Content-Type` header missing or refused"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: invalid_body }
+    Corrupted:
+      description: "`cellar_corrupted`: the file is damaged, check the server logs"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: cellar_corrupted, count: 3 }
+    Unavailable:
+      description: "`cellar_unavailable`, or no `error` if the authorization is temporarily impossible. Try again later."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, error: cellar_unavailable }
+  schemas:
+    Error:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [error] }
+        error:
+          type: string
+          description: Present when the server can tell the cause
+          enum: [unknown_parameter, invalid_parameter, download_failed, invalid_body, unknown_type, object_not_found, template_not_found, content_not_found, cellar_not_found, translations_not_found, api_disabled, type_not_editable, object_changed, identifier_used, slot_occupied, template_exists, template_read_only, too_many_templates, body_too_large, document_too_large, cellar_corrupted, cellar_unavailable]
+        parameter: { type: string, description: Parameter or field at fault }
+        operation: { type: integer, description: "Number of the operation at fault in a batch, starting at 0" }
+        count: { type: integer, description: "Number of problems found, for `cellar_corrupted`" }
+    Success:
+      type: object
+      properties:
+        status: { type: string }
+    SdkVersion:
+      type: object
+      required: [version]
+      properties:
+        version: { type: string, example: 2.0.0 }
+    Token:
+      type: object
+      required: [access, expires]
+      properties:
+        access: { type: string, enum: [read, write] }
+        expires: { type: string, format: date-time }
+    TokenRenewal:
+      type: object
+      required: [expires]
+      properties:
+        expires: { type: string, format: date-time }
+    TextsByKey:
+      type: object
+      description: Texts of the sheet keys present in the response
+      additionalProperties: { type: string }
+      example: { tslimpidity: Limpidity, tslimpidity1: Clear }
+    Translations:
+      type: object
+      required: [language, translations]
+      properties:
+        language: { type: string, example: en }
+        translations:
+          type: object
+          additionalProperties: { type: string }
+          example: { order.occasion.beurk: Yuck, wine.meals.redMeat: red meats }
+    LanguageList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [code, name, emoji]
+            properties:
+              code: { type: string, example: en }
+              name: { type: string, example: English }
+              emoji: { type: string, example: 🇬🇧 }
+    Reference:
+      type: object
+      nullable: true
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true, description: "`null` if the object was deleted" }
+      example: { id: "2584", name: France }
+    Location:
+      type: object
+      nullable: true
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    Image:
+      type: object
+      nullable: true
+      required: [id, width, height]
+      properties:
+        id: { type: string, description: Identifier of a document }
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+    YearRange:
+      type: object
+      nullable: true
+      properties:
+        from: { type: integer, minimum: 1, maximum: 9999, nullable: true }
+        to: { type: integer, minimum: 1, maximum: 9999, nullable: true }
+    TemperatureRange:
+      type: object
+      nullable: true
+      description: Serving temperature in °C
+      properties:
+        from: { type: number, minimum: 0, maximum: 100, nullable: true }
+        to: { type: number, minimum: 0, maximum: 100, nullable: true }
+    ColorFamily:
+      type: string
+      nullable: true
+      enum: [red, white, rose, champagne, misc, sweet, null]
+    Meal:
+      type: string
+      enum: [aperitif, soup, starter, charcuterie, seafood, fish, whiteMeat, game, poultry, redMeat, dishesAndVegetables, cheese, dessert, spicy]
+    Occasion:
+      type: string
+      nullable: true
+      enum: [enjoy, party, gift, sale, beurk, vindredi, because, inventory, ephemeralCovid, null]
+    Mood:
+      type: string
+      nullable: true
+      enum: [nasty, blah, angry, banal, surprised, happy, love, null]
+    TastingNoteSource:
+      type: string
+      nullable: true
+      enum: [me, professional, winery, plocr, paid, null]
+    InventoryMode:
+      type: string
+      nullable: true
+      enum: [automatic, manual, null]
+    SlotShape:
+      type: string
+      nullable: true
+      enum: [round, square, hexagon, box, custom, null]
+    SlotDisplay:
+      type: string
+      nullable: true
+      enum: [default, small, large, null]
+    SlotAlignment:
+      type: string
+      nullable: true
+      enum: [topLeft, topCenter, topRight, middleLeft, middleCenter, middleRight, bottomLeft, bottomCenter, bottomRight, null]
+    GridLabel:
+      type: string
+      nullable: true
+      enum: [none, bothLetter, bothNumeric, xLetterYNumber, xNumberYLetter, null]
+    GridDirection:
+      type: string
+      nullable: true
+      enum: [default, reverseX, reverseY, reverseXY, null]
+    GridCustomNaming:
+      type: object
+      nullable: true
+      description: Offset of the first label
+      properties:
+        x: { type: integer, minimum: 0, maximum: 200 }
+        y: { type: integer, minimum: 0, maximum: 200 }
+    RackInterval:
+      type: object
+      required: [type, value]
+      properties:
+        type: { type: string, enum: [row, column] }
+        value: { type: integer, minimum: 0, description: "Row or column concerned, starting at 0" }
+    DocumentType:
+      type: string
+      nullable: true
+      enum: [word, excel, pdf, powerPoint, image, rtf, movie, html, text, sound, zip, folder, null]
+    ObjectType:
+      type: string
+      enum: [wine, rack, rackItem, tastingNote, order, document, country, region, appellation, classification, color, grape, bottleFormat, owner, vendor]
+    Object:
+      type: object
+      required: [id, name, timeCreated, timeLastModified, timestamp]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        timeCreated: { type: string, format: date-time, nullable: true }
+        timeLastModified: { type: string, format: date-time, nullable: true }
+        timestamp: { type: integer, format: int64, description: "Version of the object, sent back to change or delete it" }
+    Page:
+      type: object
+      required: [items, page, pageSize, totalItems, totalPages]
+      properties:
+        items: { type: array, items: {} }
+        page: { type: integer }
+        pageSize: { type: integer }
+        totalItems: { type: integer }
+        totalPages: { type: integer }
+    WinePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Wine' }
+            translations: { $ref: '#/components/schemas/TextsByKey' }
+    RackPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Rack' }
+    RackItemPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/RackItem' }
+    TastingNotePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items, translations]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/TastingNote' }
+            translations: { $ref: '#/components/schemas/TextsByKey' }
+    OrderPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Order' }
+    DocumentPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Document' }
+    CountryPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Country' }
+    RegionPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Region' }
+    AppellationPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Appellation' }
+    ClassificationPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Classification' }
+    ColorPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Color' }
+    GrapePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Grape' }
+    BottleFormatPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/BottleFormat' }
+    OwnerPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Owner' }
+    VendorPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Vendor' }
+    Wine:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [cuvee, vintage, country, region, appellation, classification, color, bottleFormat, owner, grapes, bottles, inventoryMode, isFavorite, isPreSheet, note, estimatePrice, degree, drinkPeriod, apogee, service, meals, comments, tags, reference, productUrl, language, location, image, coverImage]
+          properties:
+            cuvee: { type: string, nullable: true }
+            vintage: { type: integer, nullable: true }
+            country: { $ref: '#/components/schemas/Reference' }
+            region: { $ref: '#/components/schemas/Reference' }
+            appellation: { $ref: '#/components/schemas/Reference' }
+            classification: { $ref: '#/components/schemas/Reference' }
+            color: { $ref: '#/components/schemas/Reference' }
+            bottleFormat: { $ref: '#/components/schemas/Reference' }
+            owner: { $ref: '#/components/schemas/Reference' }
+            grapes: { type: string, nullable: true }
+            bottles: { type: integer }
+            inventoryMode: { $ref: '#/components/schemas/InventoryMode' }
+            isFavorite: { type: boolean }
+            isPreSheet: { type: boolean, description: "`true` until PLOC has finished creating the sheet" }
+            note: { type: integer, nullable: true }
+            estimatePrice: { type: number, nullable: true }
+            degree: { type: number, nullable: true }
+            drinkPeriod: { $ref: '#/components/schemas/YearRange' }
+            apogee: { $ref: '#/components/schemas/YearRange' }
+            service: { $ref: '#/components/schemas/TemperatureRange' }
+            meals: { type: array, items: { $ref: '#/components/schemas/Meal' } }
+            comments: { type: string, nullable: true }
+            tags: { type: string, nullable: true }
+            reference: { type: string, nullable: true }
+            productUrl: { type: string, nullable: true }
+            language: { type: string, nullable: true }
+            location: { $ref: '#/components/schemas/Location' }
+            image: { $ref: '#/components/schemas/Image' }
+            coverImage: { $ref: '#/components/schemas/Image' }
+            rackItems:
+              type: array
+              items:
+                type: object
+                required: [id, rack, row, column, caption, tags, qrCode]
+                properties:
+                  id: { type: string }
+                  rack: { $ref: '#/components/schemas/Reference' }
+                  row: { type: integer }
+                  column: { type: integer }
+                  caption: { $ref: '#/components/schemas/SlotCaption' }
+                  tags: { type: string, nullable: true }
+                  qrCode: { type: string, nullable: true }
+            orders:
+              type: array
+              items:
+                type: object
+                required: [id, date, purchases, consumptions, unitPrice, amount, currency, occasion, vendor, comments, timestamp]
+                properties:
+                  id: { type: string }
+                  date: { type: string, format: date-time, nullable: true }
+                  purchases: { type: integer }
+                  consumptions: { type: integer }
+                  unitPrice: { type: number, nullable: true }
+                  amount: { type: number, nullable: true }
+                  currency: { type: string, nullable: true }
+                  occasion: { $ref: '#/components/schemas/Occasion' }
+                  vendor: { $ref: '#/components/schemas/Reference' }
+                  comments: { type: string, nullable: true }
+                  timestamp: { type: integer, format: int64 }
+            tastingNotes:
+              type: array
+              items:
+                type: object
+                required: [id, name, date, note, vintage, mood, color, fields, image]
+                properties:
+                  id: { type: string }
+                  name: { type: string, nullable: true }
+                  date: { type: string, format: date-time, nullable: true }
+                  note: { type: integer, nullable: true }
+                  vintage: { type: integer, nullable: true }
+                  mood: { $ref: '#/components/schemas/Mood' }
+                  color: { $ref: '#/components/schemas/ObservedColor' }
+                  fields: { $ref: '#/components/schemas/SheetFields' }
+                  image: { $ref: '#/components/schemas/Image' }
+            documents:
+              type: array
+              items:
+                type: object
+                required: [id, type, size, width, height, timeCreated]
+                properties:
+                  id: { type: string }
+                  type: { $ref: '#/components/schemas/DocumentType' }
+                  size: { type: integer, format: int64 }
+                  width: { type: integer, nullable: true }
+                  height: { type: integer, nullable: true }
+                  timeCreated: { type: string, format: date-time, nullable: true }
+    WineDetail:
+      allOf:
+        - $ref: '#/components/schemas/Wine'
+        - type: object
+          required: [rackItems, orders, tastingNotes, documents, translations]
+          properties:
+            translations: { $ref: '#/components/schemas/TextsByKey' }
+    Rack:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [model, rows, columns, gridLabel, gridDirection, gridCustomNaming, intervals, comments]
+          properties:
+            model: { type: string, nullable: true }
+            rows: { type: integer }
+            columns: { type: integer }
+            gridLabel: { $ref: '#/components/schemas/GridLabel' }
+            gridDirection: { $ref: '#/components/schemas/GridDirection' }
+            gridCustomNaming: { $ref: '#/components/schemas/GridCustomNaming' }
+            intervals: { type: array, items: { $ref: '#/components/schemas/RackInterval' } }
+            comments: { type: string, nullable: true }
+    SlotCaption:
+      type: object
+      nullable: true
+      description: Label shown in PLOC. `null` if the rack shows no labels.
+      required: [full, row, column]
+      properties:
+        full: { type: string }
+        row: { type: string }
+        column: { type: string }
+      example: { full: 3;F, row: "3", column: F }
+    RackItem:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [rack, wine, row, column, caption, shape, display, contentAlignment, tags, qrCode]
+          properties:
+            rack: { $ref: '#/components/schemas/Reference' }
+            wine: { $ref: '#/components/schemas/Reference' }
+            row: { type: integer, description: Starts at 0 }
+            column: { type: integer, description: Starts at 0 }
+            caption: { $ref: '#/components/schemas/SlotCaption' }
+            shape: { $ref: '#/components/schemas/SlotShape' }
+            display: { $ref: '#/components/schemas/SlotDisplay' }
+            contentAlignment: { $ref: '#/components/schemas/SlotAlignment' }
+            tags: { type: string, nullable: true }
+            qrCode: { type: string, nullable: true }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [wine, vendor, date, purchases, consumptions, unitPrice, amount, currency, occasion, comments, productUrl]
+          properties:
+            wine: { $ref: '#/components/schemas/Reference' }
+            vendor: { $ref: '#/components/schemas/Reference' }
+            date: { type: string, format: date-time, nullable: true }
+            purchases: { type: integer }
+            consumptions: { type: integer }
+            unitPrice: { type: number, nullable: true }
+            amount: { type: number, nullable: true, description: "`unitPrice` multiplied by `purchases`" }
+            currency: { type: string, nullable: true }
+            occasion: { $ref: '#/components/schemas/Occasion' }
+            comments: { type: string, nullable: true }
+            productUrl: { type: string, nullable: true }
+    ObservedColor:
+      type: object
+      nullable: true
+      required: [r, g, b, hex, ocValue]
+      properties:
+        r: { type: integer, nullable: true }
+        g: { type: integer, nullable: true }
+        b: { type: integer, nullable: true }
+        hex: { type: string, nullable: true, example: "#800000" }
+        ocValue: { $ref: '#/components/schemas/ColorFamily' }
+    SheetFields:
+      type: object
+      nullable: true
+      description: Content of the sheet, grouped by section. Sections and fields are identified by their PLOC key, or by their name.
+      additionalProperties:
+        type: object
+        nullable: true
+        additionalProperties: {}
+      example:
+        introduction: { tsplace: Chez Paul, tscarafage: 2 }
+        tsvisual: { tslimpidity: tslimpidity1 }
+        tsnose: { tsaromas: [{ name: cherry, hex: "#c9193a" }] }
+    TastingNote:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [wine, date, note, vintage, mood, color, template, fields, source, sourceName, language, location, image]
+          properties:
+            wine: { $ref: '#/components/schemas/Reference' }
+            date: { type: string, format: date-time, nullable: true }
+            note: { type: integer, nullable: true }
+            vintage: { type: integer, nullable: true }
+            mood: { $ref: '#/components/schemas/Mood' }
+            color: { $ref: '#/components/schemas/ObservedColor' }
+            template: { type: string, nullable: true, description: "`simple`, `expert`, `whisky` or the name of an added template" }
+            fields: { $ref: '#/components/schemas/SheetFields' }
+            source: { $ref: '#/components/schemas/TastingNoteSource' }
+            sourceName: { type: string, nullable: true }
+            language: { type: string, nullable: true }
+            location: { $ref: '#/components/schemas/Location' }
+            image: { $ref: '#/components/schemas/Image' }
+    TastingNoteDetail:
+      allOf:
+        - $ref: '#/components/schemas/TastingNote'
+        - type: object
+          required: [translations]
+          properties:
+            translations: { $ref: '#/components/schemas/TextsByKey' }
+    Document:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [parent, type, contentType, size, width, height, order, keywords, tags]
+          properties:
+            parent:
+              type: object
+              nullable: true
+              required: [type, id, name]
+              properties:
+                type: { type: string, nullable: true, description: "Singular type, for example `wine`" }
+                id: { type: string }
+                name: { type: string, nullable: true }
+            type: { $ref: '#/components/schemas/DocumentType' }
+            contentType: { type: string, nullable: true }
+            size: { type: integer, format: int64, description: Size in bytes }
+            width: { type: integer, nullable: true }
+            height: { type: integer, nullable: true }
+            order: { type: integer }
+            keywords: { type: string, nullable: true }
+            tags: { type: string, nullable: true }
+    Country: { $ref: '#/components/schemas/Object' }
+    Classification: { $ref: '#/components/schemas/Object' }
+    Grape: { $ref: '#/components/schemas/Object' }
+    Region:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [country]
+          properties:
+            country: { $ref: '#/components/schemas/Reference' }
+    Appellation:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [region, country]
+          properties:
+            region: { $ref: '#/components/schemas/Reference' }
+            country: { $ref: '#/components/schemas/Reference' }
+    Color:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [hex, ocValue]
+          properties:
+            hex: { type: string, nullable: true, example: "#c9193a" }
+            ocValue: { $ref: '#/components/schemas/ColorFamily' }
+    BottleFormat:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [volume]
+          properties:
+            volume: { type: number, nullable: true, description: Volume in liters }
+    Contact:
+      allOf:
+        - $ref: '#/components/schemas/Object'
+        - type: object
+          required: [country, website]
+          properties:
+            country: { $ref: '#/components/schemas/Reference' }
+            website: { type: string, nullable: true }
+    Owner: { $ref: '#/components/schemas/Contact' }
+    Vendor: { $ref: '#/components/schemas/Contact' }
+    ContactDetail:
+      allOf:
+        - $ref: '#/components/schemas/Contact'
+        - type: object
+          required: [contact, email, phone, mobilePhone, fax, address1, address2, postalCode, city, location, comments]
+          properties:
+            contact: { type: string, nullable: true }
+            email: { type: string, nullable: true }
+            phone: { type: string, nullable: true }
+            mobilePhone: { type: string, nullable: true }
+            fax: { type: string, nullable: true }
+            address1: { type: string, nullable: true }
+            address2: { type: string, nullable: true }
+            postalCode: { type: string, nullable: true }
+            city: { type: string, nullable: true }
+            location: { $ref: '#/components/schemas/Location' }
+            comments: { type: string, nullable: true }
+    NewObject:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: "Optional. Send it to be able to retry safely." }
+    ObjectVersion:
+      type: object
+      required: [timestamp]
+      properties:
+        timestamp: { type: integer, format: int64, description: "Version of the object, as you read it" }
+    NameFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+    WineFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        cuvee: { type: string, maxLength: 255, nullable: true }
+        vintage: { type: integer, minimum: 1, maximum: 9999, nullable: true }
+        country: { type: string, nullable: true, description: Identifier of the country }
+        region: { type: string, nullable: true, description: Identifier of the region. Sets the country. }
+        appellation: { type: string, nullable: true, description: Identifier of the appellation. Sets the region and the country. }
+        classification: { type: string, nullable: true, description: Identifier of the classification }
+        color: { type: string, nullable: true, description: Identifier of the color }
+        bottleFormat: { type: string, nullable: true, description: Identifier of the bottle format }
+        owner: { type: string, nullable: true, description: Identifier of the owner }
+        grapes: { type: string, maxLength: 10000, nullable: true }
+        inventoryMode: { $ref: '#/components/schemas/InventoryMode' }
+        isFavorite: { type: boolean }
+        note: { type: integer, minimum: 1, maximum: 100, nullable: true }
+        estimatePrice: { type: number, minimum: 0, maximum: 10000000, nullable: true }
+        degree: { type: number, minimum: 0, maximum: 100, nullable: true }
+        drinkPeriod: { $ref: '#/components/schemas/YearRange' }
+        apogee: { $ref: '#/components/schemas/YearRange' }
+        service: { $ref: '#/components/schemas/TemperatureRange' }
+        meals: { type: array, nullable: true, items: { $ref: '#/components/schemas/Meal' } }
+        comments: { type: string, maxLength: 10000, nullable: true }
+        tags: { type: string, maxLength: 10000, nullable: true }
+        reference: { type: string, maxLength: 255, nullable: true }
+        language: { type: string, maxLength: 10, nullable: true }
+        location: { $ref: '#/components/schemas/Location' }
+    OrderDetails:
+      type: object
+      properties:
+        purchases: { type: integer, minimum: 0, maximum: 100000, nullable: true }
+        consumptions: { type: integer, minimum: 0, maximum: 100000, nullable: true }
+        date: { type: string, format: date-time, description: With a time zone. The creation date by default. }
+        unitPrice: { type: number, minimum: 0, maximum: 10000000, nullable: true }
+        currency: { type: string, minLength: 3, maxLength: 3, nullable: true, description: "ISO code, in capitals" }
+        occasion: { $ref: '#/components/schemas/Occasion' }
+        vendor: { type: string, nullable: true, description: Identifier of the vendor }
+        comments: { type: string, maxLength: 10000, nullable: true }
+    OrderFields:
+      allOf:
+        - $ref: '#/components/schemas/OrderDetails'
+        - type: object
+          properties:
+            wine: { type: string, description: Identifier of the wine. Cannot be changed afterwards. }
+    RackFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        rows: { type: integer, minimum: 1, maximum: 50 }
+        columns: { type: integer, minimum: 1, maximum: 50 }
+        model: { type: string, maxLength: 255, nullable: true }
+        comments: { type: string, maxLength: 10000, nullable: true }
+        gridLabel: { $ref: '#/components/schemas/GridLabel' }
+        gridDirection: { $ref: '#/components/schemas/GridDirection' }
+        gridCustomNaming: { $ref: '#/components/schemas/GridCustomNaming' }
+        intervals: { type: array, nullable: true, items: { $ref: '#/components/schemas/RackInterval' } }
+        populateRackItems: { type: boolean, description: Creates an empty slot for each position without one }
+    NewRackFields:
+      allOf:
+        - $ref: '#/components/schemas/RackFields'
+        - type: object
+          properties:
+            rackItems:
+              type: array
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/NewObject'
+                  - $ref: '#/components/schemas/NewSlot'
+                required: [row, column]
+    RackChanges: { $ref: '#/components/schemas/RackFields' }
+    SlotDetails:
+      type: object
+      properties:
+        display: { $ref: '#/components/schemas/SlotDisplay' }
+        contentAlignment: { $ref: '#/components/schemas/SlotAlignment' }
+        tags: { type: string, maxLength: 10000, nullable: true }
+        qrCode: { type: string, maxLength: 255, nullable: true }
+        wine: { type: string, nullable: true, description: Identifier of the wine. `null` for an empty slot. }
+    NewSlot:
+      allOf:
+        - $ref: '#/components/schemas/SlotDetails'
+        - type: object
+          properties:
+            row: { type: integer, minimum: 0, description: Starts at 0 }
+            column: { type: integer, minimum: 0, description: Starts at 0 }
+            shape: { type: string, nullable: true, enum: [round, null] }
+    NewRackItemFields:
+      allOf:
+        - $ref: '#/components/schemas/NewSlot'
+        - type: object
+          properties:
+            rack: { type: string, description: Identifier of the rack }
+    RackItemChanges:
+      allOf:
+        - $ref: '#/components/schemas/SlotDetails'
+        - type: object
+          properties:
+            moveTo: { type: string, description: Identifier of the empty slot that receives the bottle }
+            order:
+              description: Order to create when a bottle is placed or taken out. `purchases` or `consumptions` is 1 by default.
+              allOf:
+                - $ref: '#/components/schemas/OrderDetails'
+    TastingNoteFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        wine: { type: string, nullable: true, description: Identifier of the wine }
+        date: { type: string, format: date-time, description: With a time zone. The creation date by default. }
+        note: { type: integer, minimum: 1, maximum: 100, nullable: true }
+        vintage: { type: integer, minimum: 1, maximum: 9999, nullable: true }
+        mood: { $ref: '#/components/schemas/Mood' }
+        color:
+          type: object
+          nullable: true
+          properties:
+            hex: { type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "`#000000` is refused" }
+            ocValue: { $ref: '#/components/schemas/ColorFamily' }
+        fields: { $ref: '#/components/schemas/SheetFields' }
+        source: { $ref: '#/components/schemas/TastingNoteSource' }
+        sourceName: { type: string, maxLength: 255, nullable: true }
+        language: { type: string, maxLength: 10, nullable: true }
+        location: { $ref: '#/components/schemas/Location' }
+    NewTastingNoteFields:
+      allOf:
+        - $ref: '#/components/schemas/TastingNoteFields'
+        - type: object
+          properties:
+            template: { type: string, default: simple, description: Name of the sheet template. Cannot be changed afterwards. }
+    ContactFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        country: { type: string, nullable: true, description: Identifier of the country }
+        website: { type: string, maxLength: 255, nullable: true }
+        contact: { type: string, maxLength: 255, nullable: true }
+        email: { type: string, maxLength: 255, nullable: true }
+        phone: { type: string, maxLength: 255, nullable: true }
+        mobilePhone: { type: string, maxLength: 255, nullable: true }
+        fax: { type: string, maxLength: 255, nullable: true }
+        address1: { type: string, maxLength: 255, nullable: true }
+        address2: { type: string, maxLength: 255, nullable: true }
+        postalCode: { type: string, maxLength: 255, nullable: true }
+        city: { type: string, maxLength: 255, nullable: true }
+        location: { $ref: '#/components/schemas/Location' }
+        comments: { type: string, maxLength: 10000, nullable: true }
+    RegionFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        country: { type: string, description: Identifier of the country }
+    AppellationFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        region: { type: string, description: Identifier of the region }
+    ColorFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        hex: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        ocValue: { $ref: '#/components/schemas/ColorFamily' }
+    BottleFormatFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        volume: { type: number, minimum: 0, maximum: 1000, nullable: true, description: Volume in liters }
+    DocumentFields:
+      type: object
+      required: [name, parent]
+      properties:
+        name: { type: string, maxLength: 255, description: File name. The extension is added if it is missing. }
+        parent:
+          type: object
+          required: [type, id]
+          properties:
+            type: { type: string, enum: [wine, tastingNote] }
+            id: { type: string }
+        contentType: { type: string, maxLength: 255, nullable: true, description: Required for a file that is neither a recognized image nor a PDF }
+        usage: { type: string, nullable: true, enum: [image, coverImage, null], description: "Makes the document the image of its parent. `coverImage` is for wines only." }
+        keywords: { type: string, maxLength: 10000, nullable: true }
+        tags: { type: string, maxLength: 10000, nullable: true }
+    DocumentSource:
+      type: object
+      properties:
+        content: { type: string, format: byte, description: File in base64 }
+        url: { type: string, maxLength: 2048, description: Public `http` or `https` address that PLOUD downloads }
+    Batch:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [action, type]
+            properties:
+              action: { type: string, enum: [create, update, delete] }
+              type: { $ref: '#/components/schemas/ObjectType' }
+              id: { type: string, description: "Required to change or delete, optional to create. Used only once per batch." }
+              timestamp: { type: integer, format: int64, description: Required to change or delete }
+              data: { type: object, additionalProperties: {}, description: "Fields of the object. Required to create or change, refused to delete." }
+    Changes:
+      type: object
+      required: [saved, deleted]
+      properties:
+        saved:
+          type: array
+          items:
+            type: object
+            required: [type, data]
+            properties:
+              type: { type: string, description: "Singular type, or `tastingNoteTemplate`" }
+              data: { type: object, additionalProperties: {}, description: Object in the same format as when reading }
+        deleted:
+          type: array
+          items:
+            type: object
+            required: [type, id]
+            properties:
+              type: { type: string }
+              id: { type: string, description: "Identifier, or name of a template" }
+    Optimization:
+      type: object
+      required: [size]
+      properties:
+        size:
+          type: object
+          required: [before, after, gain, text]
+          properties:
+            before: { type: integer, format: int64, description: Size in bytes }
+            after: { type: integer, format: int64, description: Size in bytes }
+            gain: { type: number, description: "Share of the size that was freed, in %" }
+            text: { type: string, example: "48.2 MB -> 31.5 MB (-34.8%)" }
+    SheetElement:
+      type: object
+      description: Section, field or choice of a sheet
+      properties:
+        t: { type: integer, description: Type. Required for a section and a field. }
+        l: { type: string, description: PLOC key }
+        n: { type: string, description: Name of an element without a key }
+        m: { type: string, description: Icon }
+        i: { type: integer, description: Numeric identifier }
+        h: { type: string, description: Color of a choice }
+        f: { type: array, description: Fields of a section, items: { $ref: '#/components/schemas/SheetElement' } }
+        o: { type: array, maxItems: 100, description: Choices of a list, items: { $ref: '#/components/schemas/SheetElement' } }
+    NewTemplate:
+      type: object
+      required: [name, fields]
+      properties:
+        name: { type: string, maxLength: 50, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$" }
+        fields:
+          type: array
+          description: List of sections. The `tsdate` and `tsplace` fields are required.
+          items: { $ref: '#/components/schemas/SheetElement' }
+    Template:
+      type: object
+      required: [name, isBuiltIn, fields]
+      properties:
+        name: { type: string }
+        isBuiltIn: { type: boolean }
+        fields: { type: array, items: { $ref: '#/components/schemas/SheetElement' } }
+        translations: { $ref: '#/components/schemas/TextsByKey' }
+    TemplateList:
+      type: object
+      required: [items, translations]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Template' } }
+        translations: { $ref: '#/components/schemas/TextsByKey' }
+    IssueCode:
+      type: string
+      enum: [invalid-stock, stock-mismatch, unsupported-inventory-mode, broken-reference, missing-parent, empty-order, missing-name, missing-region, missing-country, place-mismatch, missing-image, empty-image, invalid-image, empty-document, duplicate-position, outside-rack, unreadable-object, deleted-object, ambiguous-identifier, invalid-value, reversed-period, future-timestamp, unused]
+    IssueObjectType:
+      type: string
+      enum: [wine, rack, rackItem, tastingNote, order, document, country, region, appellation, classification, color, grape, bottleFormat, owner, vendor, globalParameter]
+    IssueSeverity:
+      type: string
+      enum: [error, warning, info]
+    IssuePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [code, severity, object, details]
+                properties:
+                  code: { $ref: '#/components/schemas/IssueCode' }
+                  severity: { $ref: '#/components/schemas/IssueSeverity' }
+                  object:
+                    type: object
+                    required: [type, id, name]
+                    properties:
+                      type: { $ref: '#/components/schemas/IssueObjectType' }
+                      id: { type: string }
+                      name: { type: string, nullable: true }
+                      vintage: { type: integer, description: Only for a wine with a vintage }
+                      color: { $ref: '#/components/schemas/Reference' }
+                  details: { type: object, nullable: true, additionalProperties: {}, description: Depends on `code` }
+    Spent:
+      type: array
+      description: Amount of the purchases, one line per currency
+      items:
+        type: object
+        required: [currency, amount, bottles, averageUnitPrice]
+        properties:
+          currency: { type: string, nullable: true }
+          amount: { type: number }
+          bottles: { type: integer }
+          averageUnitPrice: { type: number }
+    Stats:
+      type: object
+      required: [groupBy, overlapping, timeZone, groupCount]
+      properties:
+        groupBy: { type: array, items: { type: string } }
+        overlapping: { type: boolean, description: "`true` if an object can count in several groups" }
+        timeZone: { type: string }
+        groupCount: { type: integer }
+    WineMeasures:
+      type: object
+      required: [wines, bottles, unracked, estimateValue, estimatedBottles]
+      properties:
+        wines: { type: number }
+        bottles: { type: number }
+        unracked: { type: number }
+        estimateValue: { type: number, nullable: true }
+        estimatedBottles: { type: number }
+    WineStats:
+      allOf:
+        - $ref: '#/components/schemas/Stats'
+        - type: object
+          required: [phaseYear, currency, total, groups]
+          properties:
+            phaseYear: { type: integer }
+            currency: { type: string }
+            total: { $ref: '#/components/schemas/WineMeasures' }
+            groups:
+              type: array
+              description: Each group also has one property per axis of `groupBy`
+              items: { $ref: '#/components/schemas/WineMeasures' }
+    OrderMeasures:
+      type: object
+      required: [orders, purchases, consumptions, spent, lastDate]
+      properties:
+        orders: { type: number }
+        purchases: { type: number }
+        consumptions: { type: number }
+        spent: { $ref: '#/components/schemas/Spent' }
+        lastDate: { type: string, format: date-time, nullable: true }
+    OrderStats:
+      allOf:
+        - $ref: '#/components/schemas/Stats'
+        - type: object
+          required: [total, groups]
+          properties:
+            total: { $ref: '#/components/schemas/OrderMeasures' }
+            groups:
+              type: array
+              description: Each group also has one property per axis of `groupBy`
+              items: { $ref: '#/components/schemas/OrderMeasures' }
+    RackMeasures:
+      type: object
+      required: [wines, occupied, capacity, free]
+      properties:
+        wines: { type: number }
+        occupied: { type: number }
+        capacity: { type: number, nullable: true }
+        free: { type: number, nullable: true }
+    RackStats:
+      allOf:
+        - $ref: '#/components/schemas/Stats'
+        - type: object
+          required: [phaseYear, total, groups]
+          properties:
+            phaseYear: { type: integer }
+            total: { $ref: '#/components/schemas/RackMeasures' }
+            groups:
+              type: array
+              description: Each group also has one property per axis of `groupBy`
+              items: { $ref: '#/components/schemas/RackMeasures' }
+    TastingNoteMeasures:
+      type: object
+      required: [tastingNotes, rated, averageNote, minNote, maxNote, lastDate]
+      properties:
+        tastingNotes: { type: number }
+        rated: { type: number }
+        averageNote: { type: number, nullable: true }
+        minNote: { type: number, nullable: true }
+        maxNote: { type: number, nullable: true }
+        lastDate: { type: string, format: date-time, nullable: true }
+    TastingNoteStats:
+      allOf:
+        - $ref: '#/components/schemas/Stats'
+        - type: object
+          required: [total, groups]
+          properties:
+            total: { $ref: '#/components/schemas/TastingNoteMeasures' }
+            groups:
+              type: array
+              description: Each group also has one property per axis of `groupBy`
+              items: { $ref: '#/components/schemas/TastingNoteMeasures' }
+    Period:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+    PurchasePeriod:
+      allOf:
+        - $ref: '#/components/schemas/Period'
+        - type: object
+          required: [orders, bottles, spent]
+          properties:
+            orders: { type: integer }
+            bottles: { type: number }
+            spent: { $ref: '#/components/schemas/Spent' }
+    ConsumptionPeriod:
+      allOf:
+        - $ref: '#/components/schemas/Period'
+        - type: object
+          required: [orders, bottles, occasions]
+          properties:
+            orders: { type: integer }
+            bottles: { type: number }
+            occasions:
+              type: array
+              items:
+                type: object
+                required: [occasion, bottles]
+                properties:
+                  occasion: { $ref: '#/components/schemas/Occasion' }
+                  bottles: { type: number }
+    TastingPeriod:
+      allOf:
+        - $ref: '#/components/schemas/Period'
+        - type: object
+          required: [count, rated, averageNote]
+          properties:
+            count: { type: integer }
+            rated: { type: number }
+            averageNote: { type: number, nullable: true }
+    LatestColor:
+      type: object
+      nullable: true
+      required: [id, name, hex, ocValue]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        hex: { type: string, nullable: true }
+        ocValue: { $ref: '#/components/schemas/ColorFamily' }
+    LatestWineReference:
+      type: object
+      nullable: true
+      required: [id, name, vintage, color]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        vintage: { type: integer, nullable: true }
+        color: { $ref: '#/components/schemas/LatestColor' }
+    Summary:
+      type: object
+      required: [currency, timeLastModified, size, counts, stats, latest, translations]
+      properties:
+        currency: { type: string, example: EUR }
+        timeLastModified: { type: string, format: date-time }
+        size: { type: integer, format: int64, description: Size of the file in bytes }
+        counts:
+          type: object
+          required: [wines, bottles, tastingNotes, racks, rackItems, orders, documents, vendors, owners, countries, regions, appellations, classifications, colors, grapes, bottleFormats]
+          properties:
+            wines: { type: integer }
+            bottles: { type: integer }
+            tastingNotes: { type: integer }
+            racks: { type: integer }
+            rackItems: { type: integer }
+            orders: { type: integer }
+            documents: { type: integer }
+            vendors: { type: integer }
+            owners: { type: integer }
+            countries: { type: integer }
+            regions: { type: integer }
+            appellations: { type: integer }
+            classifications: { type: integer }
+            colors: { type: integer }
+            grapes: { type: integer }
+            bottleFormats: { type: integer }
+        stats:
+          type: object
+          required: [timeZone, wines, racks, purchases, consumptions, tastingNotes]
+          properties:
+            timeZone: { type: string }
+            wines:
+              type: object
+              description: Only wines with at least one bottle
+              required: [count, bottles, unracked, estimateValue, estimatedBottles, phases]
+              properties:
+                count: { type: integer }
+                bottles: { type: number }
+                unracked: { type: number }
+                estimateValue: { type: number, nullable: true }
+                estimatedBottles: { type: number }
+                phases:
+                  type: object
+                  required: [tooYoung, ready, apogee, past, none]
+                  properties:
+                    tooYoung: { type: number }
+                    ready: { type: number }
+                    apogee: { type: number }
+                    past: { type: number }
+                    none: { type: number }
+            racks:
+              type: object
+              required: [occupied, capacity, free]
+              properties:
+                occupied: { type: number }
+                capacity: { type: number }
+                free: { type: number }
+            purchases:
+              type: object
+              required: [month, lastMonth, year, last12Months]
+              properties:
+                month: { $ref: '#/components/schemas/PurchasePeriod' }
+                lastMonth: { $ref: '#/components/schemas/PurchasePeriod' }
+                year: { $ref: '#/components/schemas/PurchasePeriod' }
+                last12Months: { $ref: '#/components/schemas/PurchasePeriod' }
+            consumptions:
+              type: object
+              required: [month, lastMonth, year, last12Months]
+              properties:
+                month: { $ref: '#/components/schemas/ConsumptionPeriod' }
+                lastMonth: { $ref: '#/components/schemas/ConsumptionPeriod' }
+                year: { $ref: '#/components/schemas/ConsumptionPeriod' }
+                last12Months: { $ref: '#/components/schemas/ConsumptionPeriod' }
+            tastingNotes:
+              type: object
+              required: [month, lastMonth, year, last12Months]
+              properties:
+                month: { $ref: '#/components/schemas/TastingPeriod' }
+                lastMonth: { $ref: '#/components/schemas/TastingPeriod' }
+                year: { $ref: '#/components/schemas/TastingPeriod' }
+                last12Months: { $ref: '#/components/schemas/TastingPeriod' }
+        latest:
+          type: object
+          required: [wines, orders, tastingNotes]
+          properties:
+            wines:
+              type: array
+              items:
+                type: object
+                required: [id, name, vintage, color, country, region, appellation, classification, bottleFormat, grapes, bottles, timeCreated]
+                properties:
+                  id: { type: string }
+                  name: { type: string, nullable: true }
+                  vintage: { type: integer, nullable: true }
+                  color: { $ref: '#/components/schemas/LatestColor' }
+                  country: { $ref: '#/components/schemas/Reference' }
+                  region: { $ref: '#/components/schemas/Reference' }
+                  appellation: { $ref: '#/components/schemas/Reference' }
+                  classification: { $ref: '#/components/schemas/Reference' }
+                  bottleFormat: { $ref: '#/components/schemas/Reference' }
+                  grapes: { type: string, nullable: true }
+                  bottles: { type: integer }
+                  timeCreated: { type: string, format: date-time, nullable: true }
+            orders:
+              type: array
+              items:
+                type: object
+                required: [id, date, purchases, consumptions, unitPrice, amount, currency, occasion, comments, wine]
+                properties:
+                  id: { type: string }
+                  date: { type: string, format: date-time, nullable: true }
+                  purchases: { type: integer }
+                  consumptions: { type: integer }
+                  unitPrice: { type: number, nullable: true }
+                  amount: { type: number, nullable: true }
+                  currency: { type: string, nullable: true }
+                  occasion: { $ref: '#/components/schemas/Occasion' }
+                  comments: { type: string, nullable: true }
+                  wine: { $ref: '#/components/schemas/LatestWineReference' }
+            tastingNotes:
+              type: array
+              items:
+                type: object
+                required: [id, name, vintage, date, note, mood, color, fields, wine]
+                properties:
+                  id: { type: string }
+                  name: { type: string, nullable: true }
+                  vintage: { type: integer, nullable: true }
+                  date: { type: string, format: date-time, nullable: true }
+                  note: { type: integer, nullable: true }
+                  mood: { $ref: '#/components/schemas/Mood' }
+                  color: { $ref: '#/components/schemas/ObservedColor' }
+                  fields: { $ref: '#/components/schemas/SheetFields' }
+                  wine: { $ref: '#/components/schemas/LatestWineReference' }
+        translations: { $ref: '#/components/schemas/TextsByKey' }

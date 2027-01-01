@@ -1,0 +1,48 @@
+[
+  {
+    "i": 0, "t": 1, "n": "", "l": "", "m": "",
+    "f": [
+      {"i": 0, "t": 65552, "n": "", "l": "tsdate", "m": "\ue9f2"},
+      {"i": 0, "t": 67586, "n": "", "l": "tsplace", "m": "\ue900"},
+      {"i": 0, "t": 131586, "n": "", "l": "tspeople", "m": "\ueae0"},
+      {"i": 0, "t": 130, "n": "", "l": "tsmeals", "m": "\ueade"},
+      {"i": 0, "t": 4096, "n": "", "l": "tscarafage", "m": "\ueadf"},
+      {"i": 0, "t": 1024, "n": "", "l": "tsservice", "m": "\ueae1"}
+    ]
+  },
+  {
+    "i": 0, "t": 262145, "n": "", "l": "tsvisual", "m": "\ueae2",
+    "f": [
+      {"i": 0, "t": 65544, "n": "", "l": "tscolor", "m": "\ue9ab"},
+      {"i": 0, "t": 32, "n": "", "l": "tsintensity", "m": "", "o": [{"t": 1, "n": "", "l": "", "h": "#FFFFFF"}, {"t": 1, "n": "", "l": "tsintensity1"}, {"t": 1, "n": "", "l": "tsintensity2"}, {"t": 1, "n": "", "l": "tsintensity3", "h": "#000000"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tslimpidity", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tslimpidity1"}, {"t": 0, "n": "", "l": "tslimpidity2"}, {"t": 0, "n": "", "l": "tslimpidity3"}, {"t": 0, "n": "", "l": "tslimpidity4"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tsshine", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tsshine1"}, {"t": 0, "n": "", "l": "tsshine2"}, {"t": 0, "n": "", "l": "tsshine3"}, {"t": 0, "n": "", "l": "tsshine4"}, {"t": 0, "n": "", "l": "tsshine5"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tsfluidity", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tsfluidity1"}, {"t": 0, "n": "", "l": "tsfluidity2"}, {"t": 0, "n": "", "l": "tsfluidity3"}, {"t": 0, "n": "", "l": "tsfluidity4"}, {"t": 0, "n": "", "l": "tsfluidity5"}]}
+    ]
+  },
+  {
+    "i": 0, "t": 262145, "n": "", "l": "tsnose", "m": "\ueae4",
+    "f": [
+      {"i": 0, "t": 64, "n": "", "l": "tsfeeling", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tsfeeling1"}, {"t": 0, "n": "", "l": "tsfeeling2"}, {"t": 0, "n": "", "l": "tsfeeling3"}, {"t": 0, "n": "", "l": "tsfeeling4"}, {"t": 0, "n": "", "l": "tsfeeling5"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tsintensityv", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tsintensityv1"}, {"t": 0, "n": "", "l": "tsintensityv2"}, {"t": 0, "n": "", "l": "tsintensityv3"}, {"t": 0, "n": "", "l": "tsintensityv4"}]},
+      {"i": 0, "t": 81920, "n": "", "l": "tsaromas", "m": "\ue9f6"}
+    ]
+  },
+  {
+    "i": 0, "t": 262145, "n": "", "l": "tsstuffy", "m": "\ueae3",
+    "f": [
+      {"i": 0, "t": 64, "n": "", "l": "tssugar", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tssugar1"}, {"t": 0, "n": "", "l": "tssugar1b"}, {"t": 0, "n": "", "l": "tssugar3"}, {"t": 0, "n": "", "l": "tssugar4"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tsalcohol", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tsalcohol1"}, {"t": 0, "n": "", "l": "tsalcohol2"}, {"t": 0, "n": "", "l": "tsalcohol3"}, {"t": 0, "n": "", "l": "tsalcohol4"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tsacidity", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tsacidity1"}, {"t": 0, "n": "", "l": "tsacidity2"}, {"t": 0, "n": "", "l": "tsacidity3"}, {"t": 0, "n": "", "l": "tsacidity4"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tstannin", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tstannin1"}, {"t": 0, "n": "", "l": "tstannin2"}, {"t": 0, "n": "", "l": "tstannin3"}, {"t": 0, "n": "", "l": "tstannin4"}]},
+      {"i": 0, "t": 64, "n": "", "l": "tspersistence", "m": "", "o": [{"t": 0, "n": "", "l": ""}, {"t": 0, "n": "", "l": "tspersistence1"}, {"t": 0, "n": "", "l": "tspersistence2"}, {"t": 0, "n": "", "l": "tspersistence3"}, {"t": 0, "n": "", "l": "tspersistence4"}]},
+      {"i": 0, "t": 32768, "n": "", "l": "tscaudalie", "m": "\ueadd"}
+    ]
+  },
+  {
+    "i": 0, "t": 1, "n": "", "l": "tsending", "m": "",
+    "f": [
+      {"i": 0, "t": 73730, "n": "", "l": "tscomments", "m": "\ue95a"}
+    ]
+  }
+]

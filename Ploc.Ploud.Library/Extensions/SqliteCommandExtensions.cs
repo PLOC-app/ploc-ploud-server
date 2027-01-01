@@ -392,10 +392,24 @@ namespace Ploc.Ploud.Library
             command.Parameters.Clear();
 
             string tableName = ploudObject.GetType().GetTableName();
-            StringBuilder valuesBuilder = new StringBuilder();
-            StringBuilder whereBuilder = new StringBuilder();
-            valuesBuilder.AppendFormat("SELECT Count(*) from \"{0}\"", tableName);
+            command.CommandText = string.Concat("SELECT Count(*) from \"", tableName, "\"", command.BindPrimaryKeys(ploudObject));
 
+            long count = command.ExecuteScalarWithRetry();
+
+            return count > 0;
+        }
+
+        public static void BindDelete(this SQLiteCommand command, IPloudObject ploudObject)
+        {
+            command.Parameters.Clear();
+
+            string tableName = ploudObject.GetType().GetTableName();
+            command.CommandText = string.Concat("DELETE from \"", tableName, "\"", command.BindPrimaryKeys(ploudObject));
+        }
+
+        private static string BindPrimaryKeys(this SQLiteCommand command, IPloudObject ploudObject)
+        {
+            StringBuilder whereBuilder = new StringBuilder();
             bool isWhereClauseSet = false;
 
             PropertyInfo[] properties = ploudObject.GetType().GetProperties();
@@ -415,17 +429,18 @@ namespace Ploc.Ploud.Library
                 isWhereClauseSet = true;
 
                 object rawValue = propertyInfo.GetValue(ploudObject);
-                command.Bind(propertyInfo.PropertyType, paramName, rawValue, dataStoreAttribute.IsEncrypted, ploudObject.Cellar.CryptoProvider);
+                command.Bind(propertyInfo.PropertyType, paramName, rawValue, dataStoreAttribute.IsEncrypted, ploudObject.Cellar?.CryptoProvider);
             }
 
-            command.CommandText = string.Concat(valuesBuilder, whereBuilder);
+            if (!isWhereClauseSet)
+            {
+                throw new NotSupportedException(ploudObject.GetType().ToString());
+            }
 
-            long count = command.ExecuteScalarWithRetry();
-
-            return count > 0;
+            return whereBuilder.ToString();
         }
 
-        private static void Bind(this SQLiteCommand command, Type type, string name, object value, bool encrypt, ICryptoProvider cryptoProvider)
+        internal static void Bind(this SQLiteCommand command, Type type, string name, object value, bool encrypt, ICryptoProvider cryptoProvider)
         {
             if (value == null)
             {

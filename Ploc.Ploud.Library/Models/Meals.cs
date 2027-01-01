@@ -31,6 +31,8 @@ namespace Ploc.Ploud.Library
 
         Cheese = 2048,
 
-        Dessert = 4096
+        Dessert = 4096,
+
+        Spicy = 8192
     }
 }

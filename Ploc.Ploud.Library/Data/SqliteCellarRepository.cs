@@ -48,7 +48,7 @@ namespace Ploc.Ploud.Library
 
         private string GetConnectionString(string sqlitePath)
         {
-            return string.Format("DataSource={0}", sqlitePath);
+            return string.Format("DataSource={0};Foreign Keys=False", sqlitePath);
         }
 
         private SQLiteConnection GetReadableConnection()
@@ -268,15 +268,12 @@ namespace Ploc.Ploud.Library
             
                 foreach (IPloudObject ploudObject in ploudObjects)
                 {
-                    string tableName = ploudObject.GetType().GetTableName();
-            
                     using (SQLiteCommand command = sqliteConnection.CreateCommand())
                     {
                         command.Transaction = sqliteTransaction;
                         command.CommandType = CommandType.Text;
                         command.CommandTimeout = CommandTimeout;
-                        command.CommandText = string.Format("delete from \"{0}\" where id = @id", tableName);
-                        command.Parameters.AddWithValue("@id", ploudObject.Identifier);
+                        command.BindDelete(ploudObject);
 
                         command.ExecuteNonQueryWithRetry();
                     }
@@ -318,15 +315,12 @@ namespace Ploc.Ploud.Library
             
                 foreach (IPloudObject ploudObject in ploudObjects)
                 {
-                    string tableName = ploudObject.GetType().GetTableName();
-                
                     using (SQLiteCommand command = sqliteConnection.CreateCommand())
                     {
                         command.Transaction = sqliteTransaction;
                         command.CommandType = CommandType.Text;
                         command.CommandTimeout = CommandTimeout;
-                        command.CommandText = string.Format("delete from \"{0}\" where id = @id", tableName);
-                        command.Parameters.AddWithValue("@id", ploudObject.Identifier);
+                        command.BindDelete(ploudObject);
 
                         await command.ExecuteNonQueryWithRetryAsync();
                     }

@@ -46,6 +46,11 @@ namespace Ploc.Ploud.Library
         [DataStore("intervals")]
         public string Intervals { get; set; }
 
+        public bool Contains(RackItem rackItem)
+        {
+            return rackItem.Row >= 0 && rackItem.Row < this.Rows && rackItem.Column >= 0 && rackItem.Column < this.Columns;
+        }
+
         public RackItemCollection GetItems()
         {
             throw new NotImplementedException();

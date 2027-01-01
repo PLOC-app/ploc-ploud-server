@@ -362,3 +362,7 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /Ploc.Ploud.Api/Controllers/v1/SysDebugController.cs
+
+.env
+
+/Ploc.Ploud.Api/Resources/Translations/

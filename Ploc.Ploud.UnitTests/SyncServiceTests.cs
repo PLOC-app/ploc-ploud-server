@@ -4,6 +4,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Ploc.Ploud.Api;
 using Ploc.Ploud.Library;
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Diagnostics;
 using System.IO;
@@ -456,6 +458,227 @@ namespace Ploc.Ploud.UnitTests
             Assert.AreEqual("South Africa", reader.Get<Country>("1035").Name);
             Assert.IsNotNull(await this.service.SynchronizeAsync(Request("A", Wine("after initialize")), this.settings));
             Assert.AreEqual("after initialize", reader.Get<Wine>(WineIdentifier).Name);
+        }
+
+        private const string AppellationIdentifier = "12";
+
+        private static SyncObjects AppellationObjects(string device, long timestamp = 0)
+        {
+            return new SyncObjects
+            {
+                Appellations = new PloudObjectCollection<Appellation>
+                {
+                    new Appellation { Identifier = AppellationIdentifier, Name = "Bordeaux", DeviceIdentifier = device, Timestamp = timestamp }
+                }
+            };
+        }
+
+        private static PloudObjectCollection<DeletedObject> Deletions(string device, PloudObjectType type, params long[] timestamps)
+        {
+            PloudObjectCollection<DeletedObject> deletedObjects = new PloudObjectCollection<DeletedObject>();
+            deletedObjects.AddRange(timestamps.Select(timestamp => new DeletedObject
+            {
+                Identifier = AppellationIdentifier,
+                Type = type,
+                DeviceIdentifier = device,
+                Timestamp = timestamp
+            }));
+
+            return deletedObjects;
+        }
+
+        private Task<SyncResponse> SynchronizeAsync(string device, SyncObjects objects, long lastSyncTime = 1)
+        {
+            return this.service.SynchronizeAsync(new SyncRequest { Device = device, LastSyncTime = lastSyncTime, Objects = objects }, this.settings);
+        }
+
+        private int CountDeletions(PloudObjectType type)
+        {
+            return this.cellar.GetAll<DeletedObject>().Count(deletedObject => deletedObject.Identifier == AppellationIdentifier && deletedObject.Type == type);
+        }
+
+        private Task DeleteAppellationAsync(string device)
+        {
+            return this.SynchronizeAsync(device, new SyncObjects { DeletedObjects = Deletions(device, PloudObjectType.Appellation, 1) });
+        }
+
+        [TestMethod]
+        public async Task ObjectRecreatedByDeletingDeviceShouldBeSavedAndSentToOtherDevices()
+        {
+            await this.SynchronizeAsync("A", AppellationObjects("A"));
+            await this.DeleteAppellationAsync("A");
+            Assert.IsNull(this.cellar.Get<Appellation>(AppellationIdentifier));
+
+            SyncResponse responseA = await this.SynchronizeAsync("A", AppellationObjects("A"));
+            SyncResponse responseC = await this.SynchronizeAsync("C", new SyncObjects());
+
+            Assert.AreEqual("Bordeaux", this.cellar.Get<Appellation>(AppellationIdentifier).Name);
+            Assert.AreEqual(0, this.CountDeletions(PloudObjectType.Appellation));
+            Assert.IsNull(responseA.Objects.DeletedObjects);
+            Assert.IsNull(responseC.Objects.DeletedObjects);
+            Assert.IsTrue(responseC.Objects.Appellations.Any(appellation => appellation.Identifier == AppellationIdentifier));
+        }
+
+        [TestMethod]
+        [DataRow(1, true)]
+        [DataRow(0, false)]
+        [DataRow(-1, false)]
+        public async Task ObjectSentByAnotherDeviceShouldBeSavedOnlyIfDeletionWasAlreadyReceived(int offset, bool isSaved)
+        {
+            await this.DeleteAppellationAsync("A");
+            long deletionTime = this.cellar.GetAll<DeletedObject>().Single(deletedObject => deletedObject.Identifier == AppellationIdentifier).Timestamp;
+
+            SyncResponse response = await this.SynchronizeAsync("B", AppellationObjects("B"), deletionTime + offset);
+
+            Assert.AreEqual(isSaved, this.cellar.Get<Appellation>(AppellationIdentifier) != null);
+            Assert.AreEqual(isSaved ? 0 : 1, this.CountDeletions(PloudObjectType.Appellation));
+            Assert.AreEqual(!isSaved, response.Objects.DeletedObjects != null && response.Objects.DeletedObjects.Any(deletedObject => deletedObject.Identifier == AppellationIdentifier));
+        }
+
+        [TestMethod]
+        [DataRow(300L, true)]
+        [DataRow(200L, false)]
+        [DataRow(150L, false)]
+        public async Task LatestChangeShouldWinWhenDeletionAndObjectAreInSameRequest(long objectTimestamp, bool isSaved)
+        {
+            await this.SynchronizeAsync("A", AppellationObjects("A"));
+
+            SyncObjects objects = AppellationObjects("A", objectTimestamp);
+            objects.DeletedObjects = Deletions("A", PloudObjectType.Appellation, 200, 100);
+            await this.SynchronizeAsync("A", objects);
+
+            Assert.AreEqual(isSaved, this.cellar.Get<Appellation>(AppellationIdentifier) != null);
+            Assert.AreEqual(isSaved, this.CountDeletions(PloudObjectType.Appellation) == 0);
+        }
+
+        [TestMethod]
+        public async Task ObjectRecreatedInSameRequestShouldReplaceDeletionOfAnotherDevice()
+        {
+            await this.DeleteAppellationAsync("B");
+
+            SyncObjects objects = AppellationObjects("A", 300);
+            objects.DeletedObjects = Deletions("A", PloudObjectType.Appellation, 200);
+            SyncResponse response = await this.SynchronizeAsync("A", objects);
+
+            Assert.IsNotNull(this.cellar.Get<Appellation>(AppellationIdentifier));
+            Assert.AreEqual(0, this.CountDeletions(PloudObjectType.Appellation));
+            Assert.IsNull(response.Objects.DeletedObjects);
+        }
+
+        [TestMethod]
+        public async Task RecreatedObjectShouldKeepDeletionOfAnotherTypeWithSameIdentifier()
+        {
+            await this.DeleteAppellationAsync("A");
+            await this.SynchronizeAsync("A", new SyncObjects { DeletedObjects = Deletions("A", PloudObjectType.Region, 1) });
+
+            await this.SynchronizeAsync("A", AppellationObjects("A"));
+
+            Assert.AreEqual(0, this.CountDeletions(PloudObjectType.Appellation));
+            Assert.AreEqual(1, this.CountDeletions(PloudObjectType.Region));
+        }
+
+        [TestMethod]
+        public async Task RecreatedObjectShouldRemoveDuplicateDeletions()
+        {
+            await this.DeleteAppellationAsync("A");
+            ExecuteScalar(Shared.DatabasePath(GetType().Name), "INSERT INTO ploud SELECT * FROM ploud WHERE id = '" + AppellationIdentifier + "'");
+            Assert.AreEqual(2, this.CountDeletions(PloudObjectType.Appellation));
+
+            await this.SynchronizeAsync("A", AppellationObjects("A"));
+
+            Assert.IsNotNull(this.cellar.Get<Appellation>(AppellationIdentifier));
+            Assert.AreEqual(0, this.CountDeletions(PloudObjectType.Appellation));
+        }
+
+        [TestMethod]
+        public async Task RecreatedObjectShouldBeDeletableAgain()
+        {
+            await this.DeleteAppellationAsync("A");
+            await this.SynchronizeAsync("A", AppellationObjects("A"));
+            await this.DeleteAppellationAsync("A");
+            await this.SynchronizeAsync("B", AppellationObjects("B"));
+
+            Assert.IsNull(this.cellar.Get<Appellation>(AppellationIdentifier));
+            Assert.AreEqual(1, this.CountDeletions(PloudObjectType.Appellation));
+        }
+
+        [TestMethod]
+        public async Task WineRecreatedByDeletingDeviceShouldBeSaved()
+        {
+            await this.SynchronizeAsync("A", Wine("created"));
+            await this.SynchronizeAsync("A", Deletion("A"));
+            await this.SynchronizeAsync("A", Wine("recreated"));
+
+            Assert.AreEqual("recreated", this.cellar.Get<Wine>(WineIdentifier).Name);
+            Assert.IsFalse(this.HasTombstone(WineIdentifier));
+        }
+
+        public static IEnumerable<object[]> SyncedTypes
+        {
+            get
+            {
+                return Enum.GetValues<PloudObjectType>().Where(type => type != PloudObjectType.Unknown).Select(type => new object[] { type });
+            }
+        }
+
+        private static SyncRequest RequestWithObject(string device, PloudObjectType type)
+        {
+            Type ploudObjectType = type.GetAttribute<MappingToAttribute>().Type;
+            PloudObject ploudObject = (PloudObject)Activator.CreateInstance(ploudObjectType);
+            ploudObject.Identifier = AppellationIdentifier;
+            ploudObject.Name = "object.jpg";
+            ploudObject.DeviceIdentifier = device;
+
+            Type collectionType = typeof(PloudObjectCollection<>).MakeGenericType(ploudObjectType);
+            IList collection = (IList)Activator.CreateInstance(collectionType);
+            collection.Add(ploudObject);
+
+            SyncObjects objects = new SyncObjects();
+            typeof(SyncObjects).GetProperties().Single(property => property.PropertyType == collectionType).SetValue(objects, collection);
+            SyncRequest request = Request(device, objects);
+
+            if (type == PloudObjectType.Document)
+            {
+                request.Files = new FormFileCollection { new FormFile(new MemoryStream(new byte[] { 1, 2, 3 }), 0, 3, "File", "object.jpg") };
+            }
+
+            return request;
+        }
+
+        [TestMethod]
+        [DynamicData(nameof(SyncedTypes))]
+        public async Task DeletedObjectShouldOnlyBeRecreatedByDeviceThatKnowsTheDeletion(PloudObjectType type)
+        {
+            Type ploudObjectType = type.GetAttribute<MappingToAttribute>().Type;
+
+            await this.service.SynchronizeAsync(RequestWithObject("A", type), this.settings);
+            Assert.IsNotNull(this.cellar.Get(AppellationIdentifier, ploudObjectType));
+
+            await this.SynchronizeAsync("A", new SyncObjects { DeletedObjects = Deletions("A", type, 1) });
+            Assert.IsNull(this.cellar.Get(AppellationIdentifier, ploudObjectType));
+
+            await this.service.SynchronizeAsync(RequestWithObject("B", type), this.settings);
+            Assert.IsNull(this.cellar.Get(AppellationIdentifier, ploudObjectType));
+            Assert.AreEqual(1, this.CountDeletions(type));
+
+            await this.service.SynchronizeAsync(RequestWithObject("A", type), this.settings);
+            Assert.IsNotNull(this.cellar.Get(AppellationIdentifier, ploudObjectType));
+            Assert.AreEqual(0, this.CountDeletions(type));
+        }
+
+        [TestMethod]
+        public async Task ObjectShouldBeRejectedWhenOneOfItsDeletionsIsSentInResponse()
+        {
+            await this.DeleteAppellationAsync("A");
+            await this.DeleteAppellationAsync("B");
+            int numberOfDeletions = this.CountDeletions(PloudObjectType.Appellation);
+            ExecuteScalar(Shared.DatabasePath(GetType().Name), "INSERT INTO ploud (id, sid, type, tp) SELECT id, 'C', type, tp FROM ploud WHERE id = '" + AppellationIdentifier + "' LIMIT 1");
+
+            SyncResponse response = await this.SynchronizeAsync("C", AppellationObjects("C"));
+
+            Assert.IsNull(this.cellar.Get<Appellation>(AppellationIdentifier));
+            Assert.AreEqual(numberOfDeletions + 1, this.CountDeletions(PloudObjectType.Appellation));
+            Assert.IsTrue(response.Objects.DeletedObjects.Any(deletedObject => deletedObject.Identifier == AppellationIdentifier));
         }
     }
 }
