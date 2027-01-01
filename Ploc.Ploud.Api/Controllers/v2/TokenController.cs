@@ -8,10 +8,12 @@ namespace Ploc.Ploud.Api.Controllers.V2
     public class TokenController : V2ControllerBase
     {
         private readonly IPloudAccessService ploudAccessService;
+        private readonly ICellarChangeNotifier cellarChangeNotifier;
 
-        public TokenController(IPloudAccessService ploudAccessService)
+        public TokenController(IPloudAccessService ploudAccessService, ICellarChangeNotifier cellarChangeNotifier)
         {
             this.ploudAccessService = ploudAccessService;
+            this.cellarChangeNotifier = cellarChangeNotifier;
         }
 
         [HttpGet]
@@ -43,6 +45,7 @@ namespace Ploc.Ploud.Api.Controllers.V2
         [HttpPost("revoke")]
         public async Task<IActionResult> Revoke()
         {
+            await this.cellarChangeNotifier.FlushAsync(this.Cellar);
             PloudAccessStatus status = await this.ploudAccessService.RevokeAsync(BearerToken.Read(this.Request));
 
             if (status != PloudAccessStatus.Ok)

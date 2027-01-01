@@ -28,6 +28,8 @@ namespace Ploc.Ploud.Api
 
         public const string DownloadFailed = "download_failed";
 
+        public const string ApiDisabled = "api_disabled";
+
         public const string IdentifierUsed = "identifier_used";
 
         public const string ObjectChanged = "object_changed";

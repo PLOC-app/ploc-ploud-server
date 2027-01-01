@@ -16,6 +16,7 @@ Then read:
 - [Configuration](docs/en/configuration.md): keys, network and connecting PLOC
 - [Maintenance](docs/en/maintenance.md): backups, updates and troubleshooting
 - [API v2](docs/en/api-v2.md): read and change a cellar from a web client or a script
+- [JavaScript SDK](docs/en/sdk-js.md): build your own web front end
 - [OpenAPI file](docs/openapi-v2.yaml): import API v2 into [Postman](docs/en/api-v2.md#postman), Bruno or Insomnia
 
 ## Before you start
@@ -46,6 +47,14 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), th
 ```bash
 dotnet test PLOUD.sln
 ```
+
+To also test the [JavaScript SDK](docs/en/sdk-js.md), install [Node](https://nodejs.org/) 20.11 or later first, then run in `sdk/js`:
+
+```bash
+npm ci && npm test
+```
+
+After changing `docs/openapi-v2.yaml`, run `npm run generate` there. Node is not needed to build or publish the server.
 
 If you use the API v2 translations, [download the texts](docs/en/api-v2.md#download-the-texts) before each build. They are not in the repository:
 

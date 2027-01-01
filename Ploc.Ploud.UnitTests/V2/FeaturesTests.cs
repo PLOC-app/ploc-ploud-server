@@ -17,6 +17,10 @@ namespace Ploc.Ploud.UnitTests.V2
     {
         private const string Account = "folder";
 
+        private const string DisabledBody = "{\"status\":\"error\",\"error\":\"api_disabled\"}";
+
+        private static readonly string[] AnonymousPrefixes = { "v2/translations", "v2/sdk" };
+
         [TestMethod]
         public void FeaturesAreEnabledByDefault()
         {
@@ -69,20 +73,56 @@ namespace Ploc.Ploud.UnitTests.V2
         }
 
         [TestMethod]
-        [DataRow("false", HttpStatusCode.NotFound, false)]
-        [DataRow("true", HttpStatusCode.NoContent, true)]
-        public async Task PreflightFollowsApiSetting(string api, HttpStatusCode expectedStatus, bool expectedCors)
+        [DataRow("false", "v2/token")]
+        [DataRow("true", "v2/token")]
+        [DataRow("true", "v2/unknown")]
+        public async Task PreflightAlwaysLetsBrowsersReadTheAnswer(string api, string path)
         {
             await using CellarTestServer server = await StartAsync(api, null);
 
-            using HttpResponseMessage response = await server.SendAsync(HttpMethod.Options, "v2/token", null, headers: new Dictionary<string, string>
+            using HttpResponseMessage response = await server.SendAsync(HttpMethod.Options, path, null, headers: new Dictionary<string, string>
             {
                 ["Origin"] = "https://client.example",
                 ["Access-Control-Request-Method"] = "GET"
             });
 
+            Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.AreEqual("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        }
+
+        [TestMethod]
+        [DataRow("false", "GET", "v2/token", HttpStatusCode.NotFound)]
+        [DataRow("true", "GET", "v2/unknown", HttpStatusCode.NotFound)]
+        [DataRow("true", "PUT", "v2/token", HttpStatusCode.MethodNotAllowed)]
+        [DataRow("false", "GET", "version", HttpStatusCode.OK)]
+        public async Task AnswersAreReadableFromAnotherOrigin(string api, string method, string path, HttpStatusCode expectedStatus)
+        {
+            await using CellarTestServer server = await StartAsync(api, null);
+
+            using HttpResponseMessage response = await server.SendAsync(new HttpMethod(method), path, null, headers: new Dictionary<string, string>
+            {
+                ["Origin"] = "https://client.example"
+            });
+
             Assert.AreEqual(expectedStatus, response.StatusCode);
-            Assert.AreEqual(expectedCors, response.Headers.Contains("Access-Control-Allow-Origin"));
+            Assert.AreEqual("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+            Assert.AreEqual("Content-Disposition", response.Headers.GetValues("Access-Control-Expose-Headers").Single());
+        }
+
+        [TestMethod]
+        public async Task UnexpectedErrorIsReadableFromAnotherOrigin()
+        {
+            await using CellarTestServer server = new CellarTestServer();
+            await server.StartAsync(translations: new FailingTranslationService());
+
+            using HttpResponseMessage response = await server.SendAsync(HttpMethod.Get, "v2/translations", null, headers: new Dictionary<string, string>
+            {
+                ["Origin"] = "https://client.example"
+            });
+
+            Assert.AreEqual(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.AreEqual("{\"status\":\"error\"}", await response.Content.ReadAsStringAsync());
+            Assert.AreEqual("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
         }
 
         [TestMethod]
@@ -110,7 +150,7 @@ namespace Ploc.Ploud.UnitTests.V2
             using HttpResponseMessage response = await server.SendAsync(new HttpMethod(method), path, Account);
 
             Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
-            Assert.AreEqual("{\"status\":\"error\"}", await response.Content.ReadAsStringAsync());
+            Assert.AreEqual(DisabledBody, await response.Content.ReadAsStringAsync());
             Assert.AreEqual(0, server.CountAccessCalls());
         }
 
@@ -127,7 +167,7 @@ namespace Ploc.Ploud.UnitTests.V2
                 using HttpResponseMessage response = await server.SendAsync(new HttpMethod(method), path, Account, PloudAccess.Write);
 
                 Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode, path);
-                Assert.AreEqual("{\"status\":\"error\"}", await response.Content.ReadAsStringAsync(), path);
+                Assert.AreEqual(DisabledBody, await response.Content.ReadAsStringAsync(), path);
             }
 
             Assert.AreEqual(0, server.CountAccessCalls());
@@ -138,7 +178,7 @@ namespace Ploc.Ploud.UnitTests.V2
         {
             await using CellarTestServer server = await StartAsync("true", null);
 
-            foreach ((string method, string path) in GetV2Routes(server).Where(route => !route.Path.StartsWith("v2/translations", StringComparison.Ordinal)))
+            foreach ((string method, string path) in GetV2Routes(server).Where(route => !AnonymousPrefixes.Any(prefix => route.Path.StartsWith(prefix, StringComparison.Ordinal))))
             {
                 using HttpResponseMessage response = await server.SendAsync(new HttpMethod(method), path, null);
 
@@ -195,6 +235,30 @@ namespace Ploc.Ploud.UnitTests.V2
             await using CellarTestServer server = await StartAsync(api, web);
 
             Assert.AreEqual(expected, server.Messages.Any(message => message.Contains("Ploud:Features:Api")));
+        }
+
+        private sealed class FailingTranslationService : ITranslationService
+        {
+            public bool IsAvailable
+            {
+                get
+                {
+                    throw new InvalidOperationException();
+                }
+            }
+
+            public IReadOnlyList<LanguageModel> Languages
+            {
+                get
+                {
+                    throw new InvalidOperationException();
+                }
+            }
+
+            public TranslationsModel Find(string language)
+            {
+                throw new InvalidOperationException();
+            }
         }
 
         private static List<(string Method, string Path)> GetV2Routes(CellarTestServer server)

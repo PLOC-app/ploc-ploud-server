@@ -102,6 +102,19 @@ namespace Ploc.Ploud.UnitTests.V2
             CollectionAssert.AreEquivalent(new[] { "a", "b" }, this.access.Tokens);
         }
 
+        [TestMethod]
+        public async Task FlushingSendsOnlyTheNotificationOfTheCellar()
+        {
+            this.notifier.Notify(First, "a");
+            this.notifier.Notify(Second, "b");
+            await this.notifier.FlushAsync(First);
+            CollectionAssert.AreEqual(new[] { "a" }, this.access.Tokens);
+
+            await this.notifier.FlushAsync(First);
+            this.Advance(60);
+            CollectionAssert.AreEqual(new[] { "a", "b" }, this.access.Tokens);
+        }
+
         private void Advance(int seconds)
         {
             this.time.Advance(TimeSpan.FromSeconds(seconds));

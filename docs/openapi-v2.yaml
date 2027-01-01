@@ -41,6 +41,8 @@ tags:
     description: Fields of the tasting sheets
   - name: Translations
     description: Texts to display. No token needed
+  - name: JavaScript SDK
+    description: Client for web pages, served by PLOUD. No token needed
 paths:
   /v2/token:
     get:
@@ -2254,6 +2256,31 @@ paths:
               schema: { $ref: '#/components/schemas/LanguageList' }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v2/sdk/ploud.js:
+    get:
+      tags: [JavaScript SDK]
+      operationId: getSdk
+      summary: Download the JavaScript SDK
+      description: "ES module in the same version as the server. See the [guide](https://github.com/PLOC-app/ploc-ploud-server/blob/main/docs/en/sdk-js.md)."
+      security: []
+      responses:
+        "200":
+          description: The module
+          content:
+            text/javascript:
+              schema: { type: string }
+  /v2/sdk/version:
+    get:
+      tags: [JavaScript SDK]
+      operationId: getSdkVersion
+      summary: Read the version of the JavaScript SDK
+      security: []
+      responses:
+        "200":
+          description: Version of the SDK and of the server
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SdkVersion' }
 components:
   securitySchemes:
     ploudToken:
@@ -2596,7 +2623,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           example: { status: error }
     NotFound:
-      description: "`unknown_type`, `object_not_found`, `template_not_found`, `content_not_found`, `cellar_not_found` or `translations_not_found`"
+      description: "`unknown_type`, `object_not_found`, `template_not_found`, `content_not_found`, `cellar_not_found`, `translations_not_found` or `api_disabled`"
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2646,7 +2673,7 @@ components:
         error:
           type: string
           description: Present when the server can tell the cause
-          enum: [unknown_parameter, invalid_parameter, download_failed, invalid_body, unknown_type, object_not_found, template_not_found, content_not_found, cellar_not_found, translations_not_found, type_not_editable, object_changed, identifier_used, slot_occupied, template_exists, template_read_only, too_many_templates, body_too_large, document_too_large, cellar_corrupted, cellar_unavailable]
+          enum: [unknown_parameter, invalid_parameter, download_failed, invalid_body, unknown_type, object_not_found, template_not_found, content_not_found, cellar_not_found, translations_not_found, api_disabled, type_not_editable, object_changed, identifier_used, slot_occupied, template_exists, template_read_only, too_many_templates, body_too_large, document_too_large, cellar_corrupted, cellar_unavailable]
         parameter: { type: string, description: Parameter or field at fault }
         operation: { type: integer, description: "Number of the operation at fault in a batch, starting at 0" }
         count: { type: integer, description: "Number of problems found, for `cellar_corrupted`" }
@@ -2654,13 +2681,20 @@ components:
       type: object
       properties:
         status: { type: string }
+    SdkVersion:
+      type: object
+      required: [version]
+      properties:
+        version: { type: string, example: 2.0.0 }
     Token:
       type: object
+      required: [access, expires]
       properties:
         access: { type: string, enum: [read, write] }
         expires: { type: string, format: date-time }
     TokenRenewal:
       type: object
+      required: [expires]
       properties:
         expires: { type: string, format: date-time }
     TextsByKey:
@@ -2670,6 +2704,7 @@ components:
       example: { tslimpidity: Limpidity, tslimpidity1: Clear }
     Translations:
       type: object
+      required: [language, translations]
       properties:
         language: { type: string, example: en }
         translations:
@@ -2678,11 +2713,13 @@ components:
           example: { order.occasion.beurk: Yuck, wine.meals.redMeat: red meats }
     LanguageList:
       type: object
+      required: [items]
       properties:
         items:
           type: array
           items:
             type: object
+            required: [code, name, emoji]
             properties:
               code: { type: string, example: en }
               name: { type: string, example: English }
@@ -2690,6 +2727,7 @@ components:
     Reference:
       type: object
       nullable: true
+      required: [id, name]
       properties:
         id: { type: string }
         name: { type: string, nullable: true, description: "`null` if the object was deleted" }
@@ -2704,6 +2742,7 @@ components:
     Image:
       type: object
       nullable: true
+      required: [id, width, height]
       properties:
         id: { type: string, description: Identifier of a document }
         width: { type: integer, nullable: true }
@@ -2786,6 +2825,7 @@ components:
       enum: [wine, rack, rackItem, tastingNote, order, document, country, region, appellation, classification, color, grape, bottleFormat, owner, vendor]
     Object:
       type: object
+      required: [id, name, timeCreated, timeLastModified, timestamp]
       properties:
         id: { type: string }
         name: { type: string, nullable: true }
@@ -2794,6 +2834,7 @@ components:
         timestamp: { type: integer, format: int64, description: "Version of the object, sent back to change or delete it" }
     Page:
       type: object
+      required: [items, page, pageSize, totalItems, totalPages]
       properties:
         items: { type: array, items: {} }
         page: { type: integer }
@@ -2804,6 +2845,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2813,6 +2855,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2821,6 +2864,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2829,6 +2873,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items, translations]
           properties:
             items:
               type: array
@@ -2838,6 +2883,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2846,6 +2892,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2854,6 +2901,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2862,6 +2910,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2870,6 +2919,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2878,6 +2928,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2886,6 +2937,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2894,6 +2946,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2902,6 +2955,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2910,6 +2964,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2918,6 +2973,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
@@ -2926,6 +2982,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [cuvee, vintage, country, region, appellation, classification, color, bottleFormat, owner, grapes, bottles, inventoryMode, isFavorite, isPreSheet, note, estimatePrice, degree, drinkPeriod, apogee, service, meals, comments, tags, reference, productUrl, language, location, image, coverImage]
           properties:
             cuvee: { type: string, nullable: true }
             vintage: { type: integer, nullable: true }
@@ -2960,6 +3017,7 @@ components:
               type: array
               items:
                 type: object
+                required: [id, rack, row, column, caption, tags, qrCode]
                 properties:
                   id: { type: string }
                   rack: { $ref: '#/components/schemas/Reference' }
@@ -2972,6 +3030,7 @@ components:
               type: array
               items:
                 type: object
+                required: [id, date, purchases, consumptions, unitPrice, amount, currency, occasion, vendor, comments, timestamp]
                 properties:
                   id: { type: string }
                   date: { type: string, format: date-time, nullable: true }
@@ -2988,6 +3047,7 @@ components:
               type: array
               items:
                 type: object
+                required: [id, name, date, note, vintage, mood, color, fields, image]
                 properties:
                   id: { type: string }
                   name: { type: string, nullable: true }
@@ -3002,6 +3062,7 @@ components:
               type: array
               items:
                 type: object
+                required: [id, type, size, width, height, timeCreated]
                 properties:
                   id: { type: string }
                   type: { $ref: '#/components/schemas/DocumentType' }
@@ -3013,12 +3074,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/Wine'
         - type: object
+          required: [rackItems, orders, tastingNotes, documents, translations]
           properties:
             translations: { $ref: '#/components/schemas/TextsByKey' }
     Rack:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [model, rows, columns, gridLabel, gridDirection, gridCustomNaming, intervals, comments]
           properties:
             model: { type: string, nullable: true }
             rows: { type: integer }
@@ -3032,6 +3095,7 @@ components:
       type: object
       nullable: true
       description: Label shown in PLOC. `null` if the rack shows no labels.
+      required: [full, row, column]
       properties:
         full: { type: string }
         row: { type: string }
@@ -3041,6 +3105,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [rack, wine, row, column, caption, shape, display, contentAlignment, tags, qrCode]
           properties:
             rack: { $ref: '#/components/schemas/Reference' }
             wine: { $ref: '#/components/schemas/Reference' }
@@ -3056,6 +3121,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [wine, vendor, date, purchases, consumptions, unitPrice, amount, currency, occasion, comments, productUrl]
           properties:
             wine: { $ref: '#/components/schemas/Reference' }
             vendor: { $ref: '#/components/schemas/Reference' }
@@ -3071,6 +3137,7 @@ components:
     ObservedColor:
       type: object
       nullable: true
+      required: [r, g, b, hex, ocValue]
       properties:
         r: { type: integer, nullable: true }
         g: { type: integer, nullable: true }
@@ -3093,6 +3160,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [wine, date, note, vintage, mood, color, template, fields, source, sourceName, language, location, image]
           properties:
             wine: { $ref: '#/components/schemas/Reference' }
             date: { type: string, format: date-time, nullable: true }
@@ -3111,16 +3179,19 @@ components:
       allOf:
         - $ref: '#/components/schemas/TastingNote'
         - type: object
+          required: [translations]
           properties:
             translations: { $ref: '#/components/schemas/TextsByKey' }
     Document:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [parent, type, contentType, size, width, height, order, keywords, tags]
           properties:
             parent:
               type: object
               nullable: true
+              required: [type, id, name]
               properties:
                 type: { type: string, nullable: true, description: "Singular type, for example `wine`" }
                 id: { type: string }
@@ -3140,12 +3211,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [country]
           properties:
             country: { $ref: '#/components/schemas/Reference' }
     Appellation:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [region, country]
           properties:
             region: { $ref: '#/components/schemas/Reference' }
             country: { $ref: '#/components/schemas/Reference' }
@@ -3153,6 +3226,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [hex, ocValue]
           properties:
             hex: { type: string, nullable: true, example: "#c9193a" }
             ocValue: { $ref: '#/components/schemas/ColorFamily' }
@@ -3160,12 +3234,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [volume]
           properties:
             volume: { type: number, nullable: true, description: Volume in liters }
     Contact:
       allOf:
         - $ref: '#/components/schemas/Object'
         - type: object
+          required: [country, website]
           properties:
             country: { $ref: '#/components/schemas/Reference' }
             website: { type: string, nullable: true }
@@ -3175,6 +3251,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Contact'
         - type: object
+          required: [contact, email, phone, mobilePhone, fax, address1, address2, postalCode, city, location, comments]
           properties:
             contact: { type: string, nullable: true }
             email: { type: string, nullable: true }
@@ -3406,11 +3483,13 @@ components:
               data: { type: object, additionalProperties: {}, description: "Fields of the object. Required to create or change, refused to delete." }
     Changes:
       type: object
+      required: [saved, deleted]
       properties:
         saved:
           type: array
           items:
             type: object
+            required: [type, data]
             properties:
               type: { type: string, description: "Singular type, or `tastingNoteTemplate`" }
               data: { type: object, additionalProperties: {}, description: Object in the same format as when reading }
@@ -3418,14 +3497,17 @@ components:
           type: array
           items:
             type: object
+            required: [type, id]
             properties:
               type: { type: string }
               id: { type: string, description: "Identifier, or name of a template" }
     Optimization:
       type: object
+      required: [size]
       properties:
         size:
           type: object
+          required: [before, after, gain, text]
           properties:
             before: { type: integer, format: int64, description: Size in bytes }
             after: { type: integer, format: int64, description: Size in bytes }
@@ -3454,6 +3536,7 @@ components:
           items: { $ref: '#/components/schemas/SheetElement' }
     Template:
       type: object
+      required: [name, isBuiltIn, fields]
       properties:
         name: { type: string }
         isBuiltIn: { type: boolean }
@@ -3461,6 +3544,7 @@ components:
         translations: { $ref: '#/components/schemas/TextsByKey' }
     TemplateList:
       type: object
+      required: [items, translations]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Template' } }
         translations: { $ref: '#/components/schemas/TextsByKey' }
@@ -3477,16 +3561,19 @@ components:
       allOf:
         - $ref: '#/components/schemas/Page'
         - type: object
+          required: [items]
           properties:
             items:
               type: array
               items:
                 type: object
+                required: [code, severity, object, details]
                 properties:
                   code: { $ref: '#/components/schemas/IssueCode' }
                   severity: { $ref: '#/components/schemas/IssueSeverity' }
                   object:
                     type: object
+                    required: [type, id, name]
                     properties:
                       type: { $ref: '#/components/schemas/IssueObjectType' }
                       id: { type: string }
@@ -3499,6 +3586,7 @@ components:
       description: Amount of the purchases, one line per currency
       items:
         type: object
+        required: [currency, amount, bottles, averageUnitPrice]
         properties:
           currency: { type: string, nullable: true }
           amount: { type: number }
@@ -3506,6 +3594,7 @@ components:
           averageUnitPrice: { type: number }
     Stats:
       type: object
+      required: [groupBy, overlapping, timeZone, groupCount]
       properties:
         groupBy: { type: array, items: { type: string } }
         overlapping: { type: boolean, description: "`true` if an object can count in several groups" }
@@ -3513,6 +3602,7 @@ components:
         groupCount: { type: integer }
     WineMeasures:
       type: object
+      required: [wines, bottles, unracked, estimateValue, estimatedBottles]
       properties:
         wines: { type: number }
         bottles: { type: number }
@@ -3523,6 +3613,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Stats'
         - type: object
+          required: [phaseYear, currency, total, groups]
           properties:
             phaseYear: { type: integer }
             currency: { type: string }
@@ -3533,6 +3624,7 @@ components:
               items: { $ref: '#/components/schemas/WineMeasures' }
     OrderMeasures:
       type: object
+      required: [orders, purchases, consumptions, spent, lastDate]
       properties:
         orders: { type: number }
         purchases: { type: number }
@@ -3543,6 +3635,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Stats'
         - type: object
+          required: [total, groups]
           properties:
             total: { $ref: '#/components/schemas/OrderMeasures' }
             groups:
@@ -3551,6 +3644,7 @@ components:
               items: { $ref: '#/components/schemas/OrderMeasures' }
     RackMeasures:
       type: object
+      required: [wines, occupied, capacity, free]
       properties:
         wines: { type: number }
         occupied: { type: number }
@@ -3560,6 +3654,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Stats'
         - type: object
+          required: [phaseYear, total, groups]
           properties:
             phaseYear: { type: integer }
             total: { $ref: '#/components/schemas/RackMeasures' }
@@ -3569,6 +3664,7 @@ components:
               items: { $ref: '#/components/schemas/RackMeasures' }
     TastingNoteMeasures:
       type: object
+      required: [tastingNotes, rated, averageNote, minNote, maxNote, lastDate]
       properties:
         tastingNotes: { type: number }
         rated: { type: number }
@@ -3580,6 +3676,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Stats'
         - type: object
+          required: [total, groups]
           properties:
             total: { $ref: '#/components/schemas/TastingNoteMeasures' }
             groups:
@@ -3588,6 +3685,7 @@ components:
               items: { $ref: '#/components/schemas/TastingNoteMeasures' }
     Period:
       type: object
+      required: [from, to]
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
@@ -3595,6 +3693,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Period'
         - type: object
+          required: [orders, bottles, spent]
           properties:
             orders: { type: integer }
             bottles: { type: number }
@@ -3603,6 +3702,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Period'
         - type: object
+          required: [orders, bottles, occasions]
           properties:
             orders: { type: integer }
             bottles: { type: number }
@@ -3610,6 +3710,7 @@ components:
               type: array
               items:
                 type: object
+                required: [occasion, bottles]
                 properties:
                   occasion: { $ref: '#/components/schemas/Occasion' }
                   bottles: { type: number }
@@ -3617,6 +3718,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Period'
         - type: object
+          required: [count, rated, averageNote]
           properties:
             count: { type: integer }
             rated: { type: number }
@@ -3624,6 +3726,7 @@ components:
     LatestColor:
       type: object
       nullable: true
+      required: [id, name, hex, ocValue]
       properties:
         id: { type: string }
         name: { type: string, nullable: true }
@@ -3632,6 +3735,7 @@ components:
     LatestWineReference:
       type: object
       nullable: true
+      required: [id, name, vintage, color]
       properties:
         id: { type: string }
         name: { type: string, nullable: true }
@@ -3639,12 +3743,14 @@ components:
         color: { $ref: '#/components/schemas/LatestColor' }
     Summary:
       type: object
+      required: [currency, timeLastModified, size, counts, stats, latest, translations]
       properties:
         currency: { type: string, example: EUR }
         timeLastModified: { type: string, format: date-time }
         size: { type: integer, format: int64, description: Size of the file in bytes }
         counts:
           type: object
+          required: [wines, bottles, tastingNotes, racks, rackItems, orders, documents, vendors, owners, countries, regions, appellations, classifications, colors, grapes, bottleFormats]
           properties:
             wines: { type: integer }
             bottles: { type: integer }
@@ -3664,11 +3770,13 @@ components:
             bottleFormats: { type: integer }
         stats:
           type: object
+          required: [timeZone, wines, racks, purchases, consumptions, tastingNotes]
           properties:
             timeZone: { type: string }
             wines:
               type: object
               description: Only wines with at least one bottle
+              required: [count, bottles, unracked, estimateValue, estimatedBottles, phases]
               properties:
                 count: { type: integer }
                 bottles: { type: number }
@@ -3677,6 +3785,7 @@ components:
                 estimatedBottles: { type: number }
                 phases:
                   type: object
+                  required: [tooYoung, ready, apogee, past, none]
                   properties:
                     tooYoung: { type: number }
                     ready: { type: number }
@@ -3685,12 +3794,14 @@ components:
                     none: { type: number }
             racks:
               type: object
+              required: [occupied, capacity, free]
               properties:
                 occupied: { type: number }
                 capacity: { type: number }
                 free: { type: number }
             purchases:
               type: object
+              required: [month, lastMonth, year, last12Months]
               properties:
                 month: { $ref: '#/components/schemas/PurchasePeriod' }
                 lastMonth: { $ref: '#/components/schemas/PurchasePeriod' }
@@ -3698,6 +3809,7 @@ components:
                 last12Months: { $ref: '#/components/schemas/PurchasePeriod' }
             consumptions:
               type: object
+              required: [month, lastMonth, year, last12Months]
               properties:
                 month: { $ref: '#/components/schemas/ConsumptionPeriod' }
                 lastMonth: { $ref: '#/components/schemas/ConsumptionPeriod' }
@@ -3705,6 +3817,7 @@ components:
                 last12Months: { $ref: '#/components/schemas/ConsumptionPeriod' }
             tastingNotes:
               type: object
+              required: [month, lastMonth, year, last12Months]
               properties:
                 month: { $ref: '#/components/schemas/TastingPeriod' }
                 lastMonth: { $ref: '#/components/schemas/TastingPeriod' }
@@ -3712,11 +3825,13 @@ components:
                 last12Months: { $ref: '#/components/schemas/TastingPeriod' }
         latest:
           type: object
+          required: [wines, orders, tastingNotes]
           properties:
             wines:
               type: array
               items:
                 type: object
+                required: [id, name, vintage, color, country, region, appellation, classification, bottleFormat, grapes, bottles, timeCreated]
                 properties:
                   id: { type: string }
                   name: { type: string, nullable: true }
@@ -3734,6 +3849,7 @@ components:
               type: array
               items:
                 type: object
+                required: [id, date, purchases, consumptions, unitPrice, amount, currency, occasion, comments, wine]
                 properties:
                   id: { type: string }
                   date: { type: string, format: date-time, nullable: true }
@@ -3749,6 +3865,7 @@ components:
               type: array
               items:
                 type: object
+                required: [id, name, vintage, date, note, mood, color, fields, wine]
                 properties:
                   id: { type: string }
                   name: { type: string, nullable: true }

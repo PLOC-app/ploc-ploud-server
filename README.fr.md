@@ -16,6 +16,7 @@ Lisez ensuite :
 - [Configuration](docs/fr/configuration.md) : clés, réseau et association avec PLOC
 - [Maintenance](docs/fr/maintenance.md) : sauvegardes, mises à jour et dépannage
 - [API v2](docs/fr/api-v2.md) : lire et modifier une cave depuis un client web ou un script
+- [SDK JavaScript](docs/fr/sdk-js.md) : créer votre propre front web
 - [Fichier OpenAPI](docs/openapi-v2.yaml) : importer l'API v2 dans [Postman](docs/fr/api-v2.md#postman), Bruno ou Insomnia
 
 ## Avant de commencer
@@ -46,6 +47,14 @@ Installez le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0), p
 ```bash
 dotnet test PLOUD.sln
 ```
+
+Pour tester aussi le [SDK JavaScript](docs/fr/sdk-js.md), installez d'abord [Node](https://nodejs.org/) 20.11 ou plus, puis lancez dans `sdk/js` :
+
+```bash
+npm ci && npm test
+```
+
+Après une modification de `docs/openapi-v2.yaml`, lancez-y `npm run generate`. Node n'est pas nécessaire pour compiler ou publier le serveur.
 
 Si vous utilisez les traductions de l'API v2, [téléchargez les textes](docs/fr/api-v2.md#télécharger-les-textes) avant chaque compilation. Ils ne sont pas dans le dépôt :
 

@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +11,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,6 +34,14 @@ namespace Ploc.Ploud.UnitTests.V2
 
         public string Directory { get; } = Path.Combine(Path.GetTempPath(), string.Concat("ploud-v2-cellar-", Guid.NewGuid()));
 
+        public Uri BaseAddress
+        {
+            get
+            {
+                return this.client.BaseAddress;
+            }
+        }
+
         public ConcurrentQueue<string> Messages { get; } = new ConcurrentQueue<string>();
 
         public IServiceProvider Services
@@ -41,7 +52,7 @@ namespace Ploc.Ploud.UnitTests.V2
             }
         }
 
-        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null, TimeProvider timeProvider = null, HttpMessageHandler downloads = null)
+        public async Task StartAsync(string configuredDirectory = null, ITranslationService translations = null, IDictionary<string, string> settings = null, TimeProvider timeProvider = null, HttpMessageHandler downloads = null, bool isListening = false)
         {
             System.IO.Directory.CreateDirectory(this.Directory);
             await this.ploc.StartAsync();
@@ -60,7 +71,7 @@ namespace Ploc.Ploud.UnitTests.V2
                     logging.ClearProviders();
                     logging.AddProvider(this);
                 })
-                .ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
+                .ConfigureWebHost(web => (isListening ? web.UseUrls("http://127.0.0.1:0") : web.UseTestServer()).ConfigureServices(services =>
                 {
                     services.AddHttpClient(PloudAccessService.HttpClientName, http => http.BaseAddress = this.ploc.BaseAddress);
 
@@ -82,8 +93,10 @@ namespace Ploc.Ploud.UnitTests.V2
                 .Build();
 
             await this.host.StartAsync();
-            this.client = this.host.GetTestClient();
-            this.client.BaseAddress = new Uri("https://localhost/");
+            this.client = isListening ? new HttpClient() : this.host.GetTestClient();
+            this.client.BaseAddress = isListening
+                ? new Uri(this.host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>().Addresses.Single())
+                : new Uri("https://localhost/");
         }
 
         public int CountAccessCalls()

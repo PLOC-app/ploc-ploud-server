@@ -2,7 +2,6 @@ using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -91,6 +90,7 @@ namespace Ploc.Ploud.Api
                 .AllowAnyOrigin()
                 .AllowAnyMethod()
                 .WithHeaders(HeaderNames.Authorization, HeaderNames.ContentType, TranslationLanguage.Header)
+                .WithExposedHeaders(HeaderNames.ContentDisposition)
                 .SetPreflightMaxAge(PreflightMaxAge)));
 
             return services;
@@ -103,6 +103,11 @@ namespace Ploc.Ploud.Api
                 v2.UseExceptionHandler(errors => errors.Run(WriteErrorAsync));
                 v2.UseStatusCodePages(context => WriteErrorAsync(context.HttpContext));
             });
+        }
+
+        public static void UsePloudV2Cors(this IApplicationBuilder app)
+        {
+            app.UseWhen(IsV2, v2 => v2.UseCors(CorsPolicy));
         }
 
         public static void UsePloudFeatures(this IApplicationBuilder app)
@@ -122,6 +127,7 @@ namespace Ploc.Ploud.Api
 
             app.MapWhen(IsV2, v2 => v2.Run(context =>
             {
+                context.Features.Set(new ApiDisabledFeature());
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
 
                 return Task.CompletedTask;
@@ -137,8 +143,6 @@ namespace Ploc.Ploud.Api
                     return;
                 }
 
-                endpoint.Metadata.Add(new EnableCorsAttribute(CorsPolicy));
-
                 if (!endpoint.Metadata.Any(metadata => metadata is PloudReadAttribute or PloudWriteAttribute or IAllowAnonymous))
                 {
                     endpoint.Metadata.Add(new AuthorizeAttribute(DenyPolicy));
@@ -150,7 +154,9 @@ namespace Ploc.Ploud.Api
         {
             context.Response.Headers.CacheControl = "no-store";
 
-            return context.Response.WriteAsJsonAsync(new { Status = Config.Error });
+            return context.Features.Get<ApiDisabledFeature>() == null
+                ? context.Response.WriteAsJsonAsync(new { Status = Config.Error })
+                : context.Response.WriteAsJsonAsync(new { Status = Config.Error, Error = CellarErrors.ApiDisabled });
         }
 
         private static bool IsV2(HttpContext context)
@@ -164,6 +170,10 @@ namespace Ploc.Ploud.Api
 
             return string.Equals(path, RoutePrefix, StringComparison.OrdinalIgnoreCase)
                 || (path != null && path.StartsWith(string.Concat(RoutePrefix, "/"), StringComparison.OrdinalIgnoreCase));
+        }
+
+        private sealed class ApiDisabledFeature
+        {
         }
     }
 }
